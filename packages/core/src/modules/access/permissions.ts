@@ -12,11 +12,15 @@ export type Permission =
   | 'request:read'
   | 'request:write'
   | 'case:resolve'
+  | 'ops:read'
+  | 'metrics:read'
+  | 'privacy:manage'
+  | 'control:manage'
   | 'business:read'
   | 'business:write'
   | 'business:verify';
 
-const REVIEWER: readonly Permission[] = ['customer:read', 'consent:read', 'request:read', 'business:read'];
+const REVIEWER: readonly Permission[] = ['customer:read', 'consent:read', 'request:read', 'business:read', 'ops:read'];
 const OPERATOR: readonly Permission[] = [
   ...REVIEWER,
   'customer:create',
@@ -24,10 +28,17 @@ const OPERATOR: readonly Permission[] = [
   'request:write',
   'business:write',
 ];
-const SUPERVISOR: readonly Permission[] = [...OPERATOR, 'business:verify', 'case:resolve'];
+const SUPERVISOR: readonly Permission[] = [
+  ...OPERATOR,
+  'business:verify',
+  'case:resolve',
+  'metrics:read',
+  'privacy:manage',
+];
+const ADMIN: readonly Permission[] = [...SUPERVISOR, 'control:manage'];
 
 const GRANTS: Record<StaffRole, readonly Permission[]> = {
-  admin: SUPERVISOR,
+  admin: ADMIN,
   supervisor: SUPERVISOR,
   operator: OPERATOR,
   reviewer: REVIEWER,

@@ -6,9 +6,12 @@ import {
   createSimulatedMessages,
 } from '@rugo/adapters';
 import {
+  createControlService,
   createConversationService,
   createCustomerService,
+  createInsightService,
   createMessagingService,
+  createPrivacyService,
   createDiscoveryService,
   createFulfilmentService,
   createRequestService,
@@ -30,6 +33,9 @@ function build() {
     : null;
   return {
     simulated,
+    controls: createControlService(uow),
+    privacy: createPrivacyService(uow),
+    insights: createInsightService(uow),
     conversations: createConversationService(uow, env.SIMULATION_ENABLED ? createScriptedAgent(true) : null),
     messaging: createMessagingService(uow, simulated?.messages ?? null, env.APP_URL),
     env,

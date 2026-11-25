@@ -1,0 +1,146 @@
+import { z } from 'zod';
+import type { RequestContext } from '../../shared/actor';
+import { AppError } from '../../shared/errors';
+import { runIdempotent } from '../../shared/idempotency';
+import type { UnitOfWork } from '../../shared/ports';
+import { assertCan } from '../access/permissions';
+
+export const costInput = z.strictObject({
+  kind: z.enum(['telephony', 'ai', 'messaging', 'human_time', 'travel', 'refund', 'other']),
+  amountPaise: z.int().min(0).max(10_000_000),
+  minutes: z.int().min(0).max(1_440),
+  evidenceRef: z.string().regex(/^[A-Za-z][A-Za-z0-9:_-]{0,99}$/),
+});
+
+/** Counts over real requests only. Simulated ones are reported separately and never mixed in. */
+export interface Metrics {
+  created: number;
+  accepted: number;
+  completed: number;
+  completedWithEvidence: number;
+  failed: number;
+  cancelled: number;
+  simulated: number;
+  closeReasons: { reason: string; count: number }[];
+  contactAttempts: number;
+  requestsWithoutCost: number;
+  costPaise: number;
+  operatorMinutes: number;
+  feesPaise: number;
+  customersCompleted: number;
+  customersRepeatedIn30Days: number;
+  averageRating: number | null;
+  ratings: number;
+}
+const ratio = (a: number, b: number): number | null => (b === 0 ? null : a / b);
+
+/** Formulas from the Technical Pack §13. Null means not enough data, never zero. */
+export function derive(m: Metrics) {
+  return {
+    completionRate: ratio(m.completed, m.accepted),
+    verifiedOutcomeRate: ratio(m.completedWithEvidence, m.completed),
+    repeatRate: ratio(m.customersRepeatedIn30Days, m.customersCompleted),
+    costPerCompletedPaise: ratio(m.costPaise, m.completed),
+    contributionPerCompletedPaise: ratio(m.feesPaise - m.costPaise, m.completed),
+    /** Costs are entered by hand, so margins are unreliable until every request has some. */
+    costsComplete: m.created > 0 && m.requestsWithoutCost === 0,
+  };
+}
+
+export interface HealthSignals {
+  outboxOldestSeconds: number;
+  deadJobs: number;
+  messagesStuck: number;
+  requestsStale: number;
+  cancellationsWaiting: number;
+  handoffsWaiting: number;
+  followUpsDue: number;
+  openSafetyCases: number;
+  privacyOldestDays: number;
+  workerSilentSeconds: number | null;
+}
+
+export interface Alert {
+  key: string;
+  severity: 'urgent' | 'warning';
+  text: string;
+}
+
+/** Thresholds are provisional; review them after the first concierge tasks. */
+export function alertsFor(h: HealthSignals): Alert[] {
+  const alerts: Alert[] = [];
+  const add = (on: boolean, severity: Alert['severity'], key: string, text: string) => {
+    if (on) alerts.push({ key, severity, text });
+  };
+  add(h.openSafetyCases > 0, 'urgent', 'safety', `${h.openSafetyCases} open safety or privacy case(s)`);
+  add(
+    h.workerSilentSeconds === null || h.workerSilentSeconds > 120,
+    'urgent',
+    'worker',
+    'The background worker is not running',
+  );
+  add(h.deadJobs > 0, 'urgent', 'dead_jobs', `${h.deadJobs} background job(s) failed permanently`);
+  add(h.outboxOldestSeconds > 120, 'urgent', 'outbox', 'Events are not being dispatched');
+  add(
+    h.handoffsWaiting > 0,
+    'urgent',
+    'handoffs',
+    `${h.handoffsWaiting} caller(s) waiting over 10 minutes for a person`,
+  );
+  add(
+    h.cancellationsWaiting > 0,
+    'urgent',
+    'cancellations',
+    `${h.cancellationsWaiting} provider(s) not yet told about a cancellation`,
+  );
+  add(h.messagesStuck > 0, 'warning', 'messages', `${h.messagesStuck} message(s) queued over 15 minutes`);
+  add(h.followUpsDue > 0, 'warning', 'follow_ups', `${h.followUpsDue} appointment(s) need a follow-up`);
+  add(h.requestsStale > 0, 'warning', 'stale', `${h.requestsStale} open request(s) unchanged for 48 hours`);
+  add(h.privacyOldestDays >= 7, 'warning', 'privacy', 'A privacy request has been open for a week or more');
+  return alerts;
+}
+
+export interface InsightRepository {
+  metrics(since: Date): Promise<Metrics>;
+  health(now: Date): Promise<HealthSignals>;
+  addCost(c: z.infer<typeof costInput> & { requestId: string; recordedBy: string }): Promise<{ id: string }>;
+  heartbeat(worker: string): Promise<void>;
+}
+
+export function createInsightService(uow: UnitOfWork, clock: () => Date = () => new Date()) {
+  return {
+    async metrics(ctx: RequestContext, days: number) {
+      assertCan(ctx.actor, 'metrics:read');
+      const metrics = await uow.run((repos) => repos.insights.metrics(new Date(clock().getTime() - days * 86_400_000)));
+      return { ...metrics, derived: derive(metrics) };
+    },
+    async health(ctx: RequestContext) {
+      if (ctx.actor.type !== 'system') assertCan(ctx.actor, 'ops:read');
+      const signals = await uow.run((repos) => repos.insights.health(clock()));
+      return { signals, alerts: alertsFor(signals) };
+    },
+    heartbeat: (worker: string) => uow.run((repos) => repos.insights.heartbeat(worker)),
+    recordCost(ctx: RequestContext, requestId: string, input: z.infer<typeof costInput>, key: string | null) {
+      assertCan(ctx.actor, 'request:write');
+      return runIdempotent(
+        uow,
+        { scope: `cost.add:${ctx.actor.id}:${requestId}`, key, request: input },
+        async (repos) => {
+          if (!(await repos.requests.find(requestId))) throw new AppError('NOT_FOUND', 'Request not found');
+          const cost = await repos.insights.addCost({ ...input, requestId, recordedBy: ctx.actor.id });
+          await repos.audit.append({
+            actorType: ctx.actor.type,
+            actorId: ctx.actor.id,
+            action: 'cost.recorded',
+            objectType: 'service_request',
+            objectId: requestId,
+            requestId: ctx.requestId,
+            metadata: { costId: cost.id, kind: input.kind, amountPaise: input.amountPaise, minutes: input.minutes },
+          });
+          return cost;
+        },
+      );
+    },
+  };
+}
+export type InsightService = ReturnType<typeof createInsightService>;

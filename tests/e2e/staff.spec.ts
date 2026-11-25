@@ -26,6 +26,7 @@ test('home page is honest about availability and sets security headers', async (
   const response = await page.goto('/');
   await expect(page.getByText('not taking requests yet')).toBeVisible();
   expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(response?.headers()['content-security-policy']).not.toMatch(/script-src[^;]*unsafe-inline/);
   expect(response?.headers()['x-powered-by']).toBeUndefined();
 });
 
@@ -179,6 +180,16 @@ test('staff must enrol in MFA, then sign in and work a request', async ({ browse
   await page.getByLabel('Message', { exact: true }).selectOption('contact_verify');
   await page.getByRole('button', { name: 'Queue message' }).click();
   await expect(page.getByText(/Contact verify by SMS, Queued/)).toBeVisible();
+
+  // Operators see alerts and switches, but cannot change them or open metrics and privacy work.
+  await page.getByRole('link', { name: 'Operations' }).click();
+  await expect(page.getByText('The background worker is not running')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Intake' }).getByText('On', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(0);
+  for (const path of ['/staff/metrics', '/staff/privacy']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/staff$/);
+  }
 });
 
 test('staff pages fit a small phone', async ({ page }) => {

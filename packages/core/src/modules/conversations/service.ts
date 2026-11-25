@@ -2,6 +2,7 @@ import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
+import { isOn } from '../controls/controls';
 import { assertCan } from '../access/permissions';
 import { normalizeIndianMobile } from '../identity/phone';
 import {
@@ -95,7 +96,8 @@ export function createConversationService(
       const c = await repos.conversations.start({ channel: event.channel, provider, sessionRef: event.sessionRef });
       await audit(repos, ctx, 'conversation.started', c.id, { channel: c.channel });
       // Only phone intake is automated: messaging platforms restrict general AI assistants (Phase 0 risk).
-      if (c.channel !== 'phone' || !agent) return handOff(repos, ctx, c, 'channel_not_automated');
+      if (c.channel !== 'phone' || !agent || !(await isOn(repos, 'voice_agent')))
+        return handOff(repos, ctx, c, 'channel_not_automated');
       return { say: SCRIPT.opening, then: 'listen' };
     }
 
@@ -118,6 +120,7 @@ export function createConversationService(
     }
     if (c.state !== 'ACTIVE') return SILENT;
     if (mentionsDanger(text)) return handOff(repos, ctx, c, 'sensitive', SCRIPT.danger);
+    if (!(await isOn(repos, 'voice_agent'))) return handOff(repos, ctx, c, 'channel_not_automated');
     if (asksForHuman(text)) return handOff(repos, ctx, c, 'customer_asked');
 
     if (c.consent !== 'given') {

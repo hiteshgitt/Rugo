@@ -20,3 +20,6 @@ export * from './modules/conversations/safety';
 export * from './modules/conversations/service';
 export * from './modules/messaging/model';
 export * from './modules/messaging/service';
+export * from './modules/controls/controls';
+export * from './modules/privacy/privacy';
+export * from './modules/insights/insights';

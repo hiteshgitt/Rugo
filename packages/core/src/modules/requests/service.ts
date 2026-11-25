@@ -6,6 +6,7 @@ import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
 import { assertCan } from '../access/permissions';
 import { hasConsent, PROFILE_PURPOSE, type ConsentPurpose } from '../consent/consent';
+import { requireIntakeCapacity } from '../controls/controls';
 import { currentQuotes } from '../fulfilment/model';
 import { releaseBooking } from '../fulfilment/release';
 import { providerStatus } from '../discovery/businesses';
@@ -108,7 +109,10 @@ export function createRequestService(uow: UnitOfWork) {
 
     create(ctx: RequestContext, input: CreateRequestInput, key: string | null) {
       return mutate(ctx, 'request.create', input.customerId, key, input, async (repos) => {
-        if (!(await repos.customers.findById(input.customerId))) throw new AppError('NOT_FOUND', 'Customer not found');
+        if ((await repos.customers.findById(input.customerId))?.status !== 'active') {
+          throw new AppError('NOT_FOUND', 'Customer not found');
+        }
+        await requireIntakeCapacity(repos, new Date());
         await requireConsent(repos, input.customerId, PROFILE_PURPOSE);
         const found = await repos.capabilities.findByKey(input.capabilityKey);
         if (!found) throw new AppError('UNSUPPORTED_REQUEST', 'This service is not currently supported');

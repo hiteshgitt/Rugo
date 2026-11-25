@@ -18,6 +18,10 @@ import { POST as events } from '../../apps/web/src/app/api/v1/webhooks/simulated
 import { POST as receipts } from '../../apps/web/src/app/api/v1/webhooks/simulated/receipts/route';
 import { POST as verifyContact } from '../../apps/web/src/app/api/v1/customer/contact-verification/route';
 import { GET as conversations } from '../../apps/web/src/app/api/v1/conversations/route';
+import { PUT as setControl } from '../../apps/web/src/app/api/v1/controls/[key]/route';
+import { POST as exportData } from '../../apps/web/src/app/api/v1/privacy-requests/[id]/export/route';
+import { POST as erase } from '../../apps/web/src/app/api/v1/privacy-requests/[id]/erase/route';
+import { GET as metrics } from '../../apps/web/src/app/api/v1/operations/metrics/route';
 import { GET as health } from '../../apps/web/src/app/api/v1/health/route';
 import { container } from '../../apps/web/src/server/container';
 import { totp } from '../support/totp';
@@ -343,4 +347,28 @@ describe('channel endpoints', () => {
   it('require sign-in to read conversations', async () => expect((await conversations(call({}))).status).toBe(401));
   it('reject unknown verification links', async () =>
     expect((await verifyContact(call({ method: 'POST', body: { token: 'x'.repeat(43) } }))).status).toBe(404));
+});
+
+describe('operations endpoints', () => {
+  it('require sign-in and the right role', async () => {
+    const control = (cookie?: string) =>
+      setControl(call({ cookie, method: 'PUT', body: { enabled: false, dailyLimit: null, reasonRef: 'x:1' } }), {
+        params: Promise.resolve({ key: 'intake' }),
+      });
+    expect((await control()).status).toBe(401);
+    expect((await control(operator)).status).toBe(403);
+    for (const handler of [exportData, erase]) {
+      expect((await handler(call({ method: 'POST' }), at(randomUUID()))).status).toBe(401);
+      expect((await handler(call({ cookie: operator, method: 'POST' }), at(randomUUID()))).status).toBe(403);
+    }
+    expect((await metrics(call({ cookie: operator }))).status).toBe(403);
+  });
+  it('audit failed sign-ins without the email tried', async () => {
+    const before = await pool.query(`select count(*)::int n from audit_events where action = 'staff.sign_in_failed'`);
+    await authCall('/sign-in/email', { email: 'nobody-here@example.test', password: 'wrong-password-123' });
+    const after = await pool.query(`select count(*)::int n from audit_events where action = 'staff.sign_in_failed'`);
+    expect(after.rows[0].n).toBe(before.rows[0].n + 1);
+    const dump = await pool.query(`select string_agg(x::text, ' ') d from audit_events x`);
+    expect(dump.rows[0].d).not.toContain('nobody-here');
+  });
 });

@@ -1,6 +1,6 @@
 # Rugo
 
-Just ask Rugo. India-first, voice-first service execution. **Status: Phase 4 in progress, vendor-free part only. Not live.**
+Just ask Rugo. India-first, voice-first service execution. **Status: Phases 4 and 5 in progress, vendor-free parts only. Not live.**
 
 ## Set up
 

@@ -42,6 +42,7 @@ describe('append-only tables', () => {
     'booking_events',
     'execution_charges',
     'payment_events',
+    'task_costs',
   ]) {
     for (const statement of [`update ${table} set id = id`, `delete from ${table}`, `truncate ${table}`]) {
       it(`app role cannot: ${statement}`, () => expect(pool.query(statement)).rejects.toMatchObject({ code: '42501' }));

@@ -8,7 +8,8 @@ export const sendMessageInput = z.strictObject({
 });
 
 export type MessageState = 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'SUPPRESSED';
-export type SuppressReason = 'no_consent' | 'opted_out' | 'not_verified' | 'no_contact' | 'no_provider';
+export type SuppressReason =
+  'no_consent' | 'opted_out' | 'not_verified' | 'no_contact' | 'no_provider' | 'switched_off';
 
 /** The text is rendered at send time and never stored, because it can contain a link token. */
 export interface Message {

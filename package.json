@@ -24,6 +24,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/db-migrate.ts",
     "db:backup": "bash scripts/backup.sh",
     "db:restore-test": "bash scripts/restore-test.sh",
+    "staff:manage": "pnpm --filter @rugo/web staff:manage",
     "staff:create": "pnpm --filter @rugo/web staff:create"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ import type { Env, Logger } from '@rugo/config';
 import type { UnitOfWork } from '@rugo/core';
 import { schema, type Database } from '@rugo/db';
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
@@ -46,6 +47,24 @@ export function createAuth(env: Env, db: Database, uow: UnitOfWork, log: Logger)
       window: 60,
       max: 60,
       customRules: { '/sign-in/email': { window: 60, max: 5 }, '/two-factor/*': { window: 60, max: 5 } },
+    },
+    hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        if (!['/sign-in/email', '/two-factor/verify-totp', '/two-factor/verify-backup-code'].includes(ctx.path)) return;
+        if (!(ctx.context.returned instanceof APIError)) return;
+        // The email tried is not recorded: it may be a mistyped password.
+        await uow.run((repos) =>
+          repos.audit.append({
+            actorType: 'system',
+            actorId: 'auth',
+            action: 'staff.sign_in_failed',
+            objectType: 'auth',
+            objectId: ctx.path,
+            requestId: randomUUID(),
+            metadata: {},
+          }),
+        );
+      }),
     },
     databaseHooks: {
       session: {

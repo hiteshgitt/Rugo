@@ -4,7 +4,7 @@ import { SignOutButton } from './sign-out-button';
 export function StaffNav({ name, role }: { name: string; role: string }) {
   return (
     <header className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/20 pb-4">
-      <nav aria-label="Staff" className="flex gap-4">
+      <nav aria-label="Staff" className="flex flex-wrap gap-x-4 gap-y-2">
         <Link className="underline" href="/staff">
           Requests
         </Link>
@@ -13,6 +13,9 @@ export function StaffNav({ name, role }: { name: string; role: string }) {
         </Link>
         <Link className="underline" href="/staff/businesses">
           Providers
+        </Link>
+        <Link className="underline" href="/staff/operations">
+          Operations
         </Link>
       </nav>
       <span className="ml-auto">

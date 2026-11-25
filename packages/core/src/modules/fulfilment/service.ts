@@ -5,6 +5,7 @@ import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, UnitOfWork } from '../../shared/ports';
 import { assertCan, type Permission } from '../access/permissions';
+import { requireOn } from '../controls/controls';
 import { scopeHash, type ServiceRequest } from '../requests/requests';
 import {
   enabledCapability,
@@ -123,6 +124,7 @@ export function createFulfilmentService(
     request: ServiceRequest,
     input: { quoteId: string; quoteHash: string; channel: string; evidenceRef: string },
   ) {
+    await requireOn(repos, 'purchase_approval');
     assertTransition(request.state, 'PURCHASE_APPROVED');
     await assertNoOpenCase(repos, request.id);
     await requireExecutionApproval(repos, request, await enabledCapability(repos, request.capabilityId));

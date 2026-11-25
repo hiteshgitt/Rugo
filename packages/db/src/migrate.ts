@@ -14,6 +14,7 @@ const APPEND_ONLY = [
   'booking_events',
   'execution_charges',
   'payment_events',
+  'task_costs',
 ];
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 

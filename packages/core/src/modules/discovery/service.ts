@@ -3,6 +3,7 @@ import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
+import { requireOn } from '../controls/controls';
 import { assertCan } from '../access/permissions';
 import { normalizeIndianMobile } from '../identity/phone';
 import {
@@ -150,6 +151,7 @@ export function createDiscoveryService(
               throw new AppError('INVALID_TRANSITION', 'There is no booking to cancel with this provider');
             }
           } else {
+            await requireOn(repos, 'provider_contact');
             if (!['SOURCING', 'OPTIONS_READY', 'PURCHASE_APPROVED', 'FULFILLING'].includes(request.state)) {
               throw new AppError('INVALID_TRANSITION', 'Contact cannot be recorded in this state');
             }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { humanise } from '../../../../components/form-parts';
 import { AttemptForm, RequestActions } from '../../../../components/request-actions';
 import { FulfilmentPanel } from '../../../../components/fulfilment-panel';
+import { CostForm, OpenPrivacyForm } from '../../../../components/operations-forms';
 import { MessagePanel } from '../../../../components/message-panel';
 import { RequirementsForm } from '../../../../components/requirements-form';
 import { StaffNav } from '../../../../components/staff-nav';
@@ -191,6 +192,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         ))}
       </ul>
       {write && <MessagePanel requestId={request.id} />}
+      {write && <CostForm requestId={request.id} />}
+      {write && <OpenPrivacyForm customerId={request.customerId} />}
       <h2 className="mt-8 mb-3 text-xl font-semibold">Notes</h2>
       {notes.length === 0 ? (
         <p>No notes.</p>

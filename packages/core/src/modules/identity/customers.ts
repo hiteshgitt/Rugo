@@ -134,6 +134,9 @@ export function createCustomerService(uow: UnitOfWork) {
         { scope: `consent.record:${ctx.actor.id}:${id}`, key: idempotencyKey, request: input },
         async (repos) => {
           if (!(await repos.customers.lock(id))) throw new AppError('NOT_FOUND', 'Customer not found');
+          if ((await repos.customers.findById(id))?.status !== 'active') {
+            throw new AppError('NOT_FOUND', 'Customer not found');
+          }
           const event = await recordConsentIn(repos, ctx, id, input);
           await repos.outbox.add({
             topic: `consent.${input.status}`,

@@ -5,6 +5,7 @@ import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
 import { assertCan } from '../access/permissions';
+import { isOn } from '../controls/controls';
 import { hasConsent } from '../consent/consent';
 import { hashToken, lockRequest, recordTaskEvent } from '../requests/service';
 import type { RequestState } from '../requests/state-machine';
@@ -69,6 +70,7 @@ export function createMessagingService(
     repos: Repositories,
     m: Pick<Message, 'customerId' | 'contactId' | 'template'>,
   ): Promise<{ reason: SuppressReason } | { to: string }> {
+    if (!(await isOn(repos, 'messaging'))) return { reason: 'switched_off' };
     await repos.customers.lock(m.customerId);
     const contact = (await repos.customers.findById(m.customerId))?.contacts.find((c) => c.id === m.contactId);
     if (!contact) return { reason: 'no_contact' };

@@ -12,7 +12,7 @@ export function useAction() {
 
   /** Retrying an identical call reuses its key, so a lost response cannot cause a second write. */
   async function run<T>(
-    method: 'POST' | 'PATCH',
+    method: 'POST' | 'PATCH' | 'PUT',
     path: string,
     body: unknown,
     schema: z.ZodType<T>,

@@ -6,6 +6,9 @@ import type { FulfilmentRepository } from '../modules/fulfilment/model';
 import type { PaymentRepository } from '../modules/payments/model';
 import type { ConversationRepository } from '../modules/conversations/model';
 import type { MessageRepository } from '../modules/messaging/model';
+import type { ControlRepository } from '../modules/controls/controls';
+import type { InsightRepository } from '../modules/insights/insights';
+import type { PrivacyRepository } from '../modules/privacy/privacy';
 import type { Actor } from './actor';
 import type { IdempotencyRecord } from './idempotency';
 
@@ -58,6 +61,9 @@ export interface Repositories {
   payments: PaymentRepository;
   conversations: ConversationRepository;
   messages: MessageRepository;
+  controls: ControlRepository;
+  privacy: PrivacyRepository;
+  insights: InsightRepository;
   audit: { append(event: AuditEvent): Promise<void> };
   outbox: { add(message: OutboxMessage): Promise<void> };
   idempotency: IdempotencyRepository;

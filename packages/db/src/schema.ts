@@ -753,3 +753,58 @@ export const contactVerifications = pgTable('contact_verifications', {
   expiresAt: ts('expires_at').notNull(),
   createdAt: createdAt(),
 });
+
+// --- Phase 5: controls, privacy, costs, monitoring ---
+
+export const platformControls = pgTable('platform_controls', {
+  key: text('key').primaryKey(),
+  enabled: boolean('enabled').notNull(),
+  dailyLimit: integer('daily_limit'),
+  updatedAt: updatedAt(),
+});
+
+export const privacyRequests = pgTable(
+  'privacy_requests',
+  {
+    id: id(),
+    customerId: ref('customer_id', () => customers.id),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('OPEN'),
+    reason: text('reason'),
+    identityEvidenceRef: text('identity_evidence_ref').notNull(),
+    openedBy: text('opened_by').notNull(),
+    createdAt: createdAt(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    check('privacy_requests_kind', sql`${t.kind} in ('access','correction','erasure')`),
+    check('privacy_requests_state', sql`(${t.state} = 'OPEN') = (${t.closedAt} is null)`),
+    uniqueIndex('privacy_requests_one_open')
+      .on(t.customerId, t.kind)
+      .where(sql`${t.state} = 'OPEN'`),
+  ],
+);
+
+export const taskCosts = pgTable(
+  'task_costs',
+  {
+    seq: seq(),
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    kind: text('kind').notNull(),
+    amountPaise: integer('amount_paise').notNull(),
+    minutes: integer('minutes').notNull(),
+    evidenceRef: text('evidence_ref').notNull(),
+    recordedBy: text('recorded_by').notNull(),
+    occurredAt: ts('occurred_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('task_costs_amount', sql`${t.amountPaise} >= 0 and ${t.minutes} >= 0`),
+    index('task_costs_request').on(t.requestId),
+  ],
+);
+
+export const workerHeartbeats = pgTable('worker_heartbeats', {
+  worker: text('worker').primaryKey(),
+  seenAt: ts('seen_at').notNull(),
+});

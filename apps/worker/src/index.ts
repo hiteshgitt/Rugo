@@ -1,6 +1,11 @@
 import { createLogger, parseWorkerEnv } from '@rugo/config';
 import { createSimulatedMessages } from '@rugo/adapters';
-import { createConversationService, createMessagingService, type RequestContext } from '@rugo/core';
+import {
+  createConversationService,
+  createInsightService,
+  createMessagingService,
+  type RequestContext,
+} from '@rugo/core';
 import { randomUUID } from 'node:crypto';
 import {
   createDatabase,
@@ -23,6 +28,7 @@ const uow = createUnitOfWork(db);
 const provider = env.SIMULATION_ENABLED ? createSimulatedMessages(true, randomUUID()) : null;
 const messaging = createMessagingService(uow, provider, env.APP_URL);
 const conversations = createConversationService(uow, null);
+const insights = createInsightService(uow);
 
 const POLL_MS = 1_000;
 const PURGE_MS = 60 * 60 * 1_000;
@@ -67,6 +73,12 @@ const loops = Promise.all([
   loop('outbox dispatch', POLL_MS, async () => {
     const count = await dispatchOutbox(pool, boss);
     if (count) log.info({ count }, 'outbox dispatched');
+  }),
+  loop('heartbeat', 30_000, () => insights.heartbeat('worker')),
+  loop('alert check', 60_000, async () => {
+    const { alerts } = await insights.health({ actor: { type: 'system', id: 'worker' }, requestId: randomUUID() });
+    // Logs only. Paging a person needs a monitoring vendor.
+    for (const alert of alerts) log.warn({ alert: alert.key, severity: alert.severity }, alert.text);
   }),
   loop('transcript purge', PURGE_MS, async () => {
     const count = await conversations.purge(new Date());
