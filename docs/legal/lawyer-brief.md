@@ -1,0 +1,81 @@
+# Brief for the lawyer
+
+## What Rugo is
+
+A planned pilot in Pune for AC repair. A customer calls. A person at Rugo takes the request, contacts local providers by phone,
+records their quotes, asks the customer to choose, and confirms the visit. The customer pays the provider directly. Rugo
+charges nothing and holds no money in the pilot.
+
+Not connected: AI calls, automated messages, payments, seller accounts, apps. Entity: [[legal name, type, address]].
+
+## Data the software holds
+
+| Data                                           | Where from                | Kept                                            | Removed on deletion                      |
+| ---------------------------------------------- | ------------------------- | ----------------------------------------------- | ---------------------------------------- |
+| Name, language, city, PIN code                 | Customer                  | Until deletion (no automatic limit)             | Yes                                      |
+| Mobile number                                  | Customer                  | Until deletion                                  | Yes                                      |
+| Request details and locality                   | Customer                  | Until deletion                                  | Yes                                      |
+| Operator notes, complaints, feedback           | Staff, customer           | Until deletion                                  | Yes                                      |
+| Consent and withdrawal records                 | Customer, through staff   | Permanent, no name or number                    | No                                       |
+| Approvals, quotes, bookings, history           | Staff, customer, provider | Permanent, ids; quotes contain provider wording | No                                       |
+| Conversation transcript, draft, number         | Caller, after agreeing    | 30 days after the conversation ends             | Yes, if linked or from a verified number |
+| Message record (no text)                       | System                    | Until deletion                                  | Yes                                      |
+| Opt-out list (number)                          | Customer                  | Permanent                                       | **No**                                   |
+| Audit records (staff and record ids)           | System                    | Permanent                                       | No                                       |
+| Provider name and phone                        | Provider                  | No automatic limit                              | No process built                         |
+| Staff name, email, sign-in records, IP address | Staff                     | No automatic limit                              | No process built                         |
+| Backups                                        | System                    | No limit set                                    | **No**                                   |
+
+Call audio is not recorded. Address is not collected; only locality and PIN code. Hosting, and so where data sits, is not chosen.
+
+## Questions
+
+**Privacy**
+
+- **Q1** Which DPDP provisions apply at pilot launch? Summaries say the main obligations start on 13 or 14 May 2027. Which date?
+- **Q2** Is consent the right basis for each purpose, or does a legitimate use apply to some?
+- **Q3** Must the notice itemise data? Summaries conflict. In which languages must it be offered?
+- **Q4** Is consent spoken by phone and logged by an operator (with a reference, no recording) good enough evidence?
+- **Q5** Summaries report that logs, and related personal data, must be kept at least one year. How does that fit with deletion on request and the 30-day transcript limit?
+- **Q6** May the opt-out number and permanent id-only records survive a deletion request?
+- **Q7** What limits should apply to inactive customers, provider records, staff records and backups?
+- **Q8** Breach duties: summaries say notify without delay and report in detail within 72 hours. Confirm, and whom.
+- **Q9** Summaries give 90 days for grievances. Confirm, and the response time for access, correction and deletion.
+- **Q10** Children: the software has no age check. Is an adults-only rule with a spoken check enough?
+- **Q11** Must customers be able to name a nominee? The software has no such feature.
+- **Q12** What contracts are needed with hosting and other processors? Any cross-border limits?
+
+**Calls and messages**
+
+- **Q13** May an operator call a provider who has not signed up, for a named customer's enquiry? Is it commercial communication? Which numbers may be used?
+- **Q14** Do the September 2026 TRAI changes on automated calls affect operator calls, or any later AI calls?
+- **Q15** What disclosure is needed if calls are ever recorded, or an AI answers?
+- **Q16** Which DLT registration is needed for the status and verification messages?
+
+**Consumer and commercial**
+
+- **Q17** Is Rugo an e-commerce entity, marketplace, agent or lead service here? What duties follow?
+- **Q18** Summaries give 48 hours to acknowledge and one month to resolve complaints. Does this apply? Must a grievance officer be named?
+- **Q19** Who is responsible for bad work, injury or damage? Is the draft liability position enforceable?
+- **Q20** Are approvals by phone, or by link plus last four digits, good evidence of agreement?
+- **Q21** Is the first pilot, free of charge with family and friends, treated differently?
+- **Q22** Are provider terms needed before contacting or listing a provider?
+- **Q23** GST, invoicing, registration and insurance for a free pilot, and once a fee is charged?
+- **Q24** Trademark: is "Rugo" available? A US application for ROGO AI exists.
+
+## Where drafts and software differ
+
+These must be fixed, or the drafts changed, before use:
+
+1. Data is kept until deletion; there is no automatic limit for customers.
+2. No age check, nominee feature, provider deletion or staff deletion.
+3. Deletion does not reach backups or the opt-out list.
+4. Consent records store a notice version, but the software does not store or show the notice text.
+5. There is no public page for the privacy notice or terms.
+6. Withdrawing consent works only through an operator. Giving consent is also by phone, so it is as easy.
+
+## Sources checked (secondary summaries; not the gazette)
+
+- DPDP Rules: [Khaitan](https://www.khaitanco.com/sites/default/files/2025-11/ERGO%20-%20Digital%20Personal%20%20Data%20Protection%20Rules%20-%2015%20November%202025.pdf), [JSA](https://www.jsalaw.com/wp-content/uploads/2025/11/JSA-Prism-InfoTech-November-2025-DPDP-Rules.Final_.pdf), [SCC Online](https://www.scconline.com/blog/post/2025/12/26/digital-personal-data-protection-rules-2025-key-highlights/)
+- E-Commerce Rules 2020: [Khaitan](https://khaitanco.com/thought-leaderships/Stricter-Regulations-on-E-Commerce-The-Consumer-Protection-E-Commerce-Rules-2020), [LiveLaw](https://www.livelaw.in/columns/consumer-protection-in-the-online-marketplace-an-analysis-of-consumer-protection-e-commerce-rules-2020-161516)
+- TRAI 2026: [press release](https://www.trai.gov.in/sites/default/files/2026-09/PR_No119of2026.pdf)
