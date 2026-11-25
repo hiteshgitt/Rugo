@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { humanise } from '../../../../components/form-parts';
 import { AttemptForm, RequestActions } from '../../../../components/request-actions';
 import { FulfilmentPanel } from '../../../../components/fulfilment-panel';
+import { MessagePanel } from '../../../../components/message-panel';
 import { RequirementsForm } from '../../../../components/requirements-form';
 import { StaffNav } from '../../../../components/staff-nav';
 import { container } from '../../../../server/container';
@@ -28,6 +29,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       if (error instanceof AppError && error.code === 'NOT_FOUND') notFound();
       throw error;
     });
+  const messages = await container().messaging.list(ctx, id.data);
   const { quotes, booking, cases } = await container().fulfilment.overview(ctx, id.data);
   const { request, capability, candidates, events, notes, approvalValid } = detail;
   const consents = currentConsents(detail.consents);
@@ -176,6 +178,19 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
             )}
         </section>
       ))}
+      <h2 className="mt-8 mb-3 text-xl font-semibold">Messages</h2>
+      {messages.length === 0 && <p className="mb-4">No messages.</p>}
+      <ul className="mb-4">
+        {messages.map((m) => (
+          <li key={m.id}>
+            {when.format(m.createdAt)}: {humanise(m.template)} by {m.channel === 'sms' ? 'SMS' : 'WhatsApp'},{' '}
+            {humanise(m.state)}
+            {m.reason ? ` (${humanise(m.reason)})` : ''}
+            {m.simulated ? ' (simulated, nothing was sent)' : ''}
+          </li>
+        ))}
+      </ul>
+      {write && <MessagePanel requestId={request.id} />}
       <h2 className="mt-8 mb-3 text-xl font-semibold">Notes</h2>
       {notes.length === 0 ? (
         <p>No notes.</p>

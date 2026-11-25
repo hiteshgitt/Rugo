@@ -40,10 +40,7 @@ function assertSameOrigin(request: Request): void {
   }
 }
 
-export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    throw new AppError('UNSUPPORTED_MEDIA_TYPE', 'Send application/json');
-  }
+async function readText(request: Request): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = request.body?.getReader();
@@ -57,9 +54,17 @@ export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promi
     }
     chunks.push(value);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE', 'Send application/json');
+  }
+  const raw = await readText(request);
   let body: unknown;
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    body = JSON.parse(raw);
   } catch {
     throw new AppError('VALIDATION_FAILED', 'Request body is not valid JSON');
   }
@@ -107,6 +112,23 @@ export async function customerRoute(
     const response = await handler(requestId);
     response.headers.set('X-Request-Id', requestId);
     return response;
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
+/** Provider callbacks: no session or origin. The adapter verifies the signature over the raw body. */
+export async function webhookRoute(
+  request: Request,
+  handler: (call: { ctx: RequestContext; body: string; signature: string }) => Promise<Response>,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    return await handler({
+      ctx: { actor: { type: 'system', id: 'webhook' }, requestId },
+      body: await readText(request),
+      signature: request.headers.get('x-rugo-signature') ?? '',
+    });
   } catch (error) {
     return failure(error, requestId);
   }

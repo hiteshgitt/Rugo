@@ -8,6 +8,7 @@
     "start": "tsx --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {
+    "@rugo/adapters": "workspace:*",
     "@rugo/config": "workspace:*",
     "@rugo/core": "workspace:*",
     "@rugo/db": "workspace:*",

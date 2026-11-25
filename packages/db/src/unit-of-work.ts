@@ -3,6 +3,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { Database } from './client';
 import { businessRepository, capabilityRepository, requestRepository } from './requests';
 import { fulfilmentRepository, paymentRepository } from './fulfilment';
+import { conversationRepository, messageRepository } from './channels';
 import * as s from './schema';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -101,6 +102,8 @@ function repositories(tx: Tx): Repositories {
     businesses: businessRepository(tx),
     fulfilment: fulfilmentRepository(tx),
     payments: paymentRepository(tx),
+    conversations: conversationRepository(tx),
+    messages: messageRepository(tx),
     audit: { append: async (event) => void (await tx.insert(s.auditEvents).values(event)) },
     outbox: { add: async (message) => void (await tx.insert(s.outbox).values(message)) },
     idempotency: {

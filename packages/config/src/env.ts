@@ -27,11 +27,19 @@ const schema = z
     }
   });
 
-const workerSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  DATABASE_URL: postgresUrl,
-});
+const workerSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    DATABASE_URL: postgresUrl,
+    APP_URL: z.url({ protocol: /^https?$/ }),
+    SIMULATION_ENABLED: z.stringbool().default(false),
+  })
+  .superRefine((env, ctx) => {
+    if (env.SIMULATION_ENABLED && !['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname)) {
+      ctx.addIssue({ code: 'custom', path: ['SIMULATION_ENABLED'], message: 'is only allowed on localhost' });
+    }
+  });
 
 export type Env = z.infer<typeof schema>;
 export type WorkerEnv = z.infer<typeof workerSchema>;

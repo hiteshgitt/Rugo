@@ -8,6 +8,9 @@ export function StaffNav({ name, role }: { name: string; role: string }) {
         <Link className="underline" href="/staff">
           Requests
         </Link>
+        <Link className="underline" href="/staff/conversations">
+          Conversations
+        </Link>
         <Link className="underline" href="/staff/businesses">
           Providers
         </Link>

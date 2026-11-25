@@ -662,3 +662,94 @@ export const refunds = pgTable(
     check('refunds_amount', sql`${t.amountPaise} > 0`),
   ],
 );
+
+// --- Phase 4: conversations and messages (erasable) ---
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    channel: text('channel').notNull(),
+    provider: text('provider').notNull(),
+    sessionRef: text('session_ref').notNull(),
+    state: text('state').notNull().default('ACTIVE'),
+    consent: text('consent').notNull().default('pending'),
+    consentTries: integer('consent_tries').notNull().default(0),
+    caller: text('caller'),
+    draft: jsonb('draft').notNull().default({}),
+    turnCount: integer('turn_count').notNull().default(0),
+    handoffReason: text('handoff_reason'),
+    assignedTo: uuid('assigned_to').references(() => staffUsers.id, { onDelete: 'set null' }),
+    requestId: uuid('request_id').references(() => serviceRequests.id),
+    version: integer('version').notNull().default(1),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    uniqueIndex('conversations_session').on(t.provider, t.sessionRef),
+    check('conversations_channel', sql`${t.channel} in ('phone','sms','whatsapp')`),
+    check('conversations_state', sql`${t.state} in ('ACTIVE','HANDOFF','ENDED')`),
+    check('conversations_consent', sql`${t.consent} in ('pending','given','declined')`),
+    check('conversations_no_caller_without_consent', sql`${t.consent} = 'given' or ${t.caller} is null`),
+  ],
+);
+
+export const conversationTurns = pgTable(
+  'conversation_turns',
+  {
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
+    conversationId: ref('conversation_id', () => conversations.id),
+    role: text('role').notNull(),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('conversation_turns_conversation').on(t.conversationId, t.seq)],
+);
+
+export const channelEvents = pgTable(
+  'channel_events',
+  {
+    provider: text('provider').notNull(),
+    eventId: text('event_id').notNull(),
+    type: text('type').notNull(),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.eventId] })],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    customerId: ref('customer_id', () => customers.id),
+    contactId: ref('contact_id', () => customerContacts.id),
+    channel: text('channel').notNull(),
+    template: text('template').notNull(),
+    state: text('state').notNull().default('QUEUED'),
+    reason: text('reason'),
+    simulated: boolean('simulated').notNull().default(false),
+    provider: text('provider'),
+    providerRef: text('provider_ref'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('messages_state', sql`${t.state} in ('QUEUED','SENT','DELIVERED','FAILED','SUPPRESSED')`),
+    uniqueIndex('messages_provider_ref').on(t.provider, t.providerRef),
+    index('messages_request').on(t.requestId),
+    index('messages_contact').on(t.contactId, t.createdAt),
+  ],
+);
+
+export const messageOptOuts = pgTable('message_opt_outs', {
+  normalized: text('normalized').primaryKey(),
+  createdAt: createdAt(),
+});
+
+export const contactVerifications = pgTable('contact_verifications', {
+  id: id(),
+  contactId: ref('contact_id', () => customerContacts.id).unique(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: ts('expires_at').notNull(),
+  createdAt: createdAt(),
+});

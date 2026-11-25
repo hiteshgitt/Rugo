@@ -1,7 +1,14 @@
 import { createLogger, parseEnv } from '@rugo/config';
-import { createSimulatedDiscovery } from '@rugo/adapters';
 import {
+  createScriptedAgent,
+  createSimulatedChannel,
+  createSimulatedDiscovery,
+  createSimulatedMessages,
+} from '@rugo/adapters';
+import {
+  createConversationService,
   createCustomerService,
+  createMessagingService,
   createDiscoveryService,
   createFulfilmentService,
   createRequestService,
@@ -15,7 +22,16 @@ function build() {
   const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'));
   const uow = createUnitOfWork(db);
   const discovery = env.SIMULATION_ENABLED ? createSimulatedDiscovery(true) : null;
+  const simulated = env.SIMULATION_ENABLED
+    ? {
+        channel: createSimulatedChannel(true, `simulated-channel:${env.AUTH_SECRET}`),
+        messages: createSimulatedMessages(true, `simulated-messages:${env.AUTH_SECRET}`),
+      }
+    : null;
   return {
+    simulated,
+    conversations: createConversationService(uow, env.SIMULATION_ENABLED ? createScriptedAgent(true) : null),
+    messaging: createMessagingService(uow, simulated?.messages ?? null, env.APP_URL),
     env,
     log,
     db,

@@ -14,6 +14,10 @@ import { POST as customerApproval } from '../../apps/web/src/app/api/v1/customer
 import { POST as addQuote } from '../../apps/web/src/app/api/v1/service-requests/[id]/quotes/route';
 import { POST as booking } from '../../apps/web/src/app/api/v1/service-requests/[id]/booking/route';
 import { POST as closeout } from '../../apps/web/src/app/api/v1/service-requests/[id]/closeout/route';
+import { POST as events } from '../../apps/web/src/app/api/v1/webhooks/simulated/events/route';
+import { POST as receipts } from '../../apps/web/src/app/api/v1/webhooks/simulated/receipts/route';
+import { POST as verifyContact } from '../../apps/web/src/app/api/v1/customer/contact-verification/route';
+import { GET as conversations } from '../../apps/web/src/app/api/v1/conversations/route';
 import { GET as health } from '../../apps/web/src/app/api/v1/health/route';
 import { container } from '../../apps/web/src/server/container';
 import { totp } from '../support/totp';
@@ -308,4 +312,35 @@ describe('fulfilment endpoints', () => {
       (await customerApproval(call({ method: 'POST', body, headers: { origin: 'https://evil.test' } }))).status,
     ).toBe(403);
   });
+});
+
+describe('channel endpoints', () => {
+  const hook = (body: string, signature?: string) =>
+    new Request(`${ORIGIN}/api/v1/webhooks`, {
+      method: 'POST',
+      body,
+      headers: signature ? { 'x-rugo-signature': signature } : {},
+    });
+  it('reject unsigned and forged webhooks', async () => {
+    for (const handler of [events, receipts]) {
+      expect((await handler(hook('{}'))).status).toBe(401);
+      expect((await handler(hook('{}', 'forged'))).status).toBe(401);
+    }
+  });
+  it('accept a signed event and limit body size', async () => {
+    const body = JSON.stringify({
+      type: 'started',
+      eventId: randomUUID(),
+      sessionRef: randomUUID(),
+      channel: 'phone',
+      from: '+919555522222',
+    });
+    const signature = container().simulated?.channel.sign(body);
+    const r = await events(hook(body, signature));
+    expect(((await r.json()) as { data: { say: string } }).data.say).toMatch(/AI assistant/);
+    expect((await events(hook('x'.repeat(70_000), 'x'))).status).toBe(413);
+  });
+  it('require sign-in to read conversations', async () => expect((await conversations(call({}))).status).toBe(401));
+  it('reject unknown verification links', async () =>
+    expect((await verifyContact(call({ method: 'POST', body: { token: 'x'.repeat(43) } }))).status).toBe(404));
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { createHmac, randomUUID } from 'node:crypto';
 import { appUrl } from '../support/database';
 import { totp } from '../support/totp';
 
@@ -131,6 +132,53 @@ test('staff must enrol in MFA, then sign in and work a request', async ({ browse
   await expect(visitor.getByText('Providers spoken to: 0.')).toBeVisible();
   await expect(visitor.getByText('Simulated booking. No real provider is involved.')).toBeVisible();
   await visitor.close();
+
+  // A simulated call becomes an unconfirmed draft, then a request an operator confirms.
+  const sessionRef = randomUUID();
+  const call = async (event: object) => {
+    const data = JSON.stringify({ eventId: randomUUID(), sessionRef, from: '+919876509999', ...event });
+    const signature = createHmac('sha256', 'simulated-channel:e2e-only-secret-e2e-only-secret-000000')
+      .update(data)
+      .digest('hex');
+    const response = await page.request.post('/api/v1/webhooks/simulated/events', {
+      data,
+      headers: { 'content-type': 'text/plain', 'x-rugo-signature': signature },
+    });
+    expect(response.status()).toBe(200);
+  };
+  await call({ type: 'started', channel: 'phone' });
+  const lines = [
+    'yes',
+    'AC trouble',
+    'split',
+    'noise',
+    'It rattles loudly',
+    'Kothrud',
+    'pin code 411038',
+    'Monday',
+    'done',
+  ];
+  for (const text of lines) await call({ type: 'text', text });
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto('/staff/conversations');
+  await page.getByRole('link', { name: /Phone/ }).click();
+  await expect(page.getByText('Handed over: Complete.')).toBeVisible();
+  await expect(page.getByText('It does not prove who is calling')).toBeVisible();
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await page.getByRole('link', { name: 'Create request from draft' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('Locality')).toHaveValue('Kothrud');
+  await page.getByLabel('Consent notice version read out').fill('draft-1');
+  await page.getByLabel(/Evidence reference/).fill('call:e2e2');
+  await page.getByLabel(/may store their details/).check();
+  await page.getByLabel(/receive messages/).check();
+  await page.getByRole('button', { name: 'Create request' }).click();
+  await expect(page.getByRole('heading', { name: /RG-/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Queue message' }).click();
+  await expect(page.getByText('Cannot send: not verified')).toBeVisible();
+  await page.getByLabel('Message', { exact: true }).selectOption('contact_verify');
+  await page.getByRole('button', { name: 'Queue message' }).click();
+  await expect(page.getByText(/Contact verify by SMS, Queued/)).toBeVisible();
 });
 
 test('staff pages fit a small phone', async ({ page }) => {

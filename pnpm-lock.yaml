@@ -120,6 +120,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@rugo/adapters':
+        specifier: workspace:*
+        version: link:../../packages/adapters
       '@rugo/config':
         specifier: workspace:*
         version: link:../../packages/config

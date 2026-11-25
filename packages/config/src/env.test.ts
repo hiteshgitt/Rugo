@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseEnv } from './env';
+import { parseEnv, parseWorkerEnv } from './env';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -22,6 +22,10 @@ describe('parseEnv', () => {
       /SIMULATION/,
     );
   });
+  it('refuses worker simulation anywhere but localhost', () =>
+    expect(() => parseWorkerEnv({ ...valid, SIMULATION_ENABLED: 'true', APP_URL: 'https://rugo.test' })).toThrow(
+      /SIMULATION/,
+    ));
   it('rejects the example secret in production', () =>
     expect(() =>
       parseEnv({

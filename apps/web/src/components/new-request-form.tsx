@@ -8,12 +8,27 @@ import { useAction } from './use-action';
 
 const created = z.object({ id: z.string() });
 
-export function NewRequestForm({ capabilities }: { capabilities: { key: string; label: string }[] }) {
+interface Source {
+  id: string;
+  caller: string;
+  draft: Partial<
+    Record<'applianceType' | 'issue' | 'description' | 'locality' | 'pinCode' | 'preferredTime', string | undefined>
+  >;
+}
+
+export function NewRequestForm({
+  capabilities,
+  conversation,
+}: {
+  capabilities: { key: string; label: string }[];
+  conversation: Source | null;
+}) {
+  const draft = conversation?.draft ?? {};
   const router = useRouter();
   const { run, busy, error } = useAction();
   const [matches, setMatches] = useState<string[] | null>(null);
   const [customerId, setCustomerId] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(conversation?.caller ?? '');
   // Survives a failed second step, so retrying does not create another customer.
   const [createdFor, setCreatedFor] = useState<{ signature: string; id: string } | null>(null);
 
@@ -33,13 +48,15 @@ export function NewRequestForm({ capabilities }: { capabilities: { key: string; 
     let id = customerId;
     if (!id) {
       const evidence = { channel: 'phone', noticeVersion: text('noticeVersion'), evidenceRef: text('evidenceRef') };
-      const consents = ['service_delivery', ...(form.get('providerContact') ? ['provider_contact'] : [])].map(
-        (purpose) => ({
-          purpose,
-          status: 'granted',
-          ...evidence,
-        }),
-      );
+      const consents = [
+        'service_delivery',
+        ...(form.get('providerContact') ? ['provider_contact'] : []),
+        ...(form.get('messaging') ? ['messaging'] : []),
+      ].map((purpose) => ({
+        purpose,
+        status: 'granted',
+        ...evidence,
+      }));
       const body = {
         displayName: text('displayName') || null,
         preferredLanguage: text('preferredLanguage'),
@@ -73,7 +90,17 @@ export function NewRequestForm({ capabilities }: { capabilities: { key: string; 
       },
       created,
     );
-    if (request) router.push(`/staff/requests/${request.id}`);
+    if (!request) return;
+    if (conversation) {
+      const linked = await run(
+        'POST',
+        `/conversations/${conversation.id}/link`,
+        { requestId: request.id },
+        z.unknown(),
+      );
+      if (linked === null) return;
+    }
+    router.push(`/staff/requests/${request.id}`);
   }
 
   if (!matches) {
@@ -96,6 +123,9 @@ export function NewRequestForm({ capabilities }: { capabilities: { key: string; 
 
   return (
     <form onSubmit={submit}>
+      {conversation && (
+        <p className="mb-4">Details come from an unconfirmed draft. Read each one back to the customer.</p>
+      )}
       {matches.length > 0 && (
         <>
           <p className="mb-2">
@@ -138,6 +168,9 @@ export function NewRequestForm({ capabilities }: { capabilities: { key: string; 
           <label className="flex gap-3">
             <input name="providerContact" type="checkbox" /> Customer agreed that Rugo may contact providers for them
           </label>
+          <label className="mt-2 flex gap-3">
+            <input name="messaging" type="checkbox" /> Customer agreed to receive messages about this request
+          </label>
         </fieldset>
       )}
       <fieldset className="mb-6">
@@ -147,16 +180,28 @@ export function NewRequestForm({ capabilities }: { capabilities: { key: string; 
           name="capabilityKey"
           options={capabilities.map((c) => ({ value: c.key, label: c.label }))}
         />
-        <Select label="AC type" name="applianceType" options={optionsOf(['split', 'window', 'cassette', 'unknown'])} />
+        <Select
+          label="AC type"
+          defaultValue={draft.applianceType}
+          name="applianceType"
+          options={optionsOf(['split', 'window', 'cassette', 'unknown'])}
+        />
         <Select
           label="Problem"
+          defaultValue={draft.issue}
           name="issue"
           options={optionsOf(['not_cooling', 'water_leak', 'noise', 'not_starting', 'servicing', 'other'])}
         />
-        <Field label="Description" maxLength={1000} minLength={5} name="description" />
-        <Field label="Locality" minLength={2} name="locality" />
-        <Field inputMode="numeric" label="PIN code" name="pinCode" pattern="[1-9][0-9]{5}" />
-        <Field label="Preferred time" minLength={2} name="preferredTime" />
+        <Field label="Description" maxLength={1000} minLength={5} defaultValue={draft.description} name="description" />
+        <Field label="Locality" minLength={2} defaultValue={draft.locality} name="locality" />
+        <Field
+          inputMode="numeric"
+          label="PIN code"
+          defaultValue={draft.pinCode}
+          name="pinCode"
+          pattern="[1-9][0-9]{5}"
+        />
+        <Field label="Preferred time" minLength={2} defaultValue={draft.preferredTime} name="preferredTime" />
       </fieldset>
       <FormError message={error} />
       <button className="button" disabled={busy} type="submit">

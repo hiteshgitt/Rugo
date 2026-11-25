@@ -15,3 +15,8 @@ export * from './modules/fulfilment/model';
 export * from './modules/fulfilment/service';
 export * from './modules/payments/model';
 export * from './modules/payments/service';
+export * from './modules/conversations/model';
+export * from './modules/conversations/safety';
+export * from './modules/conversations/service';
+export * from './modules/messaging/model';
+export * from './modules/messaging/service';

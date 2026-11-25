@@ -1,0 +1,118 @@
+import { z } from 'zod';
+import { requirementsInput } from '../requests/requests';
+
+/** Untrusted intake fields. An operator confirms every value before a request exists. */
+export const draftFields = requirementsInput.partial();
+export type Draft = z.infer<typeof draftFields>;
+
+/** The complete set of things an agent may do. There is no tool to contact, approve, book, message or pay. */
+export const agentOutput = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('say'), text: z.string().min(1).max(400) }),
+  z.strictObject({ action: z.literal('update_draft'), fields: draftFields, text: z.string().min(1).max(400) }),
+  z.strictObject({ action: z.literal('handoff'), reason: z.enum(['complete', 'unsupported', 'uncertain']) }),
+]);
+
+export interface Turn {
+  role: 'customer' | 'agent';
+  text: string;
+}
+/** Outbound port. Output is validated; the agent never receives identity, phone numbers or other requests. */
+export interface IntakeAgent {
+  next(input: { turns: readonly Turn[]; draft: Draft; signal: AbortSignal }): Promise<unknown>;
+}
+
+export const HANDOFF_REASONS = [
+  'customer_asked',
+  'consent_declined',
+  'consent_unclear',
+  'sensitive',
+  'complete',
+  'unsupported',
+  'uncertain',
+  'agent_failed',
+  'unsafe_reply',
+  'too_long',
+  'channel_not_automated',
+] as const;
+export type HandoffReason = (typeof HANDOFF_REASONS)[number];
+
+export interface Conversation {
+  id: string;
+  channel: 'phone' | 'sms' | 'whatsapp';
+  provider: string;
+  sessionRef: string;
+  state: 'ACTIVE' | 'HANDOFF' | 'ENDED';
+  consent: 'pending' | 'given' | 'declined';
+  consentTries: number;
+  /** Null until the caller agrees. A number is never proof of identity. */
+  caller: string | null;
+  draft: Draft;
+  turnCount: number;
+  handoffReason: HandoffReason | null;
+  assignedTo: string | null;
+  requestId: string | null;
+  version: number;
+  startedAt: Date;
+}
+
+/** Normalised by the adapter after it verifies the provider's signature. */
+export const channelEvent = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('started'),
+    eventId: z.string().min(1).max(200),
+    sessionRef: z.string().min(1).max(200),
+    channel: z.enum(['phone', 'sms', 'whatsapp']),
+    from: z.string().max(32),
+  }),
+  z.strictObject({
+    type: z.literal('text'),
+    eventId: z.string().min(1).max(200),
+    sessionRef: z.string().min(1).max(200),
+    from: z.string().max(32),
+    text: z.string().max(2000),
+  }),
+  z.strictObject({
+    type: z.literal('ended'),
+    eventId: z.string().min(1).max(200),
+    sessionRef: z.string().min(1).max(200),
+  }),
+]);
+export type ChannelEvent = z.infer<typeof channelEvent>;
+
+export interface ChannelProvider {
+  readonly name: string;
+  /** Returns null unless the signature is valid. */
+  verifyEvent(rawBody: string, signature: string): unknown;
+}
+
+export interface ConversationRepository {
+  /** False when the event was already handled. */
+  claimEvent(provider: string, eventId: string, type: string): Promise<boolean>;
+  start(c: Pick<Conversation, 'channel' | 'provider' | 'sessionRef'>): Promise<Conversation>;
+  lockBySession(provider: string, sessionRef: string): Promise<Conversation | null>;
+  lock(id: string): Promise<Conversation | null>;
+  find(id: string): Promise<Conversation | null>;
+  list(): Promise<Conversation[]>;
+  /** Applies a change and increments the version. */
+  update(
+    id: string,
+    change: Partial<
+      Pick<
+        Conversation,
+        | 'state'
+        | 'consent'
+        | 'consentTries'
+        | 'caller'
+        | 'draft'
+        | 'turnCount'
+        | 'handoffReason'
+        | 'assignedTo'
+        | 'requestId'
+      >
+    >,
+  ): Promise<Conversation>;
+  addTurn(conversationId: string, turn: Turn): Promise<void>;
+  turns(conversationId: string): Promise<Turn[]>;
+  /** Deletes transcripts, numbers and drafts of conversations that ended before the date. */
+  purgeEndedBefore(date: Date): Promise<number>;
+}

@@ -4,6 +4,8 @@ import type { BusinessRepository } from '../modules/discovery/businesses';
 import type { CapabilityRepository, RequestRepository } from '../modules/requests/requests';
 import type { FulfilmentRepository } from '../modules/fulfilment/model';
 import type { PaymentRepository } from '../modules/payments/model';
+import type { ConversationRepository } from '../modules/conversations/model';
+import type { MessageRepository } from '../modules/messaging/model';
 import type { Actor } from './actor';
 import type { IdempotencyRecord } from './idempotency';
 
@@ -54,6 +56,8 @@ export interface Repositories {
   businesses: BusinessRepository;
   fulfilment: FulfilmentRepository;
   payments: PaymentRepository;
+  conversations: ConversationRepository;
+  messages: MessageRepository;
   audit: { append(event: AuditEvent): Promise<void> };
   outbox: { add(message: OutboxMessage): Promise<void> };
   idempotency: IdempotencyRepository;
