@@ -475,6 +475,7 @@ describe('cancellation', () => {
   });
   it('keeps a confirmed booking open until the provider is told, even after consent is withdrawn', async () => {
     const s = await booked();
+    const enquiry = await attempt(s.id, s.businessId);
     await customers.recordConsent(
       op(),
       s.customerId,
@@ -486,6 +487,8 @@ describe('cancellation', () => {
     const inform = async (attemptId: string) =>
       live.bookingAction(op(), s.id, { action: 'provider_informed', version: await versionOf(s.id), attemptId }, key());
     await expect(inform(s.attemptId)).rejects.toMatchObject(policy);
+    // A later enquiry call does not count as telling the provider about the cancellation.
+    await expect(inform(enquiry)).rejects.toMatchObject(policy);
     await expect(attempt(s.id, s.businessId)).rejects.toMatchObject(badState);
     await inform(await attempt(s.id, s.businessId, 'reached', 'cancel_booking'));
     expect((await bookingOf(s.id))?.state).toBe('CANCELLED');
