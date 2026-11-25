@@ -11,6 +11,7 @@ export type Permission =
   | 'consent:record'
   | 'request:read'
   | 'request:write'
+  | 'case:resolve'
   | 'business:read'
   | 'business:write'
   | 'business:verify';
@@ -23,7 +24,7 @@ const OPERATOR: readonly Permission[] = [
   'request:write',
   'business:write',
 ];
-const SUPERVISOR: readonly Permission[] = [...OPERATOR, 'business:verify'];
+const SUPERVISOR: readonly Permission[] = [...OPERATOR, 'business:verify', 'case:resolve'];
 
 const GRANTS: Record<StaffRole, readonly Permission[]> = {
   admin: SUPERVISOR,

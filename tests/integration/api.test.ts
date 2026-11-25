@@ -10,6 +10,10 @@ import { POST as createCustomer } from '../../apps/web/src/app/api/v1/customers/
 import { POST as createRequest, GET as listRequests } from '../../apps/web/src/app/api/v1/service-requests/route';
 import { GET as getRequest } from '../../apps/web/src/app/api/v1/service-requests/[id]/route';
 import { POST as transition } from '../../apps/web/src/app/api/v1/service-requests/[id]/transitions/route';
+import { POST as customerApproval } from '../../apps/web/src/app/api/v1/customer/purchase-approval/route';
+import { POST as addQuote } from '../../apps/web/src/app/api/v1/service-requests/[id]/quotes/route';
+import { POST as booking } from '../../apps/web/src/app/api/v1/service-requests/[id]/booking/route';
+import { POST as closeout } from '../../apps/web/src/app/api/v1/service-requests/[id]/closeout/route';
 import { GET as health } from '../../apps/web/src/app/api/v1/health/route';
 import { container } from '../../apps/web/src/server/container';
 import { totp } from '../support/totp';
@@ -281,5 +285,27 @@ describe('service request endpoints', () => {
       at(data.id),
     );
     expect(forged.status).toBe(400);
+  });
+});
+
+describe('fulfilment endpoints', () => {
+  it('require sign-in', async () => {
+    for (const handler of [addQuote, booking, closeout]) {
+      expect((await handler(call({ method: 'POST', body: {} }), at(randomUUID()))).status).toBe(401);
+    }
+  });
+  it('validate the customer approval and reject unknown links and other origins', async () => {
+    const body = {
+      token: 'x'.repeat(43),
+      quoteId: randomUUID(),
+      quoteHash: '0'.repeat(64),
+      phoneLast4: '1234',
+      confirmed: true,
+    };
+    expect((await customerApproval(call({ method: 'POST', body }))).status).toBe(404);
+    expect((await customerApproval(call({ method: 'POST', body: { ...body, confirmed: false } }))).status).toBe(400);
+    expect(
+      (await customerApproval(call({ method: 'POST', body, headers: { origin: 'https://evil.test' } }))).status,
+    ).toBe(403);
   });
 });

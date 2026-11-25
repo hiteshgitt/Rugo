@@ -95,3 +95,19 @@ export async function staffRoute(request: Request, handler: (call: StaffCall) =>
   );
   return response;
 }
+
+/** Customer link endpoints: no session. The token in the body is the credential. */
+export async function customerRoute(
+  request: Request,
+  handler: (requestId: string) => Promise<Response>,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    assertSameOrigin(request);
+    const response = await handler(requestId);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}

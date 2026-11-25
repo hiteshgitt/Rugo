@@ -144,13 +144,21 @@ export function createDiscoveryService(
         { scope: `request.attempt:${ctx.actor.id}:${requestId}`, key, request: input },
         async (repos) => {
           const request = await lockRequest(repos, requestId);
-          if (request.state !== 'SOURCING')
-            throw new AppError('INVALID_TRANSITION', 'Contact is recorded while SOURCING');
-          const capability = await enabledCapability(repos, request.capabilityId);
-          if (!capability.allowContact)
-            throw new AppError('NOT_PERMITTED_BY_POLICY', 'Provider contact is not enabled for this service');
-          await requireExecutionApproval(repos, request, capability);
-          await requireConsent(repos, request.customerId, 'provider_contact');
+          if (input.purpose === 'cancel_booking') {
+            const booking = await repos.fulfilment.latestBooking(requestId);
+            if (booking?.state !== 'CANCEL_REQUESTED' || booking.businessId !== input.businessId) {
+              throw new AppError('INVALID_TRANSITION', 'There is no booking to cancel with this provider');
+            }
+          } else {
+            if (!['SOURCING', 'OPTIONS_READY', 'PURCHASE_APPROVED', 'FULFILLING'].includes(request.state)) {
+              throw new AppError('INVALID_TRANSITION', 'Contact cannot be recorded in this state');
+            }
+            const capability = await enabledCapability(repos, request.capabilityId);
+            if (!capability.allowContact)
+              throw new AppError('NOT_PERMITTED_BY_POLICY', 'Provider contact is not enabled for this service');
+            await requireExecutionApproval(repos, request, capability);
+            await requireConsent(repos, request.customerId, 'provider_contact');
+          }
           const business = await repos.businesses.lock(input.businessId);
           const candidates = await repos.businesses.candidates(requestId);
           if (!business || !candidates.some((c) => c.business.id === input.businessId)) {

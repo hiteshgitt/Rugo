@@ -9,6 +9,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const { session, ctx } = await requireStaffPage();
   const open = (await searchParams).view !== 'closed';
   const requests = await container().requests.list(ctx, { open });
+  const due = new Set(await container().fulfilment.followUpsDue(ctx));
   return (
     <>
       <StaffNav name={session.name} role={session.actor.role} />
@@ -32,6 +33,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               <Link className="flex flex-wrap gap-x-4 gap-y-1 py-3" href={`/staff/requests/${r.id}`}>
                 <span className="font-medium underline">{r.reference}</span>
                 <span className="badge">{humanise(r.state)}</span>
+                {due.has(r.id) && <span className="badge">Follow-up due</span>}
                 <span>
                   {humanise(r.requirements.issue)}, {r.requirements.locality}
                 </span>

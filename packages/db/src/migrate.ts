@@ -11,6 +11,9 @@ const APPEND_ONLY = [
   'approvals',
   'provider_contact_attempts',
   'verification_events',
+  'booking_events',
+  'execution_charges',
+  'payment_events',
 ];
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
@@ -33,6 +36,7 @@ export async function migrateDatabase(ownerUrl: string, appRole: string): Promis
     `);
     for (const table of APPEND_ONLY)
       await client.query(`revoke update, delete, truncate on ${ident(table)} from ${role}`);
+    await client.query(`revoke update, truncate on provider_quotes from ${role}`);
     await client.query('commit');
   } finally {
     await client.end();

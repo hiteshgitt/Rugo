@@ -16,3 +16,4 @@ export function createSimulatedDiscovery(allowed: boolean): ProviderDiscovery {
       })),
   };
 }
+export * from './simulated-payments';

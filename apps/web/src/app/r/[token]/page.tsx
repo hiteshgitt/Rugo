@@ -13,13 +13,20 @@ const TEXT: Record<RequestState, string> = {
   EXECUTION_APPROVED: 'You approved us to contact providers. We have not started yet.',
   SOURCING: 'We are looking for providers.',
   OPTIONS_READY: 'Options are ready for you to review.',
-  PURCHASE_APPROVED: 'You approved an option. It is not confirmed yet.',
-  FULFILLING: 'Your service is in progress.',
-  COMPLETED: 'This request is complete.',
+  PURCHASE_APPROVED: 'You approved an option. The provider has not confirmed it yet.',
+  FULFILLING: 'The provider confirmed your appointment.',
+  COMPLETED: 'You told us this service was completed.',
   CANCELLED: 'This request was cancelled.',
   FAILED: 'We could not complete this request.',
 };
-const BEFORE_PURCHASE: RequestState[] = ['NEW', 'CLARIFYING', 'READY', 'EXECUTION_APPROVED', 'SOURCING'];
+const BEFORE_PURCHASE: RequestState[] = [
+  'NEW',
+  'CLARIFYING',
+  'READY',
+  'EXECUTION_APPROVED',
+  'SOURCING',
+  'OPTIONS_READY',
+];
 const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 
 export default async function StatusPage({ params }: { params: Promise<{ token: string }> }) {
@@ -42,7 +49,18 @@ export default async function StatusPage({ params }: { params: Promise<{ token: 
       <p>
         Providers found: {status.found}. Providers spoken to: {status.spokenTo}.
       </p>
-      {BEFORE_PURCHASE.includes(status.state) && (
+      {status.booking?.simulated && (
+        <p className="mt-2 font-semibold">Simulated booking. No real provider is involved.</p>
+      )}
+      {status.booking?.state === 'CONFIRMED' && status.booking.start && status.booking.end && (
+        <p className="mt-2">
+          Appointment: {when.format(status.booking.start)} to {when.format(status.booking.end)}.
+        </p>
+      )}
+      {status.booking?.state === 'CANCEL_REQUESTED' && (
+        <p className="mt-2">We still need to tell the provider that this is cancelled.</p>
+      )}
+      {BEFORE_PURCHASE.includes(status.state) && !status.booking && (
         <p className="mt-2">No booking has been made and no payment has been taken.</p>
       )}
       <p className="mt-6 text-sm">

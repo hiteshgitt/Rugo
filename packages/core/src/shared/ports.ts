@@ -2,13 +2,16 @@ import type { ConsentEvent } from '../modules/consent/consent';
 import type { ContactChannel, Customer, CustomerContact } from '../modules/identity/customers';
 import type { BusinessRepository } from '../modules/discovery/businesses';
 import type { CapabilityRepository, RequestRepository } from '../modules/requests/requests';
+import type { FulfilmentRepository } from '../modules/fulfilment/model';
+import type { PaymentRepository } from '../modules/payments/model';
+import type { Actor } from './actor';
 import type { IdempotencyRecord } from './idempotency';
 
 /** Ids, enums and counts only. Personal data belongs in erasable tables (decision C9). */
 export type SafeMetadata = Record<string, string | number | boolean | null>;
 
 export interface AuditEvent {
-  actorType: 'staff' | 'system';
+  actorType: Actor['type'];
   actorId: string;
   action: string;
   objectType: string;
@@ -49,6 +52,8 @@ export interface Repositories {
   requests: RequestRepository;
   capabilities: CapabilityRepository;
   businesses: BusinessRepository;
+  fulfilment: FulfilmentRepository;
+  payments: PaymentRepository;
   audit: { append(event: AuditEvent): Promise<void> };
   outbox: { add(message: OutboxMessage): Promise<void> };
   idempotency: IdempotencyRepository;

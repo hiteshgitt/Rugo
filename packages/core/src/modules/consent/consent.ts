@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-export const CONSENT_PURPOSES = ['service_delivery', 'provider_contact', 'messaging', 'memory'] as const;
+export const CONSENT_PURPOSES = [
+  'service_delivery',
+  'provider_contact',
+  'share_with_provider',
+  'messaging',
+  'memory',
+] as const;
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 /** Without this purpose no customer profile may be stored. */
 export const PROFILE_PURPOSE: ConsentPurpose = 'service_delivery';

@@ -82,6 +82,44 @@ test('staff must enrol in MFA, then sign in and work a request', async ({ browse
   await provider.getByRole('button', { name: 'Record simulated attempt' }).click();
   await expect(provider.getByText('Simulated contact only')).toBeVisible();
 
+  // Quote, customer approval, provider confirmation.
+  const soon = (hours: number) => new Date(Date.now() + (hours + 5.5) * 3_600_000).toISOString().slice(0, 16);
+  await page.getByLabel('Contact this quote came from').selectOption({ index: 1 });
+  await page.getByLabel('Total price (₹)').fill('499');
+  await page.getByLabel('What it includes').fill('Visit and check');
+  await page.getByLabel('Availability').fill('Friday');
+  await page.getByLabel('Warranty').fill('30 days');
+  await page.getByLabel('Cancellation terms').fill('Free');
+  await page.getByLabel('Quote valid until (IST)').fill(soon(10));
+  await page.getByRole('button', { name: 'Save quote' }).click();
+  await expect(page.getByText(/Simulated Provider One: ₹499.00/)).toBeVisible();
+  await page.getByRole('button', { name: 'Options ready' }).click();
+  await page.getByRole('button', { name: 'Create approval link' }).click();
+  const approvalUrl = (await page.getByTestId('approval-link').getAttribute('href')) ?? '';
+  const buyer = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  await buyer.goto(approvalUrl);
+  await expect(buyer.getByText('Simulated, not a real business')).toBeVisible();
+  expect(await buyer.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  await buyer.getByRole('radio').check();
+  await buyer.getByLabel(/Last 4 digits/).fill('0000');
+  await buyer.getByRole('checkbox').check();
+  await buyer.getByRole('button', { name: 'Approve' }).click();
+  await expect(buyer.getByText('Those digits do not match')).toBeVisible();
+  await buyer.getByLabel(/Last 4 digits/).fill('1234');
+  await buyer.getByRole('button', { name: 'Approve' }).click();
+  await expect(buyer.getByText('It is booked only after the provider confirms')).toBeVisible();
+  await buyer.close();
+  await page.reload();
+  await provider.getByLabel('Contact result').selectOption('reached');
+  await provider.getByRole('button', { name: 'Record simulated attempt' }).click();
+  await expect(provider.getByRole('listitem')).toHaveCount(2);
+  await page.getByLabel('Contact that confirmed it').selectOption({ index: 1 });
+  await page.getByLabel('Total the provider confirmed (₹)').fill('499');
+  await page.getByLabel('Appointment start (IST)').fill(soon(4));
+  await page.getByLabel('Appointment end (IST)').fill(soon(6));
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
+  await expect(page.getByRole('heading', { name: /Fulfilling/ })).toBeVisible();
+
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
@@ -89,9 +127,9 @@ test('staff must enrol in MFA, then sign in and work a request', async ({ browse
   const href = await page.getByRole('status').getByRole('link').getAttribute('href');
   const visitor = await browser.newPage();
   await visitor.goto(href ?? '');
-  await expect(visitor.getByText('We are looking for providers.')).toBeVisible();
+  await expect(visitor.getByText('The provider confirmed your appointment.')).toBeVisible();
   await expect(visitor.getByText('Providers spoken to: 0.')).toBeVisible();
-  await expect(visitor.getByText('No booking has been made')).toBeVisible();
+  await expect(visitor.getByText('Simulated booking. No real provider is involved.')).toBeVisible();
   await visitor.close();
 });
 

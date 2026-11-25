@@ -299,6 +299,7 @@ export const approvals = pgTable(
     id: id(),
     requestId: ref('request_id', () => serviceRequests.id),
     type: text('type').notNull(),
+    quoteId: uuid('quote_id').references((): AnyPgColumn => providerQuotes.id),
     scopeHash: text('scope_hash').notNull(),
     feePaise: integer('fee_paise').notNull(),
     channel: text('channel').notNull(),
@@ -307,7 +308,10 @@ export const approvals = pgTable(
     occurredAt: ts('occurred_at').notNull().defaultNow(),
   },
   (t) => [
-    check('approvals_type', sql`${t.type} in ('execution')`),
+    check(
+      'approvals_type',
+      sql`(${t.type} = 'execution' and ${t.quoteId} is null) or (${t.type} = 'purchase' and ${t.quoteId} is not null)`,
+    ),
     check('approvals_fee', sql`${t.feePaise} >= 0`),
     index('approvals_request').on(t.requestId, t.seq),
   ],
@@ -407,6 +411,7 @@ export const providerContactAttempts = pgTable(
     requestId: uuid('request_id').notNull(),
     businessId: uuid('business_id').notNull(),
     outcome: text('outcome').notNull(),
+    purpose: text('purpose').notNull().default('enquiry'),
     simulated: boolean('simulated').notNull(),
     staffId: text('staff_id').notNull(),
     occurredAt: ts('occurred_at').notNull().defaultNow(),
@@ -421,6 +426,7 @@ export const providerContactAttempts = pgTable(
       'contact_attempt_outcome',
       sql`${t.outcome} in ('reached','no_answer','busy','wrong_number','refused','opted_out')`,
     ),
+    check('contact_attempt_purpose', sql`${t.purpose} in ('enquiry','cancel_booking')`),
     index('contact_attempts_request').on(t.requestId, t.seq),
     index('contact_attempts_business').on(t.businessId),
   ],
@@ -442,5 +448,217 @@ export const verificationEvents = pgTable(
     check('verification_level', sql`${t.level} in ('contact_confirmed','identity_checked')`),
     check('verification_status', sql`${t.status} in ('granted','revoked')`),
     index('verification_events_business').on(t.businessId, t.seq),
+  ],
+);
+
+// --- Phase 3: quotes, bookings, support ---
+
+export const providerQuotes = pgTable(
+  'provider_quotes',
+  {
+    seq: seq(),
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    businessId: ref('business_id', () => businesses.id),
+    attemptId: ref('attempt_id', () => providerContactAttempts.id),
+    scopeHash: text('scope_hash').notNull(),
+    status: text('status').notNull(),
+    simulated: boolean('simulated').notNull(),
+    totalPaise: integer('total_paise').notNull(),
+    taxIncluded: boolean('tax_included').notNull(),
+    includes: text('includes').notNull(),
+    availability: text('availability').notNull(),
+    warranty: text('warranty').notNull(),
+    cancellationTerms: text('cancellation_terms').notNull(),
+    paymentTiming: text('payment_timing').notNull(),
+    confirmerRole: text('confirmer_role').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    recordedBy: text('recorded_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('provider_quotes_status', sql`${t.status} in ('active','withdrawn')`),
+    check('provider_quotes_total', sql`${t.totalPaise} > 0`),
+    index('provider_quotes_request').on(t.requestId, t.seq),
+  ],
+);
+
+export const bookings = pgTable(
+  'bookings',
+  {
+    seq: seq(),
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    quoteId: ref('quote_id', () => providerQuotes.id),
+    businessId: ref('business_id', () => businesses.id),
+    approvalId: ref('approval_id', () => approvals.id).unique(),
+    state: text('state').notNull().default('PENDING'),
+    simulated: boolean('simulated').notNull(),
+    appointmentStart: ts('appointment_start'),
+    appointmentEnd: ts('appointment_end'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      'bookings_state',
+      sql`${t.state} in ('PENDING','CONFIRMED','DECLINED','CANCEL_REQUESTED','CANCELLED','COMPLETED','NOT_DELIVERED')`,
+    ),
+    check(
+      'bookings_window',
+      sql`${t.state} not in ('CONFIRMED','COMPLETED') or (${t.appointmentStart} is not null and ${t.appointmentEnd} > ${t.appointmentStart})`,
+    ),
+    uniqueIndex('bookings_one_live')
+      .on(t.requestId)
+      .where(sql`${t.state} in ('PENDING','CONFIRMED')`),
+  ],
+);
+
+export const bookingEvents = pgTable(
+  'booking_events',
+  {
+    seq: seq(),
+    id: id(),
+    bookingId: ref('booking_id', () => bookings.id),
+    type: text('type').notNull(),
+    actorId: text('actor_id').notNull(),
+    attemptId: uuid('attempt_id').references(() => providerContactAttempts.id),
+    evidenceRef: text('evidence_ref'),
+    occurredAt: ts('occurred_at').notNull().defaultNow(),
+  },
+  (t) => [index('booking_events_booking').on(t.bookingId, t.seq)],
+);
+
+export const supportCases = pgTable(
+  'support_cases',
+  {
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    category: text('category').notNull(),
+    description: text('description').notNull(),
+    state: text('state').notNull().default('OPEN'),
+    resolution: text('resolution'),
+    openedBy: text('opened_by').notNull(),
+    resolvedBy: text('resolved_by'),
+    createdAt: createdAt(),
+    resolvedAt: ts('resolved_at'),
+  },
+  (t) => [
+    check(
+      'support_cases_state',
+      sql`(${t.state} = 'OPEN' and ${t.resolution} is null) or (${t.state} = 'RESOLVED' and ${t.resolution} is not null)`,
+    ),
+    index('support_cases_request').on(t.requestId),
+  ],
+);
+
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id).unique(),
+    rating: integer('rating'),
+    comment: text('comment'),
+    createdAt: createdAt(),
+  },
+  (t) => [check('feedback_rating', sql`${t.rating} between 1 and 5`)],
+);
+
+export const approvalLinks = pgTable(
+  'approval_links',
+  {
+    id: id(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: ts('expires_at').notNull(),
+    revokedAt: ts('revoked_at'),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    approvedQuoteId: uuid('approved_quote_id').references(() => providerQuotes.id),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('approval_links_live')
+      .on(t.requestId)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
+// --- Phase 3: execution-fee ledger and payments (no customer balance is held) ---
+
+export const executionCharges = pgTable(
+  'execution_charges',
+  {
+    seq: seq(),
+    id: id(),
+    kind: text('kind').notNull(),
+    requestId: ref('request_id', () => serviceRequests.id),
+    approvalId: uuid('approval_id')
+      .references(() => approvals.id)
+      .unique(),
+    reversesId: uuid('reverses_id')
+      .references((): AnyPgColumn => executionCharges.id)
+      .unique(),
+    amountPaise: integer('amount_paise').notNull(),
+    reason: text('reason'),
+    occurredAt: ts('occurred_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('execution_charges_amount', sql`${t.amountPaise} > 0`),
+    check(
+      'execution_charges_kind',
+      sql`(${t.kind} = 'charge' and ${t.approvalId} is not null and ${t.reversesId} is null) or (${t.kind} = 'reversal' and ${t.approvalId} is null and ${t.reversesId} is not null)`,
+    ),
+  ],
+);
+
+export const payments = pgTable(
+  'payments',
+  {
+    id: id(),
+    chargeId: ref('charge_id', () => executionCharges.id).unique(),
+    provider: text('provider').notNull(),
+    providerRef: text('provider_ref'),
+    amountPaise: integer('amount_paise').notNull(),
+    state: text('state').notNull().default('CREATED'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      'payments_state',
+      sql`${t.state} in ('CREATED','LINK_ISSUED','PENDING','PAID','FAILED','EXPIRED','REFUNDED')`,
+    ),
+    uniqueIndex('payments_provider_ref').on(t.provider, t.providerRef),
+  ],
+);
+
+export const paymentEvents = pgTable(
+  'payment_events',
+  {
+    seq: seq(),
+    id: id(),
+    paymentId: ref('payment_id', () => payments.id),
+    provider: text('provider').notNull(),
+    eventId: text('event_id').notNull(),
+    kind: text('kind').notNull(),
+    amountPaise: integer('amount_paise').notNull(),
+    result: text('result').notNull(),
+    occurredAt: ts('occurred_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('payment_events_once').on(t.provider, t.eventId)],
+);
+
+export const refunds = pgTable(
+  'refunds',
+  {
+    id: id(),
+    paymentId: ref('payment_id', () => payments.id),
+    amountPaise: integer('amount_paise').notNull(),
+    state: text('state').notNull().default('PENDING'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('refunds_state', sql`${t.state} in ('PENDING','SUCCEEDED')`),
+    check('refunds_amount', sql`${t.amountPaise} > 0`),
   ],
 );

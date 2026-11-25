@@ -7,6 +7,10 @@ export type TrustStatus = 'discovered' | TrustLevel;
 export const ATTEMPT_OUTCOMES = ['reached', 'no_answer', 'busy', 'wrong_number', 'refused', 'opted_out'] as const;
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 
+/** Cancelling a booking must stay possible after consent is withdrawn, so it is a separate purpose. */
+export const ATTEMPT_PURPOSES = ['enquiry', 'cancel_booking'] as const;
+export type AttemptPurpose = (typeof ATTEMPT_PURPOSES)[number];
+
 export interface Source {
   id: string;
   key: string;
@@ -41,6 +45,7 @@ export interface Business {
 export interface ContactAttempt {
   id: string;
   outcome: AttemptOutcome;
+  purpose: AttemptPurpose;
   simulated: boolean;
   staffId: string;
   occurredAt: Date;
@@ -70,7 +75,11 @@ export const createBusinessInput = z.strictObject({
 });
 export type CreateBusinessInput = z.infer<typeof createBusinessInput>;
 
-export const contactAttemptInput = z.strictObject({ businessId: z.uuid(), outcome: z.enum(ATTEMPT_OUTCOMES) });
+export const contactAttemptInput = z.strictObject({
+  businessId: z.uuid(),
+  outcome: z.enum(ATTEMPT_OUTCOMES),
+  purpose: z.enum(ATTEMPT_PURPOSES).default('enquiry'),
+});
 export const verificationInput = z.strictObject({
   level: z.enum(TRUST_LEVELS),
   status: z.enum(['granted', 'revoked']),
@@ -112,7 +121,7 @@ export interface BusinessRepository {
   candidates(requestId: string): Promise<{ business: Business; discoveredAt: Date; attempts: ContactAttempt[] }[]>;
   addAttempt(
     requestId: string,
-    a: { businessId: string; outcome: AttemptOutcome; simulated: boolean; staffId: string },
+    a: { businessId: string; outcome: AttemptOutcome; purpose: AttemptPurpose; simulated: boolean; staffId: string },
   ): Promise<{ id: string }>;
   hasRealContact(businessId: string): Promise<boolean>;
   addVerification(

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { humanise } from '../../../../components/form-parts';
 import { AttemptForm, RequestActions } from '../../../../components/request-actions';
+import { FulfilmentPanel } from '../../../../components/fulfilment-panel';
 import { RequirementsForm } from '../../../../components/requirements-form';
 import { StaffNav } from '../../../../components/staff-nav';
 import { container } from '../../../../server/container';
@@ -14,6 +15,7 @@ const STATUS_TEXT = {
   contacted: 'Contacted by an operator',
   simulated_contact: 'Simulated contact only',
 } as const;
+const CONTACT_STATES = ['SOURCING', 'OPTIONS_READY', 'PURCHASE_APPROVED', 'FULFILLING'];
 const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,9 +28,28 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       if (error instanceof AppError && error.code === 'NOT_FOUND') notFound();
       throw error;
     });
+  const { quotes, booking, cases } = await container().fulfilment.overview(ctx, id.data);
   const { request, capability, candidates, events, notes, approvalValid } = detail;
   const consents = currentConsents(detail.consents);
   const write = can(ctx.actor, 'request:write');
+  const nameOf = (businessId: string) =>
+    candidates.find((c) => c.business.id === businessId)?.business.name ?? 'Provider';
+  const rupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
+  const reached = (purpose: string, outcomes: string[], businessId?: string, since?: Date) =>
+    candidates
+      .filter((c) => !businessId || c.business.id === businessId)
+      .flatMap((c) =>
+        c.attempts
+          .filter((a) => a.purpose === purpose && outcomes.includes(a.outcome) && (!since || a.occurredAt >= since))
+          .map((a) => ({
+            value: a.id,
+            businessId: c.business.id,
+            label: `${c.business.name}, ${humanise(a.outcome)}, ${when.format(a.occurredAt)}`,
+          })),
+      )
+      .reverse();
+  const approvedQuote = quotes.find((q) => q.id === booking?.quoteId);
+  const openCases = cases.filter((c) => c.state === 'OPEN');
   const facts = {
     Service: capability ? `${humanise(capability.category)}, ${capability.city}` : 'Unknown',
     'AC type': humanise(request.requirements.applianceType),
@@ -38,6 +59,14 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     'Preferred time': request.requirements.preferredTime,
     'Provider contact consent': humanise(consents.provider_contact ?? 'not given'),
     'Scope approval': approvalValid ? 'Approved for this exact scope' : 'Not approved',
+    ...(booking
+      ? {
+          Booking: `${humanise(booking.state)}${booking.simulated ? ' (simulated)' : ''}, ${nameOf(booking.businessId)}${
+            booking.appointmentStart ? `, ${when.format(booking.appointmentStart)}` : ''
+          }`,
+        }
+      : {}),
+    ...(openCases.length ? { 'Open support cases': String(openCases.length) } : {}),
     ...(request.closeReason ? { 'Close reason': humanise(request.closeReason) } : {}),
   };
   return (
@@ -56,7 +85,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       </dl>
       {write && (
         <RequestActions
-          closeReasons={[...CLOSE_REASONS]}
+          closeReasons={CLOSE_REASONS.filter((r) => r !== 'service_not_delivered')}
           feePaise={capability?.executionFeePaise ?? 0}
           id={request.id}
           next={[...nextStates(request.state)]}
@@ -69,6 +98,40 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
           id={request.id}
           key={request.version}
           value={request.requirements}
+          version={request.version}
+        />
+      )}
+      <h2 className="mb-3 text-xl font-semibold">Quotes and booking</h2>
+      {quotes.length === 0 && <p className="mb-6">No quotes recorded.</p>}
+      <ul className="mb-6">
+        {quotes.map((q) => (
+          <li className="mb-2 break-words" key={q.id}>
+            {nameOf(q.businessId)}: {rupees(q.totalPaise)}, {q.includes}. Valid until {when.format(q.expiresAt)}.{' '}
+            <span className="badge">
+              {q.current ? 'Current' : q.status === 'withdrawn' ? 'Withdrawn' : 'Not current'}
+            </span>{' '}
+            {q.simulated && <span className="badge">Simulated</span>}
+          </li>
+        ))}
+      </ul>
+      {write && (
+        <FulfilmentPanel
+          approvedTotal={approvedQuote ? rupees(approvedQuote.totalPaise) : null}
+          bookingContacts={
+            booking
+              ? reached('enquiry', ['reached', 'refused', 'opted_out'], booking.businessId, booking.createdAt)
+              : []
+          }
+          bookingState={booking?.state ?? null}
+          canResolve={can(ctx.actor, 'case:resolve')}
+          cancelContacts={booking ? reached('cancel_booking', ['reached', 'refused'], booking.businessId) : []}
+          contacts={reached('enquiry', ['reached'])}
+          id={request.id}
+          openCases={openCases.map((c) => ({ value: c.id, label: humanise(c.category) }))}
+          quotes={quotes
+            .filter((q) => q.current)
+            .map((q) => ({ id: q.id, hash: q.hash, label: `${nameOf(q.businessId)}, ${rupees(q.totalPaise)}` }))}
+          state={request.state}
           version={request.version}
         />
       )}
@@ -96,9 +159,21 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
               </li>
             ))}
           </ul>
-          {write && request.state === 'SOURCING' && !business.doNotContact && (
-            <AttemptForm businessId={business.id} requestId={request.id} simulated={business.simulated} />
-          )}
+          {write &&
+            !business.doNotContact &&
+            (CONTACT_STATES.includes(request.state) ||
+              (booking?.state === 'CANCEL_REQUESTED' && booking.businessId === business.id)) && (
+              <AttemptForm
+                businessId={business.id}
+                purpose={
+                  booking?.state === 'CANCEL_REQUESTED' && booking.businessId === business.id
+                    ? 'cancel_booking'
+                    : 'enquiry'
+                }
+                requestId={request.id}
+                simulated={business.simulated}
+              />
+            )}
         </section>
       ))}
       <h2 className="mt-8 mb-3 text-xl font-semibold">Notes</h2>

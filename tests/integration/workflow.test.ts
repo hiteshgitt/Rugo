@@ -103,7 +103,7 @@ const attempt = (
   requestId: string,
   businessId: string,
   outcome: 'reached' | 'no_answer' | 'opted_out' = 'reached',
-) => service.recordAttempt(as('operator'), requestId, { businessId, outcome }, key());
+) => service.recordAttempt(as('operator'), requestId, { businessId, outcome, purpose: 'enquiry' }, key());
 const eventsOf = async (id: string) => (await requests.get(as('operator'), id)).events.map((e) => e.type);
 
 describe('exit gate: intake to contacted', () => {
@@ -285,7 +285,9 @@ describe('roles and trust', () => {
     expect(() => requests.addNote(ctx, r.id, { body: 'x' }, key())).toThrow(/permission/);
     await expect(requests.createStatusLink(ctx, r.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(live.discover(ctx, r.id, key())).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(() => live.recordAttempt(ctx, r.id, { businessId: r.id, outcome: 'reached' }, key())).toThrow(/permission/);
+    expect(() =>
+      live.recordAttempt(ctx, r.id, { businessId: r.id, outcome: 'reached', purpose: 'enquiry' }, key()),
+    ).toThrow(/permission/);
     expect(() =>
       live.recordVerification(
         as('operator'),
@@ -328,7 +330,7 @@ describe('concurrency and idempotency', () => {
     const businessId = await addBusiness();
     await live.discover(as('operator'), r.id, key());
     const k = key();
-    const input = { businessId, outcome: 'reached' } as const;
+    const input = { businessId, outcome: 'reached', purpose: 'enquiry' } as const;
     const first = await live.recordAttempt(as('operator'), r.id, input, k);
     const second = await live.recordAttempt(as('operator'), r.id, input, k);
     expect(second).toEqual({ result: first.result, replayed: true });

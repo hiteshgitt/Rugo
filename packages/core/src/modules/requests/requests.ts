@@ -120,7 +120,13 @@ export interface RequestRepository {
   events(requestId: string): Promise<TaskEvent[]>;
   addApproval(
     requestId: string,
-    a: Omit<ExecutionApproval, 'id'> & { channel: string; evidenceRef: string; recordedBy: string },
+    a: Omit<ExecutionApproval, 'id'> & {
+      type?: 'execution' | 'purchase';
+      quoteId?: string;
+      channel: string;
+      evidenceRef: string;
+      recordedBy: string;
+    },
   ): Promise<{ id: string }>;
   latestApproval(requestId: string): Promise<ExecutionApproval | null>;
   addNote(requestId: string, note: { body: string; authorId: string }): Promise<{ id: string }>;

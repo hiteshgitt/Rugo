@@ -11,3 +11,7 @@ export * from './modules/requests/requests';
 export * from './modules/requests/service';
 export * from './modules/discovery/businesses';
 export * from './modules/discovery/service';
+export * from './modules/fulfilment/model';
+export * from './modules/fulfilment/service';
+export * from './modules/payments/model';
+export * from './modules/payments/service';

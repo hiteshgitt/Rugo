@@ -123,10 +123,12 @@ export function AttemptForm({
   requestId,
   businessId,
   simulated,
+  purpose,
 }: {
   requestId: string;
   businessId: string;
   simulated: boolean;
+  purpose: 'enquiry' | 'cancel_booking';
 }) {
   const router = useRouter();
   const { run, busy, error } = useAction();
@@ -136,7 +138,7 @@ export function AttemptForm({
     const result = await run(
       'POST',
       `/service-requests/${requestId}/contact-attempts`,
-      { businessId, outcome },
+      { businessId, outcome, purpose },
       z.unknown(),
     );
     if (result !== null) router.refresh();
@@ -153,7 +155,11 @@ export function AttemptForm({
       />
       <FormError message={error} />
       <button className="button-quiet" disabled={busy} type="submit">
-        {simulated ? 'Record simulated attempt' : 'Record attempt'}
+        {simulated
+          ? 'Record simulated attempt'
+          : purpose === 'cancel_booking'
+            ? 'Record cancellation contact'
+            : 'Record attempt'}
       </button>
     </form>
   );

@@ -16,7 +16,7 @@ export const REQUEST_STATES = [
 export type RequestState = (typeof REQUEST_STATES)[number];
 
 /** States staff can move to directly. EXECUTION_APPROVED is reachable only by recording an approval. */
-export const MANUAL_TARGETS = ['CLARIFYING', 'READY', 'SOURCING', 'CANCELLED', 'FAILED'] as const;
+export const MANUAL_TARGETS = ['CLARIFYING', 'READY', 'SOURCING', 'OPTIONS_READY', 'CANCELLED', 'FAILED'] as const;
 export const CLOSE_REASONS = [
   'customer_cancelled',
   'no_provider_found',
@@ -24,19 +24,20 @@ export const CLOSE_REASONS = [
   'unsupported',
   'duplicate',
   'safety_concern',
+  'service_not_delivered',
 ] as const;
 export type CloseReason = (typeof CLOSE_REASONS)[number];
 
-/** OPTIONS_READY onwards needs quotes and arrives in Phase 3; nothing leads there yet. */
+/** PURCHASE_APPROVED, FULFILLING and COMPLETED need an approval, a provider confirmation and an outcome. */
 const NEXT: Record<RequestState, readonly RequestState[]> = {
   NEW: ['CLARIFYING', 'READY', 'CANCELLED', 'FAILED'],
   CLARIFYING: ['READY', 'CANCELLED', 'FAILED'],
   READY: ['CLARIFYING', 'EXECUTION_APPROVED', 'CANCELLED', 'FAILED'],
   EXECUTION_APPROVED: ['CLARIFYING', 'SOURCING', 'CANCELLED', 'FAILED'],
-  SOURCING: ['CLARIFYING', 'CANCELLED', 'FAILED'],
-  OPTIONS_READY: [],
-  PURCHASE_APPROVED: [],
-  FULFILLING: [],
+  SOURCING: ['CLARIFYING', 'OPTIONS_READY', 'CANCELLED', 'FAILED'],
+  OPTIONS_READY: ['CLARIFYING', 'SOURCING', 'PURCHASE_APPROVED', 'CANCELLED', 'FAILED'],
+  PURCHASE_APPROVED: ['OPTIONS_READY', 'FULFILLING', 'CANCELLED', 'FAILED'],
+  FULFILLING: ['OPTIONS_READY', 'COMPLETED', 'CANCELLED', 'FAILED'],
   COMPLETED: [],
   CANCELLED: [],
   FAILED: [],

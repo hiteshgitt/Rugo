@@ -1,6 +1,7 @@
 import {
   trustStatus,
   type AttemptOutcome,
+  type AttemptPurpose,
   type Business,
   type BusinessRepository,
   type CapabilityRepository,
@@ -231,6 +232,7 @@ export function businessRepository(tx: Tx): BusinessRepository {
             attempts: own.map((a) => ({
               id: a.id,
               outcome: a.outcome as AttemptOutcome,
+              purpose: a.purpose as AttemptPurpose,
               simulated: a.simulated,
               staffId: a.staffId,
               occurredAt: a.occurredAt,

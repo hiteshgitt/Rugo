@@ -23,13 +23,18 @@ const requirements: Requirements = {
 
 describe('request states', () => {
   it('reach SOURCING only through an approval', () => {
-    expect(REQUEST_STATES.filter((s) => nextStates(s).includes('SOURCING'))).toEqual(['EXECUTION_APPROVED']);
+    expect(REQUEST_STATES.filter((s) => nextStates(s).includes('SOURCING'))).toEqual([
+      'EXECUTION_APPROVED',
+      'OPTIONS_READY',
+    ]);
     expect(REQUEST_STATES.filter((s) => nextStates(s).includes('EXECUTION_APPROVED'))).toEqual(['READY']);
   });
-  it('never lead to booked or completed in Phase 2', () => {
-    for (const s of ['OPTIONS_READY', 'PURCHASE_APPROVED', 'FULFILLING', 'COMPLETED'] as const) {
-      expect(REQUEST_STATES.some((from) => nextStates(from).includes(s))).toBe(false);
+  it('cannot be set by hand to approved, booked or completed', () => {
+    for (const to of ['EXECUTION_APPROVED', 'PURCHASE_APPROVED', 'FULFILLING', 'COMPLETED']) {
+      expect(transitionInput.safeParse({ version: 1, to }).success).toBe(false);
     }
+    expect(nextStates('OPTIONS_READY')).not.toContain('FULFILLING');
+    expect(nextStates('PURCHASE_APPROVED')).not.toContain('COMPLETED');
   });
   it('are final once closed', () => {
     for (const s of ['COMPLETED', 'CANCELLED', 'FAILED'] as const) expect(nextStates(s)).toEqual([]);

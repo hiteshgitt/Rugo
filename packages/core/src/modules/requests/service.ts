@@ -5,7 +5,9 @@ import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
 import { assertCan } from '../access/permissions';
-import { hasConsent, PROFILE_PURPOSE } from '../consent/consent';
+import { hasConsent, PROFILE_PURPOSE, type ConsentPurpose } from '../consent/consent';
+import { currentQuotes } from '../fulfilment/model';
+import { releaseBooking } from '../fulfilment/release';
 import { providerStatus } from '../discovery/businesses';
 import {
   scopeHash,
@@ -56,11 +58,7 @@ export async function lockRequest(repos: Repositories, id: string, version?: num
 }
 
 /** Locks the customer too, so a concurrent consent withdrawal is either seen here or waits. */
-export async function requireConsent(
-  repos: Repositories,
-  customerId: string,
-  purpose: 'service_delivery' | 'provider_contact',
-) {
+export async function requireConsent(repos: Repositories, customerId: string, purpose: ConsentPurpose) {
   await repos.customers.lock(customerId);
   if (!hasConsent(await repos.consents.list(customerId), purpose)) {
     throw new AppError('CONSENT_REQUIRED', `Customer consent for ${purpose} is required`);
@@ -111,7 +109,7 @@ export function createRequestService(uow: UnitOfWork) {
     create(ctx: RequestContext, input: CreateRequestInput, key: string | null) {
       return mutate(ctx, 'request.create', input.customerId, key, input, async (repos) => {
         if (!(await repos.customers.findById(input.customerId))) throw new AppError('NOT_FOUND', 'Customer not found');
-        await requireConsent(repos, input.customerId, PROFILE_PURPOSE as 'service_delivery');
+        await requireConsent(repos, input.customerId, PROFILE_PURPOSE);
         const found = await repos.capabilities.findByKey(input.capabilityKey);
         if (!found) throw new AppError('UNSUPPORTED_REQUEST', 'This service is not currently supported');
         const capability = await enabledCapability(repos, found.id);
@@ -192,6 +190,20 @@ export function createRequestService(uow: UnitOfWork) {
         assertTransition(request.state, to);
         if (to === 'SOURCING') {
           await requireExecutionApproval(repos, request, await enabledCapability(repos, request.capabilityId));
+        }
+        if (request.state === 'PURCHASE_APPROVED' || request.state === 'FULFILLING') {
+          // Leaving these states for another option needs the provider's decline, not a manual move.
+          if (to === 'OPTIONS_READY') {
+            throw new AppError('INVALID_TRANSITION', 'Record the provider declining or cancelling instead');
+          }
+          await releaseBooking(repos, ctx, id);
+        }
+        if (to === 'OPTIONS_READY') {
+          const quotes = await repos.fulfilment.quotes(id);
+          const scope = scopeHash(request, (await enabledCapability(repos, request.capabilityId)).executionFeePaise);
+          if (!currentQuotes(quotes, scope, new Date()).length) {
+            throw new AppError('INVALID_TRANSITION', 'Record at least one current quote first');
+          }
         }
         const updated = await repos.requests.update(id, { state: to, closeReason: input.reason ?? null });
         await recordTaskEvent(repos, ctx, id, 'request.state_changed', {
@@ -281,6 +293,7 @@ export function createRequestService(uow: UnitOfWork) {
         const request = link && (await repos.requests.find(link.requestId));
         if (!request) return null;
         const capability = await repos.capabilities.findById(request.capabilityId);
+        const booking = await repos.fulfilment.latestBooking(request.id);
         const statuses = (await repos.businesses.candidates(request.id))
           .filter((c) => !c.business.simulated)
           .map((c) => providerStatus(c.business, c.attempts));
@@ -290,6 +303,12 @@ export function createRequestService(uow: UnitOfWork) {
           city: capability?.city ?? '',
           state: request.state,
           updatedAt: request.updatedAt,
+          booking: booking && {
+            state: booking.state,
+            simulated: booking.simulated,
+            start: booking.appointmentStart,
+            end: booking.appointmentEnd,
+          },
           found: statuses.length,
           spokenTo: statuses.filter((s) => s === 'contacted').length,
         };

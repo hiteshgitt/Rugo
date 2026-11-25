@@ -1,6 +1,11 @@
 import { createLogger, parseEnv } from '@rugo/config';
 import { createSimulatedDiscovery } from '@rugo/adapters';
-import { createCustomerService, createDiscoveryService, createRequestService } from '@rugo/core';
+import {
+  createCustomerService,
+  createDiscoveryService,
+  createFulfilmentService,
+  createRequestService,
+} from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
 
@@ -18,6 +23,7 @@ function build() {
     auth: createAuth(env, db, uow, log),
     customers: createCustomerService(uow),
     requests: createRequestService(uow),
+    fulfilment: createFulfilmentService(uow, env.SIMULATION_ENABLED),
     discovery: createDiscoveryService(uow, discovery, env.SIMULATION_ENABLED),
   };
 }
