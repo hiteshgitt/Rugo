@@ -1,0 +1,47 @@
+{
+  "name": "rugo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @rugo/web dev",
+    "dev:worker": "pnpm --filter @rugo/worker start",
+    "build": "pnpm --filter @rugo/web build",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @rugo/db generate",
+    "db:bootstrap": "tsx --env-file-if-exists=.env scripts/db-bootstrap.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/db-migrate.ts",
+    "db:backup": "bash scripts/backup.sh",
+    "db:restore-test": "bash scripts/restore-test.sh",
+    "staff:create": "pnpm --filter @rugo/web staff:create"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@rugo/config": "workspace:*",
+    "@rugo/core": "workspace:*",
+    "@rugo/db": "workspace:*",
+    "@types/node": "^24.19.4",
+    "@types/pg": "8.23.1",
+    "better-auth": "1.7.28",
+    "drizzle-orm": "0.45.4",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.4.6",
+    "pg": "8.23.1",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}
