@@ -7,6 +7,9 @@ import type { StaffRole } from '@rugo/core';
 import { GET as getCustomer } from '../../apps/web/src/app/api/v1/customers/[id]/route';
 import { GET as getConsents, POST as postConsent } from '../../apps/web/src/app/api/v1/customers/[id]/consents/route';
 import { POST as createCustomer } from '../../apps/web/src/app/api/v1/customers/route';
+import { POST as createRequest, GET as listRequests } from '../../apps/web/src/app/api/v1/service-requests/route';
+import { GET as getRequest } from '../../apps/web/src/app/api/v1/service-requests/[id]/route';
+import { POST as transition } from '../../apps/web/src/app/api/v1/service-requests/[id]/transitions/route';
 import { GET as health } from '../../apps/web/src/app/api/v1/health/route';
 import { container } from '../../apps/web/src/server/container';
 import { totp } from '../support/totp';
@@ -235,4 +238,48 @@ describe('input handling', () => {
     expect((await getCustomer(call({ cookie: operator }), at(randomUUID()))).status).toBe(404);
   });
   it('reports health', async () => expect(await (await health()).json()).toEqual({ data: { status: 'ok' } }));
+});
+
+describe('service request endpoints', () => {
+  const body = () => ({
+    customerId,
+    capabilityKey: 'ac_repair.pune',
+    channel: 'phone',
+    requirements: {
+      applianceType: 'split',
+      issue: 'noise',
+      description: 'rattles',
+      locality: 'Baner',
+      pinCode: '411045',
+      preferredTime: 'Friday',
+    },
+  });
+  it('require sign-in', async () => {
+    expect((await createRequest(call({ method: 'POST', body: body() }))).status).toBe(401);
+    expect((await listRequests(call({}))).status).toBe(401);
+    expect((await getRequest(call({}), at(randomUUID()))).status).toBe(401);
+    expect((await transition(call({ method: 'POST', body: {} }), at(randomUUID()))).status).toBe(401);
+  });
+  it('refuse a request after consent was withdrawn', async () => {
+    const r = await createRequest(call({ cookie: operator, method: 'POST', body: body() }));
+    expect(r.status).toBe(422);
+    expect(await code(r)).toBe('CONSENT_REQUIRED');
+  });
+  it('create, list and reject invalid transitions', async () => {
+    await postConsent(call({ cookie: operator, method: 'POST', body: consent }), at(customerId));
+    const r = await createRequest(call({ cookie: operator, method: 'POST', body: body() }));
+    expect(r.status).toBe(201);
+    const { data } = (await r.json()) as { data: { id: string; version: number } };
+    expect((await listRequests(call({ cookie: reviewer }))).status).toBe(200);
+    const skip = await transition(
+      call({ cookie: operator, method: 'POST', body: { version: data.version, to: 'SOURCING' } }),
+      at(data.id),
+    );
+    expect(await code(skip)).toBe('INVALID_TRANSITION');
+    const forged = await transition(
+      call({ cookie: operator, method: 'POST', body: { version: data.version, to: 'COMPLETED' } }),
+      at(data.id),
+    );
+    expect(forged.status).toBe(400);
+  });
 });

@@ -10,10 +10,15 @@ const schema = z
     DATABASE_URL: postgresUrl,
     APP_URL: z.url({ protocol: /^https?$/ }),
     AUTH_SECRET: z.string().min(32),
+    /** Fictional providers for local development. Refused on any non-local APP_URL. */
+    SIMULATION_ENABLED: z.stringbool().default(false),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== 'production') return;
     const local = ['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname);
+    if (env.SIMULATION_ENABLED && !local) {
+      ctx.addIssue({ code: 'custom', path: ['SIMULATION_ENABLED'], message: 'is only allowed on localhost' });
+    }
+    if (env.NODE_ENV !== 'production') return;
     if (!local && !env.APP_URL.startsWith('https://')) {
       ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must use https in production' });
     }

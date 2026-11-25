@@ -17,7 +17,7 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  transpilePackages: ['@rugo/config', '@rugo/core', '@rugo/db'],
+  transpilePackages: ['@rugo/adapters', '@rugo/config', '@rugo/core', '@rugo/db'],
   serverExternalPackages: ['pino', 'pg', 'pg-boss'],
   headers: async () => [
     {

@@ -116,6 +116,17 @@ export function createCustomerService(uow: UnitOfWork) {
       });
     },
 
+    /** Finds possible matches for an operator. A match is not proof of identity. */
+    async lookup(ctx: RequestContext, phone: string): Promise<{ ids: string[] }> {
+      assertCan(ctx.actor, 'customer:read');
+      const normalized = normalizeIndianMobile(phone);
+      return uow.run(async (repos) => {
+        const ids = await repos.customers.findIdsByContact(normalized);
+        for (const id of ids) await audit(repos, ctx, 'customer.matched', id);
+        return { ids };
+      });
+    },
+
     async recordConsent(ctx: RequestContext, id: string, input: ConsentInput, idempotencyKey: string | null) {
       assertCan(ctx.actor, 'consent:record');
       return runIdempotent(

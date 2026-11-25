@@ -1,5 +1,6 @@
 import { createLogger, parseEnv } from '@rugo/config';
-import { createCustomerService } from '@rugo/core';
+import { createSimulatedDiscovery } from '@rugo/adapters';
+import { createCustomerService, createDiscoveryService, createRequestService } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
 
@@ -8,7 +9,17 @@ function build() {
   const log = createLogger('web', env.LOG_LEVEL);
   const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'));
   const uow = createUnitOfWork(db);
-  return { env, log, db, pool, auth: createAuth(env, db, uow, log), customers: createCustomerService(uow) };
+  const discovery = env.SIMULATION_ENABLED ? createSimulatedDiscovery(true) : null;
+  return {
+    env,
+    log,
+    db,
+    pool,
+    auth: createAuth(env, db, uow, log),
+    customers: createCustomerService(uow),
+    requests: createRequestService(uow),
+    discovery: createDiscoveryService(uow, discovery, env.SIMULATION_ENABLED),
+  };
 }
 
 export type Container = ReturnType<typeof build>;

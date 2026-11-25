@@ -15,6 +15,20 @@
       "when": 1795628249381,
       "tag": "0001_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795629335127,
+      "tag": "0002_core_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795629336221,
+      "tag": "0003_core_workflow_rules",
+      "breakpoints": true
     }
   ]
 }

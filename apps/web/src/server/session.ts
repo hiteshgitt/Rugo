@@ -1,4 +1,7 @@
-import { AppError, isStaffRole, type Actor } from '@rugo/core';
+import { AppError, isStaffRole, type Actor, type RequestContext } from '@rugo/core';
+import { randomUUID } from 'node:crypto';
+import { headers as nextHeaders } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { container } from './container';
 
 export interface StaffSession {
@@ -25,4 +28,12 @@ export async function requireStaff(headers: Headers): Promise<StaffSession> {
   if (!session) throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
   if (!session.mfaEnabled) throw new AppError('MFA_REQUIRED', 'Set up two-factor authentication first');
   return session;
+}
+
+/** Page equivalent of requireStaff. */
+export async function requireStaffPage(): Promise<{ session: StaffSession; ctx: RequestContext }> {
+  const session = await readSession(await nextHeaders());
+  if (!session) redirect('/staff/sign-in');
+  if (!session.mfaEnabled) redirect('/staff/setup-mfa');
+  return { session, ctx: { actor: session.actor, requestId: randomUUID() } };
 }

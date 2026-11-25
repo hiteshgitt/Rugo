@@ -32,7 +32,14 @@ afterAll(async () => {
 });
 
 describe('append-only tables', () => {
-  for (const table of ['audit_events', 'consent_records']) {
+  for (const table of [
+    'audit_events',
+    'consent_records',
+    'task_events',
+    'approvals',
+    'provider_contact_attempts',
+    'verification_events',
+  ]) {
     for (const statement of [`update ${table} set id = id`, `delete from ${table}`, `truncate ${table}`]) {
       it(`app role cannot: ${statement}`, () => expect(pool.query(statement)).rejects.toMatchObject({ code: '42501' }));
       it(`even the owner cannot: ${statement}`, () =>

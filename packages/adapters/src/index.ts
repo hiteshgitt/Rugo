@@ -1,0 +1,18 @@
+import type { DiscoveredBusiness, ProviderDiscovery } from '@rugo/core';
+
+/** Fictional results for development. Names say so, and numbers are never dialled by the platform. */
+export function createSimulatedDiscovery(allowed: boolean): ProviderDiscovery {
+  if (!allowed) throw new Error('Simulated discovery is disabled in this environment');
+  return {
+    sourceKey: 'simulated',
+    search: async ({ category, city }): Promise<DiscoveredBusiness[]> =>
+      ['One', 'Two', 'Three'].map((n, i) => ({
+        name: `Simulated Provider ${n}`,
+        category,
+        city,
+        locality: null,
+        phone: `+9160000000${i}0`,
+        externalRef: `sim:${category}:${city.toLowerCase()}:${i + 1}`,
+      })),
+  };
+}

@@ -6,3 +6,8 @@ export * from './modules/access/permissions';
 export * from './modules/consent/consent';
 export * from './modules/identity/phone';
 export * from './modules/identity/customers';
+export * from './modules/requests/state-machine';
+export * from './modules/requests/requests';
+export * from './modules/requests/service';
+export * from './modules/discovery/businesses';
+export * from './modules/discovery/service';

@@ -15,6 +15,13 @@ describe('parseEnv', () => {
   });
   it('requires https in production', () =>
     expect(() => parseEnv({ ...valid, NODE_ENV: 'production', APP_URL: 'http://rugo.test' })).toThrow(/APP_URL/));
+  it('refuses simulation anywhere but localhost', () => {
+    expect(parseEnv(valid).SIMULATION_ENABLED).toBe(false);
+    expect(parseEnv({ ...valid, SIMULATION_ENABLED: 'true' }).SIMULATION_ENABLED).toBe(true);
+    expect(() => parseEnv({ ...valid, SIMULATION_ENABLED: 'true', APP_URL: 'https://rugo.test' })).toThrow(
+      /SIMULATION/,
+    );
+  });
   it('rejects the example secret in production', () =>
     expect(() =>
       parseEnv({

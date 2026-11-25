@@ -1,5 +1,7 @@
 import type { ConsentEvent } from '../modules/consent/consent';
 import type { ContactChannel, Customer, CustomerContact } from '../modules/identity/customers';
+import type { BusinessRepository } from '../modules/discovery/businesses';
+import type { CapabilityRepository, RequestRepository } from '../modules/requests/requests';
 import type { IdempotencyRecord } from './idempotency';
 
 /** Ids, enums and counts only. Personal data belongs in erasable tables (decision C9). */
@@ -24,6 +26,7 @@ export interface CustomerRepository {
   insert(customer: Omit<Customer, 'id' | 'status' | 'createdAt' | 'contacts'>): Promise<{ id: string }>;
   insertContact(customerId: string, contact: { channel: ContactChannel; normalized: string }): Promise<CustomerContact>;
   findById(id: string): Promise<Customer | null>;
+  findIdsByContact(normalized: string): Promise<string[]>;
   /** Serialises changes to one customer within the current transaction. */
   lock(id: string): Promise<boolean>;
 }
@@ -43,6 +46,9 @@ export interface IdempotencyRepository {
 export interface Repositories {
   customers: CustomerRepository;
   consents: ConsentRepository;
+  requests: RequestRepository;
+  capabilities: CapabilityRepository;
+  businesses: BusinessRepository;
   audit: { append(event: AuditEvent): Promise<void> };
   outbox: { add(message: OutboxMessage): Promise<void> };
   idempotency: IdempotencyRepository;

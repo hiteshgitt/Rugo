@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { installJobs } from './jobs';
 
-const APPEND_ONLY = ['audit_events', 'consent_records'];
+const APPEND_ONLY = [
+  'audit_events',
+  'consent_records',
+  'task_events',
+  'approvals',
+  'provider_contact_attempts',
+  'verification_events',
+];
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** Applies migrations, then grants the restricted application role only what it needs. Idempotent. */

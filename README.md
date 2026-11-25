@@ -1,6 +1,6 @@
 # Rugo
 
-Just ask Rugo. India-first, voice-first service execution. **Status: Phase 1 foundation. Not live.**
+Just ask Rugo. India-first, voice-first service execution. **Status: Phase 2 core workflow. Not live.**
 
 ## Set up
 
@@ -28,11 +28,12 @@ Integration and e2e tests rebuild `rugo_test` and `rugo_e2e`; they never touch `
 
 ## Layout
 
-| Path              | Purpose                                                         |
-| ----------------- | --------------------------------------------------------------- |
-| `apps/web`        | Next.js UI and `/api/v1`                                        |
-| `apps/worker`     | Outbox dispatch and jobs                                        |
-| `packages/core`   | Business rules and ports; no frameworks or SDKs (lint-enforced) |
-| `packages/db`     | Schema, migrations, repositories, queue                         |
-| `packages/config` | Environment, logging, redaction                                 |
-| `docs`            | Source documents, decisions, progress, runbooks                 |
+| Path                | Purpose                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| `apps/web`          | Next.js UI and `/api/v1`                                        |
+| `apps/worker`       | Outbox dispatch and jobs                                        |
+| `packages/core`     | Business rules and ports; no frameworks or SDKs (lint-enforced) |
+| `packages/adapters` | Vendor adapters; simulated discovery only so far                |
+| `packages/db`       | Schema, migrations, repositories, queue                         |
+| `packages/config`   | Environment, logging, redaction                                 |
+| `docs`              | Source documents, decisions, progress, runbooks                 |

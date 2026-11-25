@@ -8,7 +8,9 @@ export default async function SignInPage() {
   return (
     <>
       <h1 className="mb-6 text-2xl font-semibold">Staff sign in</h1>
-      <SignInForm />
+      <div className="max-w-md">
+        <SignInForm />
+      </div>
     </>
   );
 }
