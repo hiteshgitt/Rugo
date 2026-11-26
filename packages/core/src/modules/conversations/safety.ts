@@ -17,10 +17,52 @@ const YES = words([
   'हाँ',
   'हां',
 ]);
+/** Agreement that contains a "no" word ("yes, no problem"). Removed before looking for a refusal. */
+const AGREE = words([
+  'no problem',
+  'no issue',
+  'koi dikkat nahi',
+  'koi baat nahi',
+  'कोई दिक्कत नहीं',
+  'कोई बात नहीं',
+  'काही हरकत नाही',
+  'हरकत नाही',
+]);
 const NO = words(['no', 'nope', 'not', "don't", 'do not', 'nahi', 'nahin', 'nako', 'नाही', 'नको', 'नहीं']);
-const HUMAN = words(['human', 'person', 'operator', 'representative', 'real agent', 'insaan', 'manus', 'माणूस', 'इंसान']);
+const HUMAN = words([
+  'human',
+  'person',
+  'operator',
+  'representative',
+  'real agent',
+  'someone real',
+  'insaan',
+  'aadmi',
+  'manus',
+  'माणूस',
+  'माणसाशी',
+  'माणसाला',
+  'इंसान',
+  'आदमी',
+]);
 const SECRET = words(['otp', 'pin', 'upi pin', 'password', 'passcode', 'cvv', 'card number', 'ओटीपी', 'पिन', 'पासवर्ड']);
-const DANGER = words(['fire', 'smoke', 'sparks', 'shock', 'electrocuted', 'gas leak', 'injured', 'आग', 'धूर', 'धुआं']);
+const DANGER = words([
+  'fire',
+  'smoke',
+  'sparks',
+  'shock',
+  'electrocuted',
+  'gas leak',
+  'injured',
+  'burning',
+  'melted',
+  'current lag',
+  'आग',
+  'धूर',
+  'धुआं',
+  'करंट',
+  'शॉक',
+]);
 const STOP = /^\s*(stop|unsubscribe|opt ?out|थांबवा|बंद करो)\s*[.!]?\s*$/i;
 /** Outcomes only evidence can support; an intake agent has none. */
 const CLAIM = words([
@@ -42,8 +84,10 @@ const CLAIM = words([
 const PRICE = /(₹|\brs\.?|\binr\b|\brupees?\b)\s*\d|\d\s*(rupees?|rs\b)/i;
 
 export const consentAnswer = (text: string): 'yes' | 'no' | 'unclear' => {
-  const yes = YES.test(text);
-  const no = NO.test(text);
+  const agrees = AGREE.test(text);
+  const rest = agrees ? text.replace(new RegExp(AGREE.source, 'giu'), ' ') : text;
+  const yes = agrees || YES.test(rest);
+  const no = NO.test(rest);
   return yes === no ? 'unclear' : yes ? 'yes' : 'no';
 };
 export const asksForHuman = (text: string): boolean => HUMAN.test(text);

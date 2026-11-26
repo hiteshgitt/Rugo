@@ -9,7 +9,10 @@ export type Draft = z.infer<typeof draftFields>;
 export const agentOutput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('say'), text: z.string().min(1).max(400) }),
   z.strictObject({ action: z.literal('update_draft'), fields: draftFields, text: z.string().min(1).max(400) }),
-  z.strictObject({ action: z.literal('handoff'), reason: z.enum(['complete', 'unsupported', 'uncertain']) }),
+  z.strictObject({
+    action: z.literal('handoff'),
+    reason: z.enum(['complete', 'unsupported', 'uncertain', 'sensitive', 'customer_asked']),
+  }),
 ]);
 
 export interface Turn {
