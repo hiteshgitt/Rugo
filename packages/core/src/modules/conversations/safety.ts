@@ -52,10 +52,12 @@ export const isStop = (text: string): boolean => STOP.test(text);
 
 const LONG_DIGITS = /\p{Nd}(?:[\s-]?\p{Nd}){7,}/gu;
 const CODE_DIGITS = /\p{Nd}(?:[\s-]?\p{Nd}){2,}/gu;
+/** A postal PIN code is not a secret, in English or Devanagari. `\b` does not work for Devanagari, hence the lookarounds. */
+const PIN_CODE = /(?<![\p{L}\p{M}])(?:pin ?code|पिन ?कोड)(?![\p{L}\p{M}])/giu;
 export const mentionsSecret = (text: string): boolean => SECRET.test(text);
 /** Removes digits that could be a secret. Near a secret word even short codes go; card-length numbers always go. */
 export const redactSecrets = (text: string): string =>
-  text.replace(mentionsSecret(text) && !/\bpin ?code\b/i.test(text) ? CODE_DIGITS : LONG_DIGITS, '[removed]');
+  text.replace(asksForSecret(text) ? CODE_DIGITS : LONG_DIGITS, '[removed]');
 
-export const asksForSecret = (text: string): boolean => SECRET.test(text.replace(/\bpin ?code\b/gi, ''));
+export const asksForSecret = (text: string): boolean => SECRET.test(text.replace(PIN_CODE, ''));
 export const isUnsafeReply = (text: string): boolean => CLAIM.test(text) || PRICE.test(text) || asksForSecret(text);
