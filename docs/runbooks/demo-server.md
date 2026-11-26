@@ -23,6 +23,12 @@ Postgres listens on the server's loopback only. Web and worker run read-only as 
 
 Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mode 600) and never leave it.
 
+The staff voice test is on (`VOICE_TEST_ENABLED=true` and `GEMINI_API_KEY` added to `app.env` by hand; see
+[voice test](voice-test.md)). Free-tier Gemini: test speech only.
+
+If SSH times out, the office IP has probably changed: update the port 22 rule in `rugo-sl` (Oracle) to the new
+address.
+
 ## Deploy a new version
 
 ```bash

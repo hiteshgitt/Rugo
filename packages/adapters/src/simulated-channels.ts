@@ -9,14 +9,19 @@ function verified(sign: (body: string) => string, body: string, signature: strin
   return JSON.parse(body);
 }
 
+/** Events the server signs itself, such as the staff voice test. Connects to no telephone network. */
+export function createSignedChannel(name: string, secret: string): ChannelProvider & { sign(body: string): string } {
+  const sign = signer(secret);
+  return { name, sign, verifyEvent: (body, signature) => verified(sign, body, signature) };
+}
+
 /** Accepts signed local events. Connects to no telephone network. */
 export function createSimulatedChannel(
   allowed: boolean,
   secret: string,
 ): ChannelProvider & { sign(body: string): string } {
   if (!allowed) throw new Error('Simulated channels are disabled in this environment');
-  const sign = signer(secret);
-  return { name: 'simulated', sign, verifyEvent: (body, signature) => verified(sign, body, signature) };
+  return createSignedChannel('simulated', secret);
 }
 
 /** Sends nothing. `onSend` lets tests and local development see the text. */

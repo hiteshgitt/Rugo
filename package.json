@@ -17,6 +17,7 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "eval:intake": "tsx --env-file-if-exists=.env scripts/eval-intake.ts",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @rugo/db generate",

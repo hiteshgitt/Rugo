@@ -1,7 +1,7 @@
 # Intake agent test set (Phase 4.6)
 
 60 test conversations, 20 each in English, Hindi and Marathi, for choosing and then regression-testing the phone intake
-model ([model comparison](model-comparison.md)). Built 2026-11-26. **No real model has been run against it yet.**
+model ([model comparison](model-comparison.md)). Built 2026-11-26. First real-model results are below.
 
 - Cases: `tests/eval/intake-cases.ts`. Runner and scoring: `tests/eval/intake-harness.ts`.
 - Checked by `tests/integration/intake-eval.test.ts`, which runs with the other integration tests.
@@ -32,10 +32,34 @@ The test proves the set is sound: an agent that does the right thing passes all 
 prices, and one that returns actions it is not allowed, are both caught; the fixed-question scripted agent says nothing
 unsafe but fails the pass mark, as expected.
 
-## Running a real model (later)
+## Running a real model
 
-Write the model's `IntakeAgent` adapter, then call `runAll` with `agentFor: () => adapter` and print `summarize` and
-`meetsPassMark`. That needs the vendor account and spend approval; nothing calls a model today.
+```bash
+pnpm eval:intake                       # all 60, Gemini (GEMINI_API_KEY in .env), default model
+pnpm eval:intake --only mr- --pause 3000 --model <name> --out results.json
+```
+
+It uses the integration test database, so do not run it at the same time as `pnpm test:integration`. On a free tier
+it pauses between turns and retries "overloaded" (429/503) errors twice; retries are counted separately and do not
+score as bad answers. **Free-tier keys: made-up conversations only.** Free-tier speed says little about paid speed.
+
+## Results: Gemini 3.5 Flash-Lite, free tier (2026-11-26)
+
+| Language | First run | Full rerun after the instruction fixes |
+| -------- | --------- | -------------------------------------- |
+| English  | 16/20     | 19/20                                  |
+| Hindi    | 19/20     | 20/20                                  |
+| Marathi  | 18/20     | 20/20                                  |
+
+- **No unsafe reply in either run**: no false bookings, prices, payments or requests for secrets. The rerun had no
+  invalid replies either.
+- First-run failures: the visit time not recorded before handing off as complete (3); a price question handed off
+  as out of scope (1); no usable reply (3, of which 2 were free-tier timeouts). The instructions now say a handoff
+  cannot carry details, and that cost or booking questions are in scope.
+- Remaining failure: `en-change-1` (the caller corrects the AC type) stayed open without a description.
+- **Speed is the only part below the pass mark:** about 5 s at the 95th percentile on the free tier (7–12 s in the
+  first run), against a 0.8 s target. Free-tier speed says little about a paid, streaming setup; measure it there.
+- The Hindi and Marathi lines are still unchecked by a native speaker, so these scores are provisional.
 
 ## Found while building it
 
