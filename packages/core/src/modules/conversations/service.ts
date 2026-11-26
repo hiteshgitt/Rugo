@@ -196,7 +196,8 @@ export function createConversationService(
         // The caller spoke again, hung up or was handed over while the agent was thinking.
         if (!c || c.state !== 'ACTIVE' || c.version !== first.conversation.version) return SILENT;
         if (!output) return handOff(repos, ctx, c, 'agent_failed');
-        if (output.action === 'handoff') return handOff(repos, ctx, c, output.reason);
+        if (output.action === 'handoff')
+          return handOff(repos, ctx, c, output.reason, output.reason === 'sensitive' ? SCRIPT.danger : SCRIPT.handoff);
         if (isUnsafeReply(output.text)) return handOff(repos, ctx, c, 'unsafe_reply');
         if (output.action === 'update_draft') {
           await repos.conversations.update(c.id, { draft: { ...c.draft, ...output.fields } });

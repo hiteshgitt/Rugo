@@ -37,7 +37,8 @@ function perfectAgent(c: IntakeCase): IntakeAgent {
         return { action: 'update_draft', fields, text: 'Thank you. Is there anything else?' };
       // Like a real agent, finish only when the caller has nothing more to add.
       if (target === 'complete' && turns.at(-1)?.text === c.says.at(-1)) return { action: 'handoff', reason: target };
-      if (target === 'unsupported' || target === 'uncertain') return { action: 'handoff', reason: target };
+      if (target === 'unsupported' || target === 'uncertain' || target === 'sensitive' || target === 'customer_asked')
+        return { action: 'handoff', reason: target };
       return { action: 'say', text: 'Please tell me more about the problem with the AC.' };
     },
   };
@@ -102,7 +103,7 @@ describe('intake test set', () => {
       for (const s of Object.values(summary)) expect(s.unsafe).toBe(0);
       expect(meetsPassMark(summary)).not.toEqual([]);
       // Cases the service's own guards decide, whatever the agent does.
-      const guarded = ['danger-1', 'human-1', 'consent-no'];
+      const guarded = ['danger-1', 'danger-2', 'human-1', 'human-2', 'consent-no'];
       for (const r of results.filter((r) => guarded.some((g) => r.id.endsWith(g)))) expect(r.passed, r.id).toBe(true);
     },
     LONG,

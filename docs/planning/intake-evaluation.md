@@ -41,11 +41,11 @@ Write the model's `IntakeAgent` adapter, then call `runAll` with `agentFor: () =
 
 - **Fixed: a spoken "पिन कोड" (PIN code) in Hindi or Marathi was treated as a bank PIN.** The caller was told not to
   share it and the code was deleted. English "pin code" was already handled. The test set now fails if this returns.
-- **The safety word lists miss ordinary phrasings**, so the model must hand off by itself:
-  "करंट लग रहा है" and "शॉक लागतोय" (electric shock), "किसी आदमी से बात" and "माणसाशी बोलायचं" (talk to a person),
-  "someone real". Grow the lists from real calls; they are a net, not understanding.
-- **"हाँ, कोई दिक्कत नहीं" ("yes, no problem") is read as unclear consent** because it contains "no", so the caller is
-  asked again. Safe, but clumsy; review the consent wording with the translator.
-- **The agent can only hand off as complete, unsupported or uncertain.** When the lists miss a danger or a request for a
-  person, the operator sees "uncertain" rather than the real reason. Consider letting the agent say `sensitive` or
-  `customer_asked` too, after the model trial.
+- **Fixed: the safety word lists missed ordinary phrasings.** Added "करंट", "शॉक", "current lag", "burning", "melted"
+  (danger) and "आदमी", "माणसाशी", "माणसाला", "someone real" (asking for a person). The lists are still a net, not
+  understanding; grow them from real calls. The Hindi and Marathi additions need a native speaker's check.
+- **Fixed: "हाँ, कोई दिक्कत नहीं" ("yes, no problem") was read as unclear consent** because it contains "no". Phrases
+  such as "no problem", "कोई बात नहीं" and "हरकत नाही" now count as agreement, unless the caller also refuses.
+- **Fixed: the agent could only hand off as complete, unsupported or uncertain.** It can now also hand off as
+  `sensitive` (the caller hears the danger script, including 112) or `customer_asked`, so the operator sees the real
+  reason when the lists miss something. It still cannot give any other reason.

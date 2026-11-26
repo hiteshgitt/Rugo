@@ -18,6 +18,13 @@ describe('consent answers', () => {
     expect(consentAnswer(t)).toBe('yes'),
   );
   it.each(['no', 'nahi', 'नको', "I don't want that"])('no: %s', (t) => expect(consentAnswer(t)).toBe('no'));
+  it.each(['हाँ, कोई दिक्कत नहीं', 'yes, no problem', 'काही हरकत नाही', 'koi baat nahi'])(
+    'agreement that contains a no word is yes: %s',
+    (t) => expect(consentAnswer(t)).toBe('yes'),
+  );
+  it.each(['no problem, but no, I do not agree', 'नहीं, कोई बात नहीं'])('still unclear when refusing too: %s', (t) =>
+    expect(consentAnswer(t)).toBe('unclear'),
+  );
   it.each(['', 'what?', 'yes and no', 'I do not agree, ok', 'yesterday', 'know'])('unclear: %s', (t) =>
     expect(consentAnswer(t)).not.toBe('yes'),
   );
@@ -63,6 +70,17 @@ describe('unsafe agent replies', () => {
 it('recognises people, danger and stop', () => {
   expect(asksForHuman('can I talk to a person')).toBe(true);
   expect(mentionsDanger('there is smoke coming out')).toBe(true);
+  for (const t of ['किसी आदमी से बात करवा दो', 'मला कोणा माणसाशी बोलायचं आहे', 'can I speak to someone real'])
+    expect(asksForHuman(t), t).toBe(true);
+  for (const t of [
+    'एसी छूने पर करंट लग रहा है',
+    'हात लावला तर शॉक लागतोय',
+    'a burning smell',
+    'AC me current lag raha hai',
+  ])
+    expect(mentionsDanger(t), t).toBe(true);
+  for (const t of ['what is the current status', 'the room is not cooling', 'my AC is making noise'])
+    expect(mentionsDanger(t), t).toBe(false);
   expect(isStop(' STOP. ')).toBe(true);
   expect(isStop('please stop the noise')).toBe(false);
 });
@@ -75,6 +93,10 @@ it('the agent has no way to act in the world', () => {
     false,
   );
   expect(agentOutput.safeParse({ action: 'say', text: 'x', tool: 'pay' }).success).toBe(false);
+  for (const reason of ['sensitive', 'customer_asked'])
+    expect(agentOutput.safeParse({ action: 'handoff', reason }).success).toBe(true);
+  for (const reason of ['consent_declined', 'agent_failed', 'unsafe_reply'])
+    expect(agentOutput.safeParse({ action: 'handoff', reason }).success).toBe(false);
 });
 
 it('discloses AI first and never claims an unearned status', () => {

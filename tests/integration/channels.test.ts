@@ -175,6 +175,14 @@ describe('voice intake', () => {
     expect((await c.say('hello')).say).toBe(SCRIPT.handoff);
     expect(await c.row()).toMatchObject({ handoffReason: reason, draft: {} });
   });
+  it.each([
+    ['sensitive', SCRIPT.danger],
+    ['customer_asked', SCRIPT.handoff],
+  ])('lets the agent hand over as %s when the word lists miss it', async (reason, say) => {
+    const c = await consented(fixed({ action: 'handoff', reason }));
+    expect(await c.say('the outside unit is making a strange crackling')).toEqual({ say, then: 'transfer' });
+    expect(await c.row()).toMatchObject({ state: 'HANDOFF', handoffReason: reason });
+  });
   it('hands over when the agent throws, hangs or runs too long', async () => {
     const thrown = await consented({ next: () => Promise.reject(new Error('down')) });
     await thrown.say('hello');
