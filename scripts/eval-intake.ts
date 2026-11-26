@@ -42,7 +42,8 @@ run(async () => {
     },
   };
   const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
-  const cases = INTAKE_CASES.filter((c) => c.id.startsWith(values.only));
+  const prefixes = values.only.split(',');
+  const cases = INTAKE_CASES.filter((c) => prefixes.some((p) => c.id.startsWith(p)));
   try {
     const results = await runAll(
       {

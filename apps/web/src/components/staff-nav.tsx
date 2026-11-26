@@ -17,6 +17,9 @@ export function StaffNav({ name, role }: { name: string; role: string }) {
         <Link className="underline" href="/staff/operations">
           Operations
         </Link>
+        <Link className="underline" href="/staff/voice-test">
+          Voice test
+        </Link>
       </nav>
       <span className="ml-auto">
         {name} ({role})
