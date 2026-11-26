@@ -18,3 +18,5 @@ export function createSimulatedDiscovery(allowed: boolean): ProviderDiscovery {
 }
 export * from './simulated-payments';
 export * from './simulated-channels';
+export * from './gemini-intake-agent';
+export * from './gemini-speech';

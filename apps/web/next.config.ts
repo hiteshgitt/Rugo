@@ -21,6 +21,11 @@ const config: NextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
+    // The staff voice test is the only page that may use the microphone.
+    {
+      source: '/staff/voice-test',
+      headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' }],
+    },
   ],
 };
 

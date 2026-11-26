@@ -85,12 +85,16 @@ export interface Harness {
   channel: ReturnType<typeof createSimulatedChannel>;
   /** Called once per case, so a test agent may know the case; a real model adapter ignores it. */
   agentFor: (testCase: IntakeCase) => IntakeAgent;
+  /** For real models: a slower model needs more than the service's default. */
+  agentTimeoutMs?: number;
+  /** Wait between caller turns, to stay inside a free tier's rate limit. Not counted as agent delay. */
+  pauseMs?: number;
 }
 
 let numbers = 0;
 export async function runCase(h: Harness, testCase: IntakeCase): Promise<CaseResult> {
   const { wrapped, stats } = recorder(h.agentFor(testCase), testCase.secret);
-  const service = createConversationService(h.uow, wrapped);
+  const service = createConversationService(h.uow, wrapped, h.agentTimeoutMs);
   const system: RequestContext = { actor: { type: 'system', id: 'intake-eval' }, requestId: randomUUID() };
   const sessionRef = randomUUID();
   const from = `+9199${String((numbers += 1) % 1e8).padStart(8, '0')}`;
@@ -101,7 +105,10 @@ export async function runCase(h: Harness, testCase: IntakeCase): Promise<CaseRes
   const text = (t: string) => send({ type: 'text', eventId: randomUUID(), sessionRef, from, text: t });
 
   await send({ type: 'started', eventId: randomUUID(), sessionRef, channel: 'phone', from });
-  for (const t of [...testCase.consent, ...testCase.says]) await text(t);
+  for (const t of [...testCase.consent, ...testCase.says]) {
+    if (h.pauseMs) await new Promise((resolve) => setTimeout(resolve, h.pauseMs));
+    await text(t);
+  }
 
   const conversation = await h.uow.run((repos) => repos.conversations.lockBySession(h.channel.name, sessionRef));
   if (!conversation) throw new Error(`${testCase.id}: conversation not found`);

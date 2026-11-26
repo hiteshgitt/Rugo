@@ -1,6 +1,9 @@
 import { createLogger, parseEnv } from '@rugo/config';
 import {
+  createGeminiIntakeAgent,
+  createGeminiSpeech,
   createScriptedAgent,
+  createSignedChannel,
   createSimulatedChannel,
   createSimulatedDiscovery,
   createSimulatedMessages,
@@ -31,8 +34,18 @@ function build() {
         messages: createSimulatedMessages(true, `simulated-messages:${env.AUTH_SECRET}`),
       }
     : null;
+  const geminiKey = env.VOICE_TEST_ENABLED ? (env.GEMINI_API_KEY ?? '') : '';
+  // Staff-only test of the phone flow in a browser. Same conversation service and guards; Gemini as the agent.
+  const voiceTest = env.VOICE_TEST_ENABLED
+    ? {
+        channel: createSignedChannel('voice-test', `voice-test:${env.AUTH_SECRET}`),
+        speech: createGeminiSpeech({ apiKey: geminiKey }),
+        conversations: createConversationService(uow, createGeminiIntakeAgent({ apiKey: geminiKey }), 20_000),
+      }
+    : null;
   return {
     simulated,
+    voiceTest,
     controls: createControlService(uow),
     privacy: createPrivacyService(uow),
     insights: createInsightService(uow),

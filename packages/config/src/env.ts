@@ -12,8 +12,14 @@ const schema = z
     AUTH_SECRET: z.string().min(32),
     /** Fictional providers for local development. Refused on any non-local APP_URL. */
     SIMULATION_ENABLED: z.stringbool().default(false),
+    /** Staff-only voice test page using Gemini. Test speech only: free-tier inputs may be kept by Google. */
+    VOICE_TEST_ENABLED: z.stringbool().default(false),
+    GEMINI_API_KEY: z.string().min(20).optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.VOICE_TEST_ENABLED && !env.GEMINI_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['GEMINI_API_KEY'], message: 'is required when VOICE_TEST_ENABLED is on' });
+    }
     const local = ['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname);
     if (env.SIMULATION_ENABLED && !local) {
       ctx.addIssue({ code: 'custom', path: ['SIMULATION_ENABLED'], message: 'is only allowed on localhost' });
