@@ -1,0 +1,21 @@
+{
+  "name": "@rugo/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "tsx --env-file-if-exists=../../.env src/index.ts"
+  },
+  "dependencies": {
+    "@rugo/config": "workspace:*",
+    "@rugo/core": "workspace:*",
+    "@rugo/db": "workspace:*",
+    "pg": "8.23.1",
+    "pg-boss": "12.39.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}

@@ -1,0 +1,54 @@
+import type { ConsentEvent } from '../modules/consent/consent';
+import type { ContactChannel, Customer, CustomerContact } from '../modules/identity/customers';
+import type { IdempotencyRecord } from './idempotency';
+
+/** Ids, enums and counts only. Personal data belongs in erasable tables (decision C9). */
+export type SafeMetadata = Record<string, string | number | boolean | null>;
+
+export interface AuditEvent {
+  actorType: 'staff' | 'system';
+  actorId: string;
+  action: string;
+  objectType: string;
+  objectId: string;
+  requestId: string;
+  metadata: SafeMetadata;
+}
+
+export interface OutboxMessage {
+  topic: string;
+  payload: SafeMetadata;
+}
+
+export interface CustomerRepository {
+  insert(customer: Omit<Customer, 'id' | 'status' | 'createdAt' | 'contacts'>): Promise<{ id: string }>;
+  insertContact(customerId: string, contact: { channel: ContactChannel; normalized: string }): Promise<CustomerContact>;
+  findById(id: string): Promise<Customer | null>;
+  /** Serialises changes to one customer within the current transaction. */
+  lock(id: string): Promise<boolean>;
+}
+
+export interface ConsentRepository {
+  append(customerId: string, event: Omit<ConsentEvent, 'id' | 'occurredAt'>): Promise<ConsentEvent>;
+  list(customerId: string): Promise<ConsentEvent[]>;
+}
+
+export interface IdempotencyRepository {
+  /** Returns true when this call owns the key; waits for a concurrent owner to finish. */
+  claim(scope: string, key: string, requestHash: string): Promise<boolean>;
+  find(scope: string, key: string): Promise<IdempotencyRecord | null>;
+  complete(scope: string, key: string, response: unknown): Promise<void>;
+}
+
+export interface Repositories {
+  customers: CustomerRepository;
+  consents: ConsentRepository;
+  audit: { append(event: AuditEvent): Promise<void> };
+  outbox: { add(message: OutboxMessage): Promise<void> };
+  idempotency: IdempotencyRepository;
+}
+
+/** Runs work in one database transaction: state, audit, outbox and idempotency commit together. */
+export interface UnitOfWork {
+  run<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
+}

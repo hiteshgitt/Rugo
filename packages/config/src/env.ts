@@ -1,0 +1,46 @@
+import { z } from 'zod';
+
+const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    /** Restricted application role. Must not own tables. */
+    DATABASE_URL: postgresUrl,
+    APP_URL: z.url({ protocol: /^https?$/ }),
+    AUTH_SECRET: z.string().min(32),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    const local = ['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname);
+    if (!local && !env.APP_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must use https in production' });
+    }
+    if (env.AUTH_SECRET.includes('change-me')) {
+      ctx.addIssue({ code: 'custom', path: ['AUTH_SECRET'], message: 'must not be the example value' });
+    }
+  });
+
+const workerSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: postgresUrl,
+});
+
+export type Env = z.infer<typeof schema>;
+export type WorkerEnv = z.infer<typeof workerSchema>;
+type Source = Record<string, string | undefined>;
+
+function parse<T>(target: z.ZodType<T>, source: Source): T {
+  const result = target.safeParse(source);
+  if (!result.success) {
+    // Names and reasons only: values may be secrets.
+    const problems = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid environment:\n  ${problems.join('\n  ')}`);
+  }
+  return result.data;
+}
+
+export const parseEnv = (source: Source): Env => parse(schema, source);
+export const parseWorkerEnv = (source: Source): WorkerEnv => parse(workerSchema, source);

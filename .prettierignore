@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+.next
+packages/db/migrations
+docs/CLAUDE_MASTER_PROMPT.md
+docs/planning/phase-0-plan.md
+playwright-report
+test-results
