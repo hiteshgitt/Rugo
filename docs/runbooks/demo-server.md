@@ -9,13 +9,15 @@ machine, backups on the same disk. Real customers need the managed setup in the 
 - Quota **`rugo-free-only`** allows one Always Free `VM.Standard.E2.1.Micro` and 50 GB of disk in `rugo`; every paid
   server type is set to zero, so nothing in `rugo` can be billed by mistake. Other Oracle services are not covered by
   the quota; do not create any in `rugo`.
-- Network `rugo-vcn`: SSH (22) only from the founder's office IP; 80 and 443 open for HTTPS.
+- Network `rugo-vcn`: the only open port is SSH (22), from the founder's office IP. No web ports are open.
 - Server `rugo-demo`, Ubuntu 24.04, 2 GB swap, Docker. SSH: `ssh rugo-demo` (key `~/.ssh/rugo_demo_oracle`).
-- DNS: `rugo.ruyalab.com` A record to the server, **DNS only** in Cloudflare so Caddy can get its own certificate.
+- Web traffic arrives through **Cloudflare Tunnel `rugo-demo`** (id `d7449753-…`): the server connects out to
+  Cloudflare, and Cloudflare serves HTTPS for `rugo.ruyalab.com` (a proxied CNAME to the tunnel). The tunnel's
+  credentials file is `/opt/rugo/tunnel.json` (mode 400); it can run only this tunnel. Revoke it by deleting the tunnel.
 
 ## What runs
 
-`/opt/rugo` on the server, from `infra/demo/`: PostgreSQL 18, web, worker and Caddy (HTTPS), each with a memory cap.
+`/opt/rugo` on the server, from `infra/demo/`: PostgreSQL 18, web, worker and the tunnel connector, each with a memory cap.
 Postgres listens on the server's loopback only. Web and worker run read-only as a non-root user. Simulation is off
 (it is refused on a public address), so nothing that needs a phone, message or payment vendor works.
 
@@ -27,7 +29,7 @@ Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mod
 V=$(git rev-parse --short HEAD)
 docker build --target web -t rugo-web:$V . && docker build --target worker -t rugo-worker:$V .
 docker save rugo-web:$V rugo-worker:$V | gzip -1 | ssh rugo-demo 'gunzip | docker load'
-scp infra/demo/{compose.yaml,Caddyfile,setup.sh,backup.sh} rugo-demo:/opt/rugo/
+scp infra/demo/{compose.yaml,cloudflared.yml,setup.sh,backup.sh} rugo-demo:/opt/rugo/
 ssh rugo-demo "/opt/rugo/setup.sh $V"   # bootstrap (idempotent), migrate, restart
 ```
 
@@ -50,5 +52,11 @@ database. Restore by hand with `pg_restore` into a fresh database; not yet rehea
 
 ## Removing it
 
-Delete the `rugo` compartment's server, then network, then the compartment and the quota; remove the DNS record and the
-`rugo-demo` entry in `~/.ssh/config`.
+Delete the `rugo` compartment's server, then network, then the compartment and the quota. Delete the `rugo-demo`
+tunnel and the `rugo` DNS record in Cloudflare, and the `rugo-demo` entry in `~/.ssh/config`.
+
+## Note for the other tunnel on this machine
+
+`~/.cloudflared/config.yml` belongs to the `hyrix-llm` tunnel. Run `cloudflared tunnel route dns` for Rugo with
+`--config /dev/null` and the tunnel id, or it will route the name to `hyrix-llm` instead (this happened once and was
+corrected).

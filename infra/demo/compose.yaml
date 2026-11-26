@@ -41,18 +41,18 @@ services:
       postgres: { condition: service_healthy }
     mem_limit: 300m
 
-  caddy:
-    image: caddy:2-alpine
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
-    ports: ['80:80', '443:443']
+    # Runs as the server account, which owns tunnel.json (mode 400).
+    user: '1001:1001'
+    command: tunnel --config /etc/cloudflared/config.yml run
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - ./tunnel.json:/etc/cloudflared/tunnel.json:ro
     depends_on: [web]
+    read_only: true
     mem_limit: 100m
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:
