@@ -1,6 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
+  // Only the container build sets this; local `next start` and the tests are unchanged.
+  ...(process.env.NEXT_OUTPUT === 'standalone' && {
+    output: 'standalone' as const,
+    outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
+  }),
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@rugo/adapters', '@rugo/config', '@rugo/core', '@rugo/db'],

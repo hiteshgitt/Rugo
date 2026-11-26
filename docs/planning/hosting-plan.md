@@ -59,12 +59,12 @@ Our `pnpm db:restore-test` uses Docker locally. On Cloud SQL the proof is:
 
 Do this before the pilot and then every quarter. Add the steps to `docs/runbooks/backup-restore.md` once they have run.
 
-## Code changes this will need (not started)
+## Code changes this will need
 
-- Container image for web and worker, with a non-root user.
-- Health endpoint for Cloud Run and the worker heartbeat check.
-- Reading secrets from the environment only (already true) and no file writes outside `/tmp`.
-- Structured logs already go to stdout; confirm the redaction holds in Cloud Logging.
+- **Done, tested locally only:** container images for web and worker, non-root, read-only filesystem; database jobs
+  in the worker image; health endpoint already existed ([containers runbook](../runbooks/containers.md)).
+- **Not started:** an HTTP port for the worker if it runs as a Cloud Run service rather than a worker pool; confirm
+  the redaction holds in Cloud Logging; the voice gateway.
 
 ## Blocked on the founder
 
