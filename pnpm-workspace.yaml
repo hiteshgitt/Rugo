@@ -4,3 +4,6 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - sharp
+overrides:
+  # GHSA-67mh-4wv8-2f99: drizzle-kit's loader pins an old esbuild. Development only.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0

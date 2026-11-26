@@ -4,7 +4,18 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { installJobs } from './jobs';
 
-const APPEND_ONLY = ['audit_events', 'consent_records'];
+const APPEND_ONLY = [
+  'audit_events',
+  'consent_records',
+  'task_events',
+  'approvals',
+  'provider_contact_attempts',
+  'verification_events',
+  'booking_events',
+  'execution_charges',
+  'payment_events',
+  'task_costs',
+];
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** Applies migrations, then grants the restricted application role only what it needs. Idempotent. */
@@ -26,6 +37,7 @@ export async function migrateDatabase(ownerUrl: string, appRole: string): Promis
     `);
     for (const table of APPEND_ONLY)
       await client.query(`revoke update, delete, truncate on ${ident(table)} from ${role}`);
+    await client.query(`revoke update, truncate on provider_quotes from ${role}`);
     await client.query('commit');
   } finally {
     await client.end();

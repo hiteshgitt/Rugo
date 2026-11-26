@@ -1,6 +1,15 @@
 import { createLogger, parseWorkerEnv } from '@rugo/config';
+import { createSimulatedMessages } from '@rugo/adapters';
+import {
+  createConversationService,
+  createInsightService,
+  createMessagingService,
+  type RequestContext,
+} from '@rugo/core';
+import { randomUUID } from 'node:crypto';
 import {
   createDatabase,
+  createUnitOfWork,
   createJobs,
   dispatchOutbox,
   purgeExpiredIdempotencyKeys,
@@ -10,9 +19,16 @@ import {
 
 const env = parseWorkerEnv(process.env);
 const log = createLogger('worker', env.LOG_LEVEL);
-const { pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'), 4);
+const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'), 4);
 const boss = createJobs(env.DATABASE_URL);
 boss.on('error', (err) => log.error({ err }, 'job queue error'));
+
+const uow = createUnitOfWork(db);
+// No real message provider exists yet: without simulation every message is marked as not sent.
+const provider = env.SIMULATION_ENABLED ? createSimulatedMessages(true, randomUUID()) : null;
+const messaging = createMessagingService(uow, provider, env.APP_URL);
+const conversations = createConversationService(uow, null);
+const insights = createInsightService(uow);
 
 const POLL_MS = 1_000;
 const PURGE_MS = 60 * 60 * 1_000;
@@ -41,9 +57,15 @@ async function loop(name: string, everyMs: number, task: () => Promise<void>): P
 }
 
 await boss.start();
-// Phase 1 has no event consumers with side effects; this proves delivery end to end.
 await boss.work<DomainEventJob>(QUEUES.domainEvents, async (jobs) => {
-  for (const { data } of jobs) log.info({ eventId: data.eventId, topic: data.topic }, 'domain event received');
+  for (const { data } of jobs) {
+    if (data.topic === 'message.queued') {
+      const { messageId } = data.payload as { messageId: string };
+      const ctx: RequestContext = { actor: { type: 'system', id: 'worker' }, requestId: data.eventId };
+      await messaging.dispatch(ctx, messageId);
+    }
+    log.info({ eventId: data.eventId, topic: data.topic }, 'domain event handled');
+  }
 });
 log.info('worker started');
 
@@ -51,6 +73,16 @@ const loops = Promise.all([
   loop('outbox dispatch', POLL_MS, async () => {
     const count = await dispatchOutbox(pool, boss);
     if (count) log.info({ count }, 'outbox dispatched');
+  }),
+  loop('heartbeat', 30_000, () => insights.heartbeat('worker')),
+  loop('alert check', 60_000, async () => {
+    const { alerts } = await insights.health({ actor: { type: 'system', id: 'worker' }, requestId: randomUUID() });
+    // Logs only. Paging a person needs a monitoring vendor.
+    for (const alert of alerts) log.warn({ alert: alert.key, severity: alert.severity }, alert.text);
+  }),
+  loop('transcript purge', PURGE_MS, async () => {
+    const count = await conversations.purge(new Date());
+    if (count) log.info({ count }, 'expired transcripts purged');
   }),
   loop('idempotency purge', PURGE_MS, async () => {
     const count = await purgeExpiredIdempotencyKeys(pool);

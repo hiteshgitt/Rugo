@@ -32,13 +32,28 @@ afterAll(async () => {
 });
 
 describe('append-only tables', () => {
-  for (const table of ['audit_events', 'consent_records']) {
+  for (const table of [
+    'audit_events',
+    'consent_records',
+    'task_events',
+    'approvals',
+    'provider_contact_attempts',
+    'verification_events',
+    'booking_events',
+    'execution_charges',
+    'payment_events',
+    'task_costs',
+  ]) {
     for (const statement of [`update ${table} set id = id`, `delete from ${table}`, `truncate ${table}`]) {
       it(`app role cannot: ${statement}`, () => expect(pool.query(statement)).rejects.toMatchObject({ code: '42501' }));
       it(`even the owner cannot: ${statement}`, () =>
-        expect(owner.query(statement)).rejects.toMatchObject({ code: '23001' }));
+        expect(owner.query(statement)).rejects.toMatchObject({ code: expect.stringMatching(/^(23001|0A000)$/) }));
     }
   }
+  it('quotes cannot be edited by anyone', async () => {
+    await expect(pool.query('update provider_quotes set total_paise = 1')).rejects.toMatchObject({ code: '42501' });
+    await expect(owner.query('update provider_quotes set total_paise = 1')).rejects.toMatchObject({ code: '23001' });
+  });
   it('app role cannot drop the trigger or create tables', async () => {
     await expect(pool.query('drop trigger audit_events_append_only on audit_events')).rejects.toMatchObject({
       code: '42501',

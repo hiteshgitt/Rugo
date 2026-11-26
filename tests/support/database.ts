@@ -26,3 +26,11 @@ export async function resetDatabase(database: string): Promise<void> {
   await bootstrapDatabase(ADMIN_URL, ownerUrl(database), appUrl(database));
   await migrateDatabase(ownerUrl(database), 'rugo_test_app');
 }
+
+/** The seeded pilot cap of 10 requests a day would stop the suites. */
+export async function setDailyLimit(database: string, limit: number): Promise<void> {
+  const client = new pg.Client({ connectionString: ownerUrl(database) });
+  await client.connect();
+  await client.query(`update platform_controls set daily_limit = $1 where key = 'intake'`, [limit]);
+  await client.end();
+}

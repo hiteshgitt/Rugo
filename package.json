@@ -24,14 +24,16 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/db-migrate.ts",
     "db:backup": "bash scripts/backup.sh",
     "db:restore-test": "bash scripts/restore-test.sh",
+    "staff:manage": "pnpm --filter @rugo/web staff:manage",
     "staff:create": "pnpm --filter @rugo/web staff:create"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@rugo/adapters": "workspace:*",
     "@rugo/config": "workspace:*",
     "@rugo/core": "workspace:*",
     "@rugo/db": "workspace:*",
-    "@types/node": "^24.19.4",
+    "@types/node": "24",
     "@types/pg": "8.23.1",
     "better-auth": "1.7.28",
     "drizzle-orm": "0.45.4",

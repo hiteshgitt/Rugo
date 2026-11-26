@@ -19,6 +19,7 @@ export default defineConfig({
       APP_URL: url,
       AUTH_SECRET: 'e2e-only-secret-e2e-only-secret-000000',
       LOG_LEVEL: 'warn',
+      SIMULATION_ENABLED: 'true',
     },
   },
 });

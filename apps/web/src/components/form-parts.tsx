@@ -32,3 +32,31 @@ export function CodeField() {
     />
   );
 }
+
+export function Select({
+  label,
+  options,
+  ...select
+}: { label: string; options: readonly { value: string; label: string }[] } & ComponentProps<'select'>) {
+  const id = useId();
+  return (
+    <div className="mb-4">
+      <label className="mb-1 block font-medium" htmlFor={id}>
+        {label}
+      </label>
+      <select className="field" id={id} required {...select}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export const humanise = (value: string) => {
+  const text = value.replaceAll('_', ' ').toLowerCase();
+  return (text.charAt(0).toUpperCase() + text.slice(1)).replace(/^Ac /, 'AC ');
+};
+export const optionsOf = (values: readonly string[]) => values.map((value) => ({ value, label: humanise(value) }));

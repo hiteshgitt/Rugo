@@ -8,9 +8,11 @@
     "build": "next build",
     "start": "node --env-file-if-exists=../../.env node_modules/next/dist/bin/next start",
     "typecheck": "next typegen && tsc --noEmit",
+    "staff:manage": "tsx --env-file-if-exists=../../.env scripts/manage-staff.ts",
     "staff:create": "tsx --env-file-if-exists=../../.env scripts/create-staff.ts"
   },
   "dependencies": {
+    "@rugo/adapters": "workspace:*",
     "@rugo/config": "workspace:*",
     "@rugo/core": "workspace:*",
     "@rugo/db": "workspace:*",

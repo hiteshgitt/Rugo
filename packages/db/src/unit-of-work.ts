@@ -1,12 +1,16 @@
 import type { ConsentEvent, ContactChannel, Customer, CustomerContact, Repositories, UnitOfWork } from '@rugo/core';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Database } from './client';
+import { businessRepository, capabilityRepository, requestRepository } from './requests';
+import { fulfilmentRepository, paymentRepository } from './fulfilment';
+import { conversationRepository, messageRepository } from './channels';
+import { controlRepository, insightRepository, privacyRepository } from './operations';
 import * as s from './schema';
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
-function one<T>(rows: T[]): T {
+export function one<T>(rows: T[]): T {
   const row = rows[0];
   if (row === undefined) throw new Error('expected one row');
   return row;
@@ -58,6 +62,14 @@ function repositories(tx: Tx): Repositories {
           contacts: contacts.map(toContact),
         };
       },
+      async findIdsByContact(normalized) {
+        const rows = await tx
+          .selectDistinct({ id: s.customerContacts.customerId })
+          .from(s.customerContacts)
+          .where(eq(s.customerContacts.normalized, normalized))
+          .limit(10);
+        return rows.map((r) => r.id);
+      },
       async lock(id) {
         const rows = await tx
           .select({ id: s.customers.id })
@@ -86,6 +98,16 @@ function repositories(tx: Tx): Repositories {
             .orderBy(asc(s.consentRecords.seq))
         ).map(toConsent),
     },
+    requests: requestRepository(tx),
+    capabilities: capabilityRepository(tx),
+    businesses: businessRepository(tx),
+    fulfilment: fulfilmentRepository(tx),
+    payments: paymentRepository(tx),
+    conversations: conversationRepository(tx),
+    messages: messageRepository(tx),
+    controls: controlRepository(tx),
+    privacy: privacyRepository(tx),
+    insights: insightRepository(tx),
     audit: { append: async (event) => void (await tx.insert(s.auditEvents).values(event)) },
     outbox: { add: async (message) => void (await tx.insert(s.outbox).values(message)) },
     idempotency: {
