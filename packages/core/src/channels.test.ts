@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentOutput,
   asksForHuman,
+  asksForSecret,
   consentAnswer,
   isStop,
   isUnsafeReply,
@@ -28,7 +29,17 @@ describe('secrets', () => {
   );
   it('removes card-length numbers without any keyword', () =>
     expect(redactSecrets('4111 1111 1111 1111')).not.toMatch(/\d/));
-  it('keeps an area PIN code', () => expect(redactSecrets('my pin code is 411045')).toContain('411045'));
+  it.each(['my pin code is 411045', 'Pincode 411045', 'घर वाकड में है, पिन कोड 411045।', 'बाणेर, पिनकोड 411045.'])(
+    'keeps an area PIN code and does not treat it as a secret: %s',
+    (t) => {
+      expect(redactSecrets(t)).toContain('411045');
+      expect(asksForSecret(t)).toBe(false);
+    },
+  );
+  it.each(['पिन 4821', 'my pin code is 411045 and the OTP is 9921'])('still catches a real secret: %s', (t) => {
+    expect(asksForSecret(t)).toBe(true);
+    expect(redactSecrets(t)).not.toMatch(/\p{Nd}{4}/u);
+  });
 });
 
 describe('unsafe agent replies', () => {
