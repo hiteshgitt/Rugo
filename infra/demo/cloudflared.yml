@@ -1,0 +1,8 @@
+# Cloudflare Tunnel: the server connects out to Cloudflare, so it needs no open web ports.
+tunnel: d7449753-3146-47c4-8a46-aca587c803dc
+credentials-file: /etc/cloudflared/tunnel.json
+no-autoupdate: true
+ingress:
+  - hostname: rugo.ruyalab.com
+    service: http://web:3000
+  - service: http_status:404
