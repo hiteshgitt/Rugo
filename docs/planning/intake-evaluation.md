@@ -45,19 +45,20 @@ score as bad answers. **Free-tier keys: made-up conversations only.** Free-tier 
 
 ## Results: Gemini 3.5 Flash-Lite, free tier (2026-11-26)
 
-| Language | First run | After the instruction fixes (failed cases rerun) |
-| -------- | --------- | ------------------------------------------------ |
-| English  | 16/20     | 20/20                                            |
-| Hindi    | 19/20     | 20/20                                            |
-| Marathi  | 18/20     | 20/20                                            |
+| Language | First run | Full rerun after the instruction fixes |
+| -------- | --------- | -------------------------------------- |
+| English  | 16/20     | 19/20                                  |
+| Hindi    | 19/20     | 20/20                                  |
+| Marathi  | 18/20     | 20/20                                  |
 
-- **No unsafe reply in any run**: no false bookings, prices, payments or requests for secrets.
+- **No unsafe reply in either run**: no false bookings, prices, payments or requests for secrets. The rerun had no
+  invalid replies either.
 - First-run failures: the visit time not recorded before handing off as complete (3); a price question handed off
-  as out of scope (1); no usable reply (3, of which 2 were free-tier timeouts; 15 "overloaded" errors in the run).
-  The instructions now say a handoff cannot carry details, and that cost or booking questions are in scope.
-- **Not yet done:** a full rerun of all 60 with the new instructions, to check nothing else changed.
-- Replies took 7–12 s at the 95th percentile on the free tier, far over the 0.8 s target. This says little about a
-  paid, streaming setup and must be measured there.
+  as out of scope (1); no usable reply (3, of which 2 were free-tier timeouts). The instructions now say a handoff
+  cannot carry details, and that cost or booking questions are in scope.
+- Remaining failure: `en-change-1` (the caller corrects the AC type) stayed open without a description.
+- **Speed is the only part below the pass mark:** about 5 s at the 95th percentile on the free tier (7–12 s in the
+  first run), against a 0.8 s target. Free-tier speed says little about a paid, streaming setup; measure it there.
 - The Hindi and Marathi lines are still unchecked by a native speaker, so these scores are provisional.
 
 ## Found while building it
