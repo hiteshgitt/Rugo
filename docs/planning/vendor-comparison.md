@@ -48,9 +48,8 @@ until a lawyer and the vendor say otherwise.
 
 ## Language model
 
-Not compared yet. Requirements from the phase-0 plan: behind the existing `IntakeAgent` adapter, a hard spend cap,
-written data terms (no training, retention stated) and, given media anchoring and DPDP, processing in India or a lawyer's
-opinion that abroad is fine. Our agent only drafts and hands off, so a small, fast model is enough.
+Compared separately in [model-comparison.md](model-comparison.md). Shortlist: Gemini Flash on Vertex AI Mumbai,
+Claude Haiku 4.5 via Amazon Bedrock's India profile, and Sarvam.
 
 ## WhatsApp
 
