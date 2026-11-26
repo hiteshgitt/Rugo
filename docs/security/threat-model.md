@@ -17,6 +17,7 @@ Status: self-review by the developer's AI assistant. **Not an independent review
 | False contacted/booked/paid status         | Derived from evidence; database and server checks                                | Evidence references are typed by staff and not checked externally    |
 | Personal data in logs or permanent records | Redaction; tests search stored tables                                            | Staff could type personal data into quote terms                      |
 | Data loss                                  | Restore test                                                                     | No managed or encrypted backups until hosting is chosen              |
-| Vulnerable dependency                      | Pinned lockfile                                                                  | **Audit and full secret scan have never run**                        |
+| Vulnerable dependency                      | Pinned lockfile; local audit 2026-11-26 clean after one fix                      | The audit is a snapshot; CI must rerun it on every change            |
+| Leaked secret in code                      | Local gitleaks scan of all commits, 2026-11-26: none                             | Word files are not reliably scanned                                  |
 
-Before a pilot: independent security review, dependency audit, secret scan, hosting review, access review.
+Before a pilot: independent security review, hosting review, access review, and the audit and secret scan running in CI.
