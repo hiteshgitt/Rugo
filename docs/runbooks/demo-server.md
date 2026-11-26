@@ -1,0 +1,54 @@
+# Demo server (Oracle, test data only)
+
+Set up 2026-11-26 at `https://rugo.ruyalab.com`. **Not for real customers**: one 1 GB server, database on the same
+machine, backups on the same disk. Real customers need the managed setup in the [hosting plan](../planning/hosting-plan.md).
+
+## Where it is
+
+- Oracle account (home region Mumbai), compartment **`rugo`**, kept apart from the account's other projects.
+- Quota **`rugo-free-only`** allows one Always Free `VM.Standard.E2.1.Micro` and 50 GB of disk in `rugo`; every paid
+  server type is set to zero, so nothing in `rugo` can be billed by mistake. Other Oracle services are not covered by
+  the quota; do not create any in `rugo`.
+- Network `rugo-vcn`: SSH (22) only from the founder's office IP; 80 and 443 open for HTTPS.
+- Server `rugo-demo`, Ubuntu 24.04, 2 GB swap, Docker. SSH: `ssh rugo-demo` (key `~/.ssh/rugo_demo_oracle`).
+- DNS: `rugo.ruyalab.com` A record to the server, **DNS only** in Cloudflare so Caddy can get its own certificate.
+
+## What runs
+
+`/opt/rugo` on the server, from `infra/demo/`: PostgreSQL 18, web, worker and Caddy (HTTPS), each with a memory cap.
+Postgres listens on the server's loopback only. Web and worker run read-only as a non-root user. Simulation is off
+(it is refused on a public address), so nothing that needs a phone, message or payment vendor works.
+
+Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mode 600) and never leave it.
+
+## Deploy a new version
+
+```bash
+V=$(git rev-parse --short HEAD)
+docker build --target web -t rugo-web:$V . && docker build --target worker -t rugo-worker:$V .
+docker save rugo-web:$V rugo-worker:$V | gzip -1 | ssh rugo-demo 'gunzip | docker load'
+scp infra/demo/{compose.yaml,Caddyfile,setup.sh,backup.sh} rugo-demo:/opt/rugo/
+ssh rugo-demo "/opt/rugo/setup.sh $V"   # bootstrap (idempotent), migrate, restart
+```
+
+## Staff accounts
+
+Run the normal script through an SSH tunnel; the database is never exposed:
+
+```bash
+ssh -f -N -L 127.0.0.1:55532:127.0.0.1:5432 rugo-demo
+DATABASE_URL="<app URL from /opt/rugo/app.env, host 127.0.0.1:55532>" \
+  pnpm --filter @rugo/web exec tsx scripts/create-staff.ts <email> <role> <name>
+```
+
+Close the tunnel afterwards. Two-step login is set up at first sign-in.
+
+## Backups
+
+`backup.sh` runs nightly at 21:30 UTC (03:00 India) and keeps 7 days in `/opt/rugo/backups`. Same disk as the
+database. Restore by hand with `pg_restore` into a fresh database; not yet rehearsed on this server.
+
+## Removing it
+
+Delete the `rugo` compartment's server, then network, then the compartment and the quota; remove the DNS record and the
+`rugo-demo` entry in `~/.ssh/config`.

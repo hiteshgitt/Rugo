@@ -1,0 +1,4 @@
+{$RUGO_DOMAIN:rugo.ruyalab.com} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

@@ -1,0 +1,58 @@
+# Demo on one small server (Oracle Always Free, 1 GB). Test data only; see docs/runbooks/demo-server.md.
+name: rugo
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    command: postgres -c shared_buffers=64MB -c max_connections=30 -c work_mem=2MB -c maintenance_work_mem=32MB
+    # Reachable from the server itself only (SSH tunnel for admin scripts); never from the internet.
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -h 127.0.0.1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 300m
+
+  web:
+    image: rugo-web:${RUGO_VERSION:?}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=256
+    read_only: true
+    tmpfs: ['/tmp', '/app/apps/web/.next/cache']
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 400m
+
+  worker:
+    image: rugo-worker:${RUGO_VERSION:?}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+    read_only: true
+    tmpfs: ['/tmp']
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 300m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    mem_limit: 100m
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
