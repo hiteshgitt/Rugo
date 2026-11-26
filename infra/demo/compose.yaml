@@ -41,6 +41,19 @@ services:
       postgres: { condition: service_healthy }
     mem_limit: 300m
 
+  voice-gateway:
+    image: rugo-voice-gateway:${RUGO_VERSION:?}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=160
+    read_only: true
+    tmpfs: ['/tmp']
+    volumes: ['script_audio:/data/script-audio']
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 220m
+
   cloudflared:
     image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
@@ -50,9 +63,10 @@ services:
     volumes:
       - ./cloudflared.yml:/etc/cloudflared/config.yml:ro
       - ./tunnel.json:/etc/cloudflared/tunnel.json:ro
-    depends_on: [web]
+    depends_on: [web, voice-gateway]
     read_only: true
     mem_limit: 100m
 
 volumes:
   pgdata:
+  script_audio:

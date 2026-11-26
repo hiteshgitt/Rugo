@@ -43,9 +43,18 @@ function build() {
         conversations: createConversationService(uow, createGeminiIntakeAgent({ apiKey: geminiKey }), 20_000),
       }
     : null;
+  // Live voice test: the browser talks to the voice gateway with a one-minute ticket signed by this app.
+  const voiceGateway =
+    env.VOICE_TEST_ENABLED && env.VOICE_GATEWAY_SECRET
+      ? {
+          secret: env.VOICE_GATEWAY_SECRET,
+          url: env.VOICE_GATEWAY_URL ?? `${env.APP_URL.replace(/^http/, 'ws')}/live`,
+        }
+      : null;
   return {
     simulated,
     voiceTest,
+    voiceGateway,
     controls: createControlService(uow),
     privacy: createPrivacyService(uow),
     insights: createInsightService(uow),

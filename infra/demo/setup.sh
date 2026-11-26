@@ -14,6 +14,8 @@ if [ ! -f app.env ]; then
     "$app" "$domain" "$(openssl rand -base64 32)" > app.env
   printf 'MIGRATION_DATABASE_URL=postgres://rugo_owner:%s@postgres:5432/rugo\n' "$owner" > jobs.env
 fi
+# Shared by the web app (signs call tickets) and the voice gateway (checks them).
+grep -q '^VOICE_GATEWAY_SECRET=' app.env || printf 'VOICE_GATEWAY_SECRET=%s\n' "$(openssl rand -hex 32)" >> app.env
 version=${1:?usage: setup.sh <image version>}
 sed -i '/^RUGO_VERSION=/d' .env && echo "RUGO_VERSION=$version" >> .env
 

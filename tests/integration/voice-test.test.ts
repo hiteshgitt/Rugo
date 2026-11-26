@@ -6,12 +6,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as start } from '../../apps/web/src/app/api/v1/voice-test/sessions/route';
 import { POST as turn } from '../../apps/web/src/app/api/v1/voice-test/sessions/[ref]/turns/route';
 import { POST as end } from '../../apps/web/src/app/api/v1/voice-test/sessions/[ref]/end/route';
+import { POST as liveTicket } from '../../apps/web/src/app/api/v1/voice-test/live-ticket/route';
+import { verifyVoiceTicket } from '@rugo/config';
 import { container } from '../../apps/web/src/server/container';
 import { totp } from '../support/totp';
 
 // Must be set before the container is first built. Speech and agent are replaced below: no call reaches Gemini.
 process.env.VOICE_TEST_ENABLED = 'true';
 process.env.GEMINI_API_KEY = 'test-only-key-not-used-0000';
+process.env.VOICE_GATEWAY_SECRET = 'test-only-gateway-secret-0000000000';
 
 const ORIGIN = 'http://localhost:3000';
 const PASSWORD = 'integration-password-1';
@@ -150,6 +153,16 @@ describe('staff voice test', () => {
     expect(await errorCode(await turn(req(operator.cookie, wav(800_000), 'audio/wav'), at(s.ref)))).toBe(
       'PAYLOAD_TOO_LARGE',
     );
+  });
+
+  it('issues a one-minute live call ticket naming the member of staff', async () => {
+    const r = await liveTicket(req(operator.cookie));
+    expect(r.status).toBe(201);
+    const { url, ticket } = ((await r.json()) as { data: { url: string; ticket: string } }).data;
+    expect(url).toBe('ws://localhost:3000/live');
+    expect(verifyVoiceTicket('test-only-gateway-secret-0000000000', ticket)).toBe(operator.id);
+    expect(await errorCode(await liveTicket(req(reviewer.cookie)))).toBe('FORBIDDEN');
+    expect((await liveTicket(req(''))).status).toBe(401);
   });
 
   it('does not exist when switched off', async () => {

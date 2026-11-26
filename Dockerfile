@@ -1,4 +1,4 @@
-# Two images from one build: `--target web` and `--target worker`.
+# Three images from one build: `--target web`, `--target worker` and `--target voice-gateway`.
 # The worker image also runs one-off database jobs (see docs/runbooks/containers.md).
 ARG NODE_IMAGE=node:24.22.1-alpine
 
@@ -12,6 +12,7 @@ FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
+COPY apps/voice-gateway/package.json apps/voice-gateway/
 COPY packages/adapters/package.json packages/adapters/
 COPY packages/config/package.json packages/config/
 COPY packages/core/package.json packages/core/
@@ -39,6 +40,7 @@ CMD ["node", "apps/web/server.js"]
 FROM base AS worker-deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/worker/package.json apps/worker/
+COPY apps/voice-gateway/package.json apps/voice-gateway/
 COPY packages/adapters/package.json packages/adapters/
 COPY packages/config/package.json packages/config/
 COPY packages/core/package.json packages/core/
@@ -56,4 +58,27 @@ COPY apps/worker apps/worker
 COPY scripts/env.ts scripts/db-migrate.ts scripts/db-bootstrap.ts apps/worker/db-scripts/
 WORKDIR /app/apps/worker
 USER node
+CMD ["node", "--import", "tsx", "src/index.ts"]
+
+# Voice gateway: holds live calls (browser test today, phone lines later). Production dependencies only.
+FROM base AS gateway-deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY apps/voice-gateway/package.json apps/voice-gateway/
+COPY packages/adapters/package.json packages/adapters/
+COPY packages/config/package.json packages/config/
+COPY packages/core/package.json packages/core/
+COPY packages/db/package.json packages/db/
+RUN pnpm install --frozen-lockfile --prod --filter @rugo/voice-gateway...
+
+FROM ${NODE_IMAGE} AS voice-gateway
+ENV NODE_ENV=production PORT=3002 SCRIPT_AUDIO_DIR=/data/script-audio
+WORKDIR /app
+COPY --from=gateway-deps /app ./
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY apps/voice-gateway apps/voice-gateway
+RUN mkdir -p /data/script-audio && chown -R node:node /data
+WORKDIR /app/apps/voice-gateway
+USER node
+EXPOSE 3002
 CMD ["node", "--import", "tsx", "src/index.ts"]

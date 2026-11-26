@@ -15,6 +15,10 @@ const schema = z
     /** Staff-only voice test page using Gemini. Test speech only: free-tier inputs may be kept by Google. */
     VOICE_TEST_ENABLED: z.stringbool().default(false),
     GEMINI_API_KEY: z.string().min(20).optional(),
+    /** Shared with the voice gateway to sign one-minute call tickets. Live voice test is off without it. */
+    VOICE_GATEWAY_SECRET: z.string().min(32).optional(),
+    /** Where browsers reach the gateway. Defaults to /live on the app's own address. */
+    VOICE_GATEWAY_URL: z.url({ protocol: /^wss?$/ }).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.VOICE_TEST_ENABLED && !env.GEMINI_API_KEY) {
@@ -63,3 +67,25 @@ function parse<T>(target: z.ZodType<T>, source: Source): T {
 
 export const parseEnv = (source: Source): Env => parse(schema, source);
 export const parseWorkerEnv = (source: Source): WorkerEnv => parse(workerSchema, source);
+
+const gatewaySchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: postgresUrl,
+  /** Browsers must connect from this origin. */
+  APP_URL: z.url({ protocol: /^https?$/ }),
+  GEMINI_API_KEY: z.string().min(20),
+  VOICE_GATEWAY_SECRET: z.string().min(32),
+  PORT: z.coerce.number().int().positive().default(3002),
+  /** Free-tier Live sessions are limited; extra callers are told to try later. */
+  VOICE_MAX_CALLS: z.coerce.number().int().positive().default(3),
+  /** Fixed script lines are voiced once and kept here. Must be writable. */
+  SCRIPT_AUDIO_DIR: z.string().default('.script-audio'),
+});
+export type GatewayEnv = z.infer<typeof gatewaySchema>;
+export function parseGatewayEnv(source: Record<string, string | undefined>): GatewayEnv {
+  const result = gatewaySchema.safeParse(source);
+  if (!result.success)
+    throw new Error(`Invalid gateway environment: ${result.error.issues.map((i) => i.path.join('.')).join(', ')}`);
+  return result.data;
+}
