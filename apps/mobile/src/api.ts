@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
 /** Talks to the same Rugo API as the phone line and the staff console, so everything stays in sync. */
-const API_URL = (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? 'https://rugo.ruyalab.com';
+export const API_URL = (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? 'https://rugo.ruyalab.com';
 const TOKEN_KEY = 'rugo.session';
 
 export class ApiError extends Error {
@@ -116,6 +116,8 @@ export const api = {
   me: () => call<Profile>('/me'),
   updateMe: (change: Partial<Pick<Profile, 'displayName' | 'preferredLanguage' | 'city' | 'pinCode'>>) =>
     call<Profile>('/me', { method: 'PATCH', body: JSON.stringify(change) }),
+  /** One-minute ticket for one Talk to Rugo call. */
+  voiceTicket: () => call<{ url: string; ticket: string }>('/voice-ticket', { method: 'POST', body: '{}' }),
   requests: () => call<RequestSummary[]>('/requests'),
   request: (id: string) => call<RequestDetail>(`/requests/${id}`),
   options: (id: string) => call<Options>(`/requests/${id}/options`),

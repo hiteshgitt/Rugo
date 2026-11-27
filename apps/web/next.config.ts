@@ -21,9 +21,9 @@ const config: NextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
-    // The staff voice test is the only page that may use the microphone.
+    // The staff voice test and the app's Talk to Rugo page are the only pages that may use the microphone.
     {
-      source: '/staff/voice-test',
+      source: '/:path(staff/voice-test|talk)',
       headers: [{ key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' }],
     },
   ],

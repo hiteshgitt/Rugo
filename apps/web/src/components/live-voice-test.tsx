@@ -86,7 +86,30 @@ async function startMic(phone: boolean, send: (pcm: ArrayBuffer) => void) {
   };
 }
 
-export function LiveVoiceTest() {
+interface Ticket {
+  url: string;
+  ticket: string;
+}
+
+/** Staff browser test: a ticket from the staff session. */
+async function staffTicket(): Promise<Ticket> {
+  const response = await fetch('/api/v1/voice-test/live-ticket', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  const payload = (await response.json()) as { data?: Ticket; error?: { message: string } };
+  if (!payload.data) throw new Error(payload.error?.message ?? 'Could not start the call');
+  return payload.data;
+}
+
+export function LiveVoiceTest({
+  getTicket = staffTicket,
+  intro = 'Talk as on a phone call. Rugo answers as soon as you pause, and you can interrupt it at any time. Use headphones if it hears itself.',
+}: {
+  getTicket?: () => Promise<Ticket>;
+  intro?: string;
+}) {
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'connecting' | 'on-call' | 'ended'>('idle');
@@ -110,18 +133,9 @@ export function LiveVoiceTest() {
     setDraft({});
     setStatus('connecting');
     try {
-      const response = await fetch('/api/v1/voice-test/live-ticket', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      });
-      const payload = (await response.json()) as {
-        data?: { url: string; ticket: string };
-        error?: { message: string };
-      };
-      if (!payload.data) throw new Error(payload.error?.message ?? 'Could not start the call');
+      const pass = await getTicket();
       const player = new Player();
-      const ws = new WebSocket(`${payload.data.url}?ticket=${encodeURIComponent(payload.data.ticket)}`);
+      const ws = new WebSocket(`${pass.url}?ticket=${encodeURIComponent(pass.ticket)}`);
       ws.binaryType = 'arraybuffer';
       let stopMic = () => undefined as void;
       const end = () => {
@@ -165,10 +179,7 @@ export function LiveVoiceTest() {
 
   return (
     <section aria-label="Live test call">
-      <p className="mb-4">
-        Talk as on a phone call. Rugo answers as soon as you pause, and you can interrupt it at any time. Use headphones
-        if it hears itself.
-      </p>
+      <p className="mb-4">{intro}</p>
       <label className="mb-4 flex items-center gap-2">
         <input
           type="checkbox"

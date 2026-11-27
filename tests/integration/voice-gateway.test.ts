@@ -1,5 +1,5 @@
 import type { LiveHandlers, LiveSession } from '@rugo/adapters';
-import { createVoiceTicket } from '@rugo/config';
+import { createCustomerVoiceTicket, createVoiceTicket } from '@rugo/config';
 import { createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';
@@ -159,6 +159,27 @@ describe('voice gateway', () => {
       .from(schema.conversationTurns)
       .where(eq(schema.conversationTurns.conversationId, row?.id ?? ''));
     expect(turns.map((t) => t.text)).toContain(SCRIPT.danger);
+  });
+
+  it("takes an app customer's call under their own number", async () => {
+    const customerId = randomUUID();
+    const ticket = encodeURIComponent(createCustomerVoiceTicket(TICKETS, customerId, '+919812300011'));
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    expect(await status(ws)).toBe(101);
+    await until(() => sessions.at(-1)?.mode === 'transcribe');
+    const feed = setInterval(() => ws.send(Buffer.alloc(640)), 50);
+    await until(() => latest('transcribe').audio.length > 0);
+    clearInterval(feed);
+    latest('transcribe').handlers.onCallerText?.('yes');
+    await until(() => sessions.at(-1)?.mode === 'live');
+    const rows = await db.select().from(schema.conversations).where(eq(schema.conversations.provider, 'app'));
+    const row = rows.find((r) => r.sessionRef.startsWith(`${customerId}.`));
+    expect(row).toMatchObject({ consent: 'given', caller: '+919812300011' });
+    // Wait until the gateway has let go of this call, so later tests start with free lines.
+    const closed = new Promise((resolve) => ws.on('close', resolve));
+    ws.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 100));
   });
 
   it('turns callers away politely when every line is busy', async () => {

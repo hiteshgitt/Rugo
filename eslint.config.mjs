@@ -6,7 +6,7 @@ const forbid = (patterns, message) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['**/.next/**', '**/node_modules/**', '**/next-env.d.ts', 'playwright-report/**', 'test-results/**'] },
+  { ignores: ['**/.next/**', '**/.expo/**', '**/node_modules/**', '**/next-env.d.ts', 'playwright-report/**', 'test-results/**'] },
   ...tseslint.configs.recommended,
   ...next.map((c) => ({
     ...c,

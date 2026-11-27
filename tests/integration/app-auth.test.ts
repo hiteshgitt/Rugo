@@ -10,6 +10,13 @@ import { GET as me, PATCH as patchMe } from '../../apps/web/src/app/api/v1/app/m
 import { GET as myRequests } from '../../apps/web/src/app/api/v1/app/requests/route';
 import { GET as myRequest } from '../../apps/web/src/app/api/v1/app/requests/[id]/route';
 import { container } from '../../apps/web/src/server/container';
+import { POST as voiceTicket } from '../../apps/web/src/app/api/v1/app/voice-ticket/route';
+import { verifyCallTicket } from '@rugo/config';
+
+// Talk to Rugo needs the voice gateway configured; set before the container is first built.
+process.env.VOICE_TEST_ENABLED = 'true';
+process.env.GEMINI_API_KEY = 'test-only-key-not-used-0000';
+process.env.VOICE_GATEWAY_SECRET = 'test-only-gateway-secret-0000000000';
 
 const { db, pool } = container();
 const uow = createUnitOfWork(db);
@@ -184,6 +191,21 @@ describe('customer app sign-in', () => {
       pinCode: '411045',
     });
     expect((await myRequests(new Request('http://localhost:3000/api/v1/app/requests'))).status).toBe(401);
+  });
+
+  it('gives a signed-in customer a one-minute Talk to Rugo ticket for their verified number', async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    const r = await voiceTicket(post({}, { authorization: `Bearer ${data.token}` }));
+    expect(r.status).toBe(201);
+    const pass = (await body<{ url: string; ticket: string }>(r)).data;
+    expect(pass.url).toBe('ws://localhost:3000/live');
+    expect(verifyCallTicket('test-only-gateway-secret-0000000000', pass.ticket)).toEqual({
+      kind: 'customer',
+      id: data.customerId,
+      phone,
+    });
+    expect((await voiceTicket(post({}))).status).toBe(401);
   });
 
   it('test numbers use a fixed code and send nothing; other numbers wait for a sender', async () => {
