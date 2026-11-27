@@ -186,6 +186,13 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
         .select({ id: s.customerContacts.id })
         .from(s.customerContacts)
         .where(eq(s.customerContacts.customerId, customerId));
+      // App sign-in: end every session and remove codes sent to this customer's numbers.
+      await tx.delete(s.customerSessions).where(eq(s.customerSessions.customerId, customerId));
+      const numbers = tx
+        .select({ n: s.customerContacts.normalized })
+        .from(s.customerContacts)
+        .where(eq(s.customerContacts.customerId, customerId));
+      await tx.delete(s.customerSignInCodes).where(inArray(s.customerSignInCodes.phone, numbers));
       await tx.delete(s.contactVerifications).where(inArray(s.contactVerifications.contactId, contacts));
       await tx.delete(s.customerContacts).where(eq(s.customerContacts.customerId, customerId));
       await tx

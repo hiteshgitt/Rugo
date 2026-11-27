@@ -15,7 +15,7 @@ export const PROFILE_PURPOSE: ConsentPurpose = 'service_delivery';
 export const consentInput = z.strictObject({
   purpose: z.enum(CONSENT_PURPOSES),
   status: z.enum(['granted', 'withdrawn']),
-  channel: z.enum(['phone', 'web', 'whatsapp', 'sms', 'in_person']),
+  channel: z.enum(['phone', 'web', 'whatsapp', 'sms', 'in_person', 'app']),
   noticeVersion: z.string().regex(/^[A-Za-z0-9._-]{1,40}$/),
   evidenceRef: z.string().regex(/^[A-Za-z][A-Za-z0-9:_-]{0,99}$/),
 });

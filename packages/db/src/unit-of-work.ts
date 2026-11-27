@@ -5,6 +5,7 @@ import { businessRepository, capabilityRepository, requestRepository } from './r
 import { fulfilmentRepository, paymentRepository } from './fulfilment';
 import { conversationRepository, messageRepository } from './channels';
 import { controlRepository, insightRepository, privacyRepository } from './operations';
+import { appAuthRepository } from './app-auth';
 import * as s from './schema';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -107,6 +108,7 @@ function repositories(tx: Tx): Repositories {
     messages: messageRepository(tx),
     controls: controlRepository(tx),
     privacy: privacyRepository(tx),
+    appAuth: appAuthRepository(tx),
     insights: insightRepository(tx),
     audit: { append: async (event) => void (await tx.insert(s.auditEvents).values(event)) },
     outbox: { add: async (message) => void (await tx.insert(s.outbox).values(message)) },

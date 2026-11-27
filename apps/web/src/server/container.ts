@@ -9,6 +9,8 @@ import {
   createSimulatedMessages,
 } from '@rugo/adapters';
 import {
+  createAppAuth,
+  createCustomerAppService,
   createControlService,
   createConversationService,
   createCustomerService,
@@ -51,9 +53,20 @@ function build() {
           url: env.VOICE_GATEWAY_URL ?? `${env.APP_URL.replace(/^http/, 'ws')}/live`,
         }
       : null;
+  // Customer app sign-in. No code sender is connected yet: only test numbers, or local development, can sign in.
+  const appAuth = createAppAuth(uow, {
+    pepper: `app-sign-in:${env.AUTH_SECRET}`,
+    sender: null,
+    revealCodes: env.SIMULATION_ENABLED,
+    ...(env.APP_TEST_PHONES && env.APP_TEST_CODE
+      ? { testPhones: { numbers: env.APP_TEST_PHONES.split(',').map((n) => n.trim()), code: env.APP_TEST_CODE } }
+      : {}),
+  });
   return {
     simulated,
     voiceTest,
+    appAuth,
+    customerApp: createCustomerAppService(uow),
     voiceGateway,
     controls: createControlService(uow),
     privacy: createPrivacyService(uow),
