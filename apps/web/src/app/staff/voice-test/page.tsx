@@ -1,11 +1,12 @@
 import { StaffNav } from '../../../components/staff-nav';
+import { LiveVoiceTest } from '../../../components/live-voice-test';
 import { VoiceTest } from '../../../components/voice-test';
 import { container } from '../../../server/container';
 import { requireStaffPage } from '../../../server/session';
 
 export default async function VoiceTestPage() {
   const { session } = await requireStaffPage();
-  const enabled = container().voiceTest !== null;
+  const { voiceTest, voiceGateway } = container();
   return (
     <>
       <StaffNav name={session.name} role={session.actor.role} />
@@ -16,9 +17,15 @@ export default async function VoiceTestPage() {
       </p>
       <p className="mb-6 rounded border border-ink/30 p-3">
         <strong>Test speech only.</strong> This uses Google&apos;s free tier, which may keep what is sent. Do not say
-        real names, numbers or addresses. Replies are slow (often 10 seconds) on the free tier.
+        real names, numbers or addresses.
       </p>
-      {enabled ? <VoiceTest /> : <p>The voice test is switched off on this server.</p>}
+      {voiceGateway ? (
+        <LiveVoiceTest />
+      ) : voiceTest ? (
+        <VoiceTest />
+      ) : (
+        <p>The voice test is switched off on this server.</p>
+      )}
     </>
   );
 }

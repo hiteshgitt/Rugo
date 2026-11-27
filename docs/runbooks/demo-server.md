@@ -17,7 +17,9 @@ machine, backups on the same disk. Real customers need the managed setup in the 
 
 ## What runs
 
-`/opt/rugo` on the server, from `infra/demo/`: PostgreSQL 18, web, worker and the tunnel connector, each with a memory cap.
+`/opt/rugo` on the server, from `infra/demo/`: PostgreSQL 18, web, worker, voice gateway and the tunnel connector,
+each with a memory cap. The tunnel sends `/live` (WebSocket) to the voice gateway and everything else to the web app.
+Fixed script audio is kept in the `script_audio` volume.
 Postgres listens on the server's loopback only. Web and worker run read-only as a non-root user. Simulation is off
 (it is refused on a public address), so nothing that needs a phone, message or payment vendor works.
 
@@ -33,8 +35,8 @@ address.
 
 ```bash
 V=$(git rev-parse --short HEAD)
-docker build --target web -t rugo-web:$V . && docker build --target worker -t rugo-worker:$V .
-docker save rugo-web:$V rugo-worker:$V | gzip -1 | ssh rugo-demo 'gunzip | docker load'
+for t in web worker voice-gateway; do docker build --target $t -t rugo-$t:$V .; done
+docker save rugo-web:$V rugo-worker:$V rugo-voice-gateway:$V | gzip -1 | ssh rugo-demo 'gunzip | docker load'
 scp infra/demo/{compose.yaml,cloudflared.yml,setup.sh,backup.sh} rugo-demo:/opt/rugo/
 ssh rugo-demo "/opt/rugo/setup.sh $V"   # bootstrap (idempotent), migrate, restart
 ```

@@ -3,6 +3,10 @@ tunnel: d7449753-3146-47c4-8a46-aca587c803dc
 credentials-file: /etc/cloudflared/tunnel.json
 no-autoupdate: true
 ingress:
+  # Live voice test calls (WebSocket) go to the voice gateway; everything else to the web app.
+  - hostname: rugo.ruyalab.com
+    path: ^/live$
+    service: http://voice-gateway:3002
   - hostname: rugo.ruyalab.com
     service: http://web:3000
   - service: http_status:404

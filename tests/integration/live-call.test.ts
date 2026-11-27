@@ -1,0 +1,198 @@
+import type { LiveHandlers, LiveSession } from '@rugo/adapters';
+import { createLiveConversations, SCRIPT } from '@rugo/core';
+import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
+import { eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it } from 'vitest';
+import { Call } from '../../apps/voice-gateway/src/call';
+import { appUrl } from '../support/database';
+
+const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
+const live = createLiveConversations(createUnitOfWork(db));
+afterAll(() => pool.end());
+
+/** A fake Gemini session the test drives by hand. */
+class FakeSession implements LiveSession {
+  audio: Buffer[] = [];
+  toolResponses: { id: string; name: string; response: Record<string, unknown> }[] = [];
+  closed = false;
+  constructor(readonly handlers: LiveHandlers) {}
+  sendAudio(pcm: Buffer) {
+    this.audio.push(pcm);
+  }
+  sendText() {}
+  sendToolResponses(r: FakeSession['toolResponses']) {
+    this.toolResponses.push(...r);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+function setup() {
+  const sessions: Record<'live' | 'transcribe', FakeSession | null> = { live: null, transcribe: null };
+  const events: Record<string, unknown>[] = [];
+  const played: string[] = [];
+  const audioOut: Buffer[] = [];
+  let closed = false;
+  const sessionRef = `test.${randomUUID()}`;
+  const call = new Call({
+    live,
+    ctx: { actor: { type: 'system', id: 'test' }, requestId: randomUUID() },
+    provider: 'voice-test-live',
+    sessionRef,
+    caller: '+919000000001',
+    open: async (mode, handlers) => (sessions[mode] = new FakeSession(handlers)),
+    scriptAudio: async (text) => {
+      played.push(text);
+      return Buffer.from(`script:${text}`);
+    },
+    client: {
+      audio: (pcm) => audioOut.push(pcm),
+      event: (e) => events.push(e),
+      close: () => (closed = true),
+    },
+    log: () => undefined,
+  });
+  const row = async () => {
+    const [c] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, sessionRef));
+    if (!c) throw new Error('no conversation');
+    return c;
+  };
+  const turns = async () =>
+    db
+      .select()
+      .from(schema.conversationTurns)
+      .where(eq(schema.conversationTurns.conversationId, (await row()).id));
+  const model = () => {
+    if (!sessions.live) throw new Error('model not open');
+    return sessions.live;
+  };
+  /** Starts the call and answers the consent question. */
+  async function consented(answer = 'हो, चालेल') {
+    call.start();
+    await call.settled();
+    sessions.transcribe?.handlers.onCallerText?.(answer);
+    await call.settled();
+  }
+  return { call, sessions, events, played, audioOut, row, turns, model, consented, isClosed: () => closed };
+}
+
+describe('live calls', () => {
+  it('plays the fixed disclosure and keeps nothing until the caller agrees', async () => {
+    const t = setup();
+    t.call.start();
+    await t.call.settled();
+    expect(t.played).toEqual([SCRIPT.opening]);
+    t.call.audio(Buffer.from('caller'));
+    expect(t.sessions.transcribe?.audio).toHaveLength(1);
+    expect(t.sessions.live).toBeNull();
+    expect(await t.turns()).toHaveLength(0);
+    expect((await t.row()).caller).toBeNull();
+  });
+
+  it('runs a call: consent, details through the tool, then hands over once the model has finished', async () => {
+    const t = setup();
+    await t.consented();
+    expect(t.played).toEqual([SCRIPT.opening, SCRIPT.start]);
+    expect((await t.row()).consent).toBe('given');
+    const m = t.model().handlers;
+    m.onCallerText?.('माझा स्प्लिट एसी थंड होत नाही, बाणेर ');
+    m.onCallerText?.('पिन कोड 411045');
+    m.onToolCalls?.([
+      { id: '1', name: 'record_details', args: { applianceType: 'split', issue: 'not_cooling', pinCode: '411045' } },
+    ]);
+    m.onAgentText?.('धन्यवाद. ');
+    m.onAudio?.(Buffer.from('model-audio'));
+    m.onToolCalls?.([{ id: '2', name: 'hand_to_person', args: { reason: 'complete' } }]);
+    await t.call.settled();
+    expect(t.model().toolResponses.map((r) => r.response.result)).toEqual(['recorded', 'passing to a person']);
+    expect(t.audioOut.map(String)).toContain('model-audio');
+    // Handover waits for the model to finish its turn.
+    expect((await t.row()).state).toBe('ACTIVE');
+    m.onTurnComplete?.();
+    await t.call.settled();
+    expect(await t.row()).toMatchObject({
+      state: 'ENDED',
+      handoffReason: 'complete',
+      draft: { applianceType: 'split', issue: 'not_cooling', pinCode: '411045' },
+    });
+    expect((await t.turns()).map((x) => [x.role, x.text])).toEqual([
+      ['agent', SCRIPT.start],
+      ['customer', 'माझा स्प्लिट एसी थंड होत नाही, बाणेर पिन कोड 411045'],
+      ['agent', 'धन्यवाद.'],
+      ['agent', SCRIPT.handoff],
+    ]);
+    expect(t.events.at(-1)).toMatchObject({ type: 'state', state: 'ended', then: 'transfer', reason: 'complete' });
+  });
+
+  it('ends without keeping anything when the caller refuses', async () => {
+    const t = setup();
+    await t.consented('नाही');
+    expect(await t.row()).toMatchObject({ consent: 'declined', handoffReason: 'consent_declined', caller: null });
+    expect(await t.turns()).toHaveLength(0);
+    expect(t.sessions.live).toBeNull();
+  });
+
+  it('acts on danger at once, cutting the model off', async () => {
+    const t = setup();
+    await t.consented();
+    const m = t.model().handlers;
+    m.onCallerText?.('एसीमधून धूर येतोय');
+    await t.call.settled();
+    m.onAudio?.(Buffer.from('late-model-audio'));
+    await t.call.settled();
+    expect(t.played.at(-1)).toBe(SCRIPT.danger);
+    expect(t.events.some((e) => e.type === 'clear')).toBe(true);
+    expect(t.audioOut.map(String)).not.toContain('late-model-audio');
+    expect((await t.row()).handoffReason).toBe('sensitive');
+    expect(t.model().closed).toBe(true);
+  });
+
+  it('cuts the model off the moment it starts an unsafe promise', async () => {
+    const t = setup();
+    await t.consented();
+    const m = t.model().handlers;
+    m.onAgentText?.('Your visit is ');
+    m.onAgentText?.('booked for tomorrow');
+    await t.call.settled();
+    expect((await t.row()).handoffReason).toBe('unsafe_reply');
+    expect(t.events.some((e) => e.type === 'clear')).toBe(true);
+    expect(t.played.at(-1)).toBe(SCRIPT.handoff);
+  });
+
+  it('warns about a bank code, keeps the call going and does not store the digits', async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onCallerText?.('my OTP is 482913');
+    await t.call.settled();
+    expect(t.played.at(-1)).toBe(SCRIPT.secret);
+    expect((await t.row()).state).toBe('ACTIVE');
+    expect(JSON.stringify(await t.turns())).not.toContain('482913');
+  });
+
+  it('refuses invalid details and unknown tools, changing nothing', async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onToolCalls?.([
+      { id: '1', name: 'record_details', args: { pinCode: 'abc' } },
+      { id: '2', name: 'record_details', args: { state: 'COMPLETED' } },
+      { id: '3', name: 'book_visit', args: {} },
+    ]);
+    await t.call.settled();
+    expect(t.model().toolResponses.map((r) => r.response.result)).toEqual([
+      'refused: invalid details',
+      'refused: invalid details',
+      'refused: unknown tool',
+    ]);
+    expect((await t.row()).draft).toEqual({});
+  });
+
+  it('hands over when the model connection drops', async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onClose?.('1011');
+    await t.call.settled();
+    expect((await t.row()).handoffReason).toBe('agent_failed');
+  });
+});

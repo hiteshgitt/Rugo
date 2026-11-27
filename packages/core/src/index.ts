@@ -18,6 +18,7 @@ export * from './modules/payments/service';
 export * from './modules/conversations/model';
 export * from './modules/conversations/safety';
 export * from './modules/conversations/service';
+export * from './modules/conversations/live';
 export * from './modules/messaging/model';
 export * from './modules/messaging/service';
 export * from './modules/controls/controls';
