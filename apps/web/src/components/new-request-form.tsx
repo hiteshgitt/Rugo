@@ -12,7 +12,10 @@ interface Source {
   id: string;
   caller: string;
   draft: Partial<
-    Record<'applianceType' | 'issue' | 'description' | 'locality' | 'pinCode' | 'preferredTime', string | undefined>
+    Record<
+      'applianceType' | 'issue' | 'description' | 'locality' | 'pinCode' | 'preferredTime' | 'customerName',
+      string | undefined
+    >
   >;
 }
 
@@ -146,7 +149,13 @@ export function NewRequestForm({
       {!customerId && (
         <fieldset className="mb-6">
           <legend className="mb-3 text-lg font-semibold">Customer</legend>
-          <Field label="Name (optional)" maxLength={120} name="displayName" required={false} />
+          <Field
+            label="Name (optional)"
+            maxLength={120}
+            name="displayName"
+            required={false}
+            defaultValue={draft.customerName}
+          />
           <Select
             label="Language"
             name="preferredLanguage"

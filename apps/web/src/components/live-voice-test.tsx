@@ -18,6 +18,7 @@ type GatewayEvent =
 const MIC_RATE = 16_000;
 const PLAY_RATE = 24_000;
 const FIELD_NAMES: Record<string, string> = {
+  customerName: 'Name',
   applianceType: 'AC type',
   issue: 'Problem',
   description: 'Description',

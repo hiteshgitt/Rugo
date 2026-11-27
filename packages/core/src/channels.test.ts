@@ -6,6 +6,7 @@ import {
   consentAnswer,
   isStop,
   isUnsafeReply,
+  unsafeMatch,
   mentionsDanger,
   redactSecrets,
   render,
@@ -61,6 +62,12 @@ describe('unsafe agent replies', () => {
     'They are on the way',
     'I guarantee it',
   ])('blocks: %s', (t) => expect(isUnsafeReply(t)).toBe(true));
+  it('names the rule broken without repeating the sentence', () => {
+    expect(unsafeMatch('Okay Asha, your visit is booked for Baner')).toBe('claim:booked');
+    expect(unsafeMatch('That will be ₹499')).toBe('price');
+    expect(unsafeMatch('Please tell me the OTP')).toBe('secret');
+    expect(unsafeMatch('Which area are you in?')).toBeNull();
+  });
   it.each(['Which locality are you in?', 'What is your area PIN code?', 'When would you like a visit?'])(
     'allows: %s',
     (t) => expect(isUnsafeReply(t)).toBe(false),

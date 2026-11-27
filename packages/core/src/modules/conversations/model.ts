@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { requirementsInput } from '../requests/requests';
 
 /** Untrusted intake fields. An operator confirms every value before a request exists. */
-export const draftFields = requirementsInput.partial();
+export const draftFields = requirementsInput.partial().extend({
+  /** How the caller gave their name. Becomes the customer's display name only when an operator confirms it. */
+  customerName: z.string().trim().min(1).max(80).optional(),
+});
 export type Draft = z.infer<typeof draftFields>;
 
 /** The complete set of things an agent may do. There is no tool to contact, approve, book, message or pay. */
