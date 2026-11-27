@@ -21,7 +21,7 @@ const server = createGateway({
 });
 
 server.listen(env.PORT, () =>
-  log.info({ port: env.PORT, phone: Boolean(env.EXOTEL_STREAM_SECRET) }, 'voice gateway listening'),
+  log.info({ port: env.PORT, phoneRouteOn: Boolean(env.EXOTEL_STREAM_SECRET) }, 'voice gateway listening'),
 );
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(signal, () => {
