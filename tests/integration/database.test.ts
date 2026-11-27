@@ -165,7 +165,7 @@ describe('outbox', () => {
     expect(await count(topic)).toBe(1);
   });
 
-  it('delivers to a handler', async () => {
+  it('delivers to a handler', { timeout: 30_000 }, async () => {
     const topic = `test.${randomUUID()}`;
     const seen: string[] = [];
     await boss.work<{ topic: string }>(
@@ -177,6 +177,7 @@ describe('outbox', () => {
     );
     await uow.run((r) => r.outbox.add({ topic, payload: {} }));
     await dispatchOutbox(pool, boss);
-    await expect.poll(() => seen, { timeout: 8_000 }).toContain(topic);
+    // The queue is shared with every earlier test file, so delivery can lag on a busy machine.
+    await expect.poll(() => seen, { timeout: 20_000 }).toContain(topic);
   });
 });

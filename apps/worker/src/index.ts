@@ -13,6 +13,7 @@ import {
   createJobs,
   dispatchOutbox,
   purgeExpiredIdempotencyKeys,
+  purgeSignInData,
   QUEUES,
   type DomainEventJob,
 } from '@rugo/db';
@@ -88,6 +89,7 @@ const loops = Promise.all([
     const count = await purgeExpiredIdempotencyKeys(pool);
     if (count) log.info({ count }, 'expired idempotency keys purged');
   }),
+  loop('app sign-in purge', PURGE_MS, () => db.transaction((tx) => purgeSignInData(tx))),
 ]);
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => stop.abort());

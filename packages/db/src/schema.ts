@@ -159,6 +159,41 @@ export const customerContacts = pgTable(
   ],
 );
 
+// --- Customer app sign-in (codes and tokens stored only as hashes) ---
+
+export const customerSignInCodes = pgTable(
+  'customer_sign_in_codes',
+  {
+    id: id(),
+    phone: text('phone').notNull(),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: ts('expires_at').notNull(),
+    consumedAt: ts('consumed_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('customer_sign_in_codes_phone').on(t.phone, t.createdAt),
+    check('customer_sign_in_codes_attempts', sql`${t.attempts} between 0 and 10`),
+  ],
+);
+
+export const customerSessions = pgTable(
+  'customer_sessions',
+  {
+    id: id(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    revokedAt: ts('revoked_at'),
+    lastSeenAt: ts('last_seen_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('customer_sessions_token').on(t.tokenHash), index('customer_sessions_customer').on(t.customerId)],
+);
+
 // --- Append-only (enforced by triggers and grants) ---
 
 export const consentRecords = pgTable(

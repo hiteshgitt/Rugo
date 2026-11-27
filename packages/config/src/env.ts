@@ -17,6 +17,12 @@ const schema = z
     GEMINI_API_KEY: z.string().min(20).optional(),
     /** Shared with the voice gateway to sign one-minute call tickets. Live voice test is off without it. */
     VOICE_GATEWAY_SECRET: z.string().min(32).optional(),
+    /** Customer app test numbers (comma-separated) that always use APP_TEST_CODE and send nothing. Made-up data only. */
+    APP_TEST_PHONES: z.string().max(500).optional(),
+    APP_TEST_CODE: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
     /** Where browsers reach the gateway. Defaults to /live on the app's own address. */
     VOICE_GATEWAY_URL: z.url({ protocol: /^wss?$/ }).optional(),
   })

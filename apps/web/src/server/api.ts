@@ -133,3 +133,31 @@ export async function webhookRoute(
     return failure(error, requestId);
   }
 }
+
+/** Customer app endpoints with no session yet (sign-in). No cookies are involved, so no origin check. */
+export async function appPublicRoute(
+  request: Request,
+  handler: (requestId: string) => Promise<Response>,
+): Promise<Response> {
+  const requestId = randomUUID();
+  try {
+    const response = await handler(requestId);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
+/** Customer app endpoints: `Authorization: Bearer <token>` from app sign-in. Never accepts a staff session. */
+export async function appRoute(
+  request: Request,
+  handler: (call: { ctx: RequestContext; token: string }) => Promise<Response>,
+): Promise<Response> {
+  return appPublicRoute(request, async () => {
+    const token = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+    const ctx = token ? await container().appAuth.authenticate(token) : null;
+    if (!ctx) throw new AppError('UNAUTHENTICATED', 'Sign in again');
+    return handler({ ctx, token });
+  });
+}

@@ -1,0 +1,189 @@
+import { APP_NOTICE_VERSION, createAppAuth, type StaffRole } from '@rugo/core';
+import { createUnitOfWork, schema } from '@rugo/db';
+import { and, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it } from 'vitest';
+import { POST as start } from '../../apps/web/src/app/api/v1/app/auth/start/route';
+import { POST as verify } from '../../apps/web/src/app/api/v1/app/auth/verify/route';
+import { POST as signOut } from '../../apps/web/src/app/api/v1/app/auth/sign-out/route';
+import { GET as me } from '../../apps/web/src/app/api/v1/app/me/route';
+import { container } from '../../apps/web/src/server/container';
+
+const { db, pool } = container();
+const uow = createUnitOfWork(db);
+afterAll(() => pool.end());
+
+let counter = 0;
+/** A fresh made-up mobile number per test. */
+const newNumber = () =>
+  `+9197${String(Date.now() % 1e6).padStart(6, '0')}${String((counter += 1) % 100).padStart(2, '0')}`;
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  new Request('http://localhost:3000/api/v1/app', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+const bearer = (token: string) =>
+  new Request('http://localhost:3000/api/v1/app/me', { headers: { authorization: `Bearer ${token}` } });
+const body = async <T>(r: Response) =>
+  (await r.json()) as { data: T; error?: { code: string } } & { error: { code: string } };
+
+async function code(phone: string) {
+  const r = await start(post({ phone }));
+  expect(r.status).toBe(201);
+  return (await body<{ challengeId: string; devCode: string }>(r)).data;
+}
+async function signIn(phone: string, accept = true) {
+  const { challengeId, devCode } = await code(phone);
+  const r = await verify(post({ challengeId, code: devCode, ...(accept ? { acceptNotice: APP_NOTICE_VERSION } : {}) }));
+  return { r, data: (await body<{ token: string; customerId: string; created: boolean }>(r)).data };
+}
+async function operatorCustomer(phone: string, daysAgo = 0) {
+  const [c] = await db
+    .insert(schema.customers)
+    .values({ preferredLanguage: 'mr', displayName: 'From a call' })
+    .returning();
+  const id = c?.id ?? '';
+  const created = new Date(Date.now() - daysAgo * 86_400_000);
+  await db
+    .insert(schema.customerContacts)
+    .values({ customerId: id, channel: 'phone', normalized: phone, createdAt: created });
+  return id;
+}
+
+describe('customer app sign-in', () => {
+  it('asks a new number to accept the privacy notice, then creates a verified account', async () => {
+    const phone = newNumber();
+    const { challengeId, devCode } = await code(phone);
+    const refused = await verify(post({ challengeId, code: devCode }));
+    expect(refused.status).toBe(422);
+    expect((await body(refused)).error.code).toBe('CONSENT_REQUIRED');
+    // The same code still works once the notice is accepted.
+    const ok = await verify(post({ challengeId, code: devCode, acceptNotice: APP_NOTICE_VERSION }));
+    const { token, created } = (await body<{ token: string; created: boolean }>(ok)).data;
+    expect(created).toBe(true);
+    const profile = (
+      await body<{ phones: { number: string; verified: boolean }[]; consents: Record<string, string> }>(
+        await me(bearer(token)),
+      )
+    ).data;
+    expect(profile.phones).toEqual([{ number: phone, verified: true }]);
+    expect(profile.consents).toEqual({ service_delivery: 'granted' });
+  });
+
+  it('links the account an operator made from a recent call, and marks the number verified', async () => {
+    const phone = newNumber();
+    const id = await operatorCustomer(phone, 10);
+    const { data } = await signIn(phone, false);
+    expect(data).toMatchObject({ customerId: id, created: false });
+    const [contact] = await db.select().from(schema.customerContacts).where(eq(schema.customerContacts.customerId, id));
+    expect(contact?.verifiedAt).not.toBeNull();
+    // The next sign-in goes straight to the verified holder.
+    expect((await signIn(phone, false)).data.customerId).toBe(id);
+  });
+
+  it('does not link an old record, which may belong to a recycled number', async () => {
+    const phone = newNumber();
+    const old = await operatorCustomer(phone, 120);
+    const { data } = await signIn(phone);
+    expect(data.created).toBe(true);
+    expect(data.customerId).not.toBe(old);
+    const flags = await db
+      .select()
+      .from(schema.auditEvents)
+      .where(
+        and(
+          eq(schema.auditEvents.action, 'customer.possible_duplicate'),
+          eq(schema.auditEvents.objectId, data.customerId),
+        ),
+      );
+    expect(flags).toHaveLength(1);
+  });
+
+  it('locks a code after five wrong tries and refuses expired codes', async () => {
+    const phone = newNumber();
+    const { challengeId, devCode } = await code(phone);
+    const wrong = devCode === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i += 1) expect((await verify(post({ challengeId, code: wrong }))).status).toBe(401);
+    expect((await verify(post({ challengeId, code: devCode, acceptNotice: APP_NOTICE_VERSION }))).status).toBe(401);
+    const second = await code(phone);
+    await db
+      .update(schema.customerSignInCodes)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.customerSignInCodes.id, second.challengeId));
+    expect(
+      (await verify(post({ challengeId: second.challengeId, code: second.devCode, acceptNotice: APP_NOTICE_VERSION })))
+        .status,
+    ).toBe(401);
+  });
+
+  it('allows three codes per number in 15 minutes', async () => {
+    const phone = newNumber();
+    for (let i = 0; i < 3; i += 1) await code(phone);
+    const r = await start(post({ phone }));
+    expect(r.status).toBe(429);
+  });
+
+  it('a code works once, and stored codes and tokens are hashes', async () => {
+    const phone = newNumber();
+    const { challengeId, devCode } = await code(phone);
+    const first = await verify(post({ challengeId, code: devCode, acceptNotice: APP_NOTICE_VERSION }));
+    const { token } = (await body<{ token: string }>(first)).data;
+    expect((await verify(post({ challengeId, code: devCode, acceptNotice: APP_NOTICE_VERSION }))).status).toBe(401);
+    const [row] = await db
+      .select()
+      .from(schema.customerSignInCodes)
+      .where(eq(schema.customerSignInCodes.id, challengeId));
+    expect(row?.codeHash).not.toContain(devCode);
+    const sessions = await db.select().from(schema.customerSessions);
+    expect(sessions.some((s) => s.tokenHash === token)).toBe(false);
+  });
+
+  it('signs out, rejects unknown tokens, and never accepts a staff login', async () => {
+    const { data } = await signIn(newNumber());
+    expect((await me(bearer(data.token))).status).toBe(200);
+    expect((await signOut(post({}, { authorization: `Bearer ${data.token}` }))).status).toBe(200);
+    expect((await me(bearer(data.token))).status).toBe(401);
+    expect((await me(bearer('x'.repeat(43)))).status).toBe(401);
+    const staffCookie = new Request('http://localhost:3000/api/v1/app/me', {
+      headers: { cookie: 'better-auth.session_token=abc' },
+    });
+    expect((await me(staffCookie)).status).toBe(401);
+  });
+
+  it('ends app sessions and removes codes when the customer is erased', async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    await uow.run((repos) => repos.privacy.erase(data.customerId));
+    expect((await me(bearer(data.token))).status).toBe(401);
+    expect(
+      await db.select().from(schema.customerSignInCodes).where(eq(schema.customerSignInCodes.phone, phone)),
+    ).toHaveLength(0);
+  });
+
+  it('test numbers use a fixed code and send nothing; other numbers wait for a sender', async () => {
+    const appAuth = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      testPhones: { numbers: ['+919000000099'], code: '246810' },
+    });
+    const started = await appAuth.start({ phone: '9000000099' });
+    expect(started).not.toHaveProperty('devCode');
+    const r = await appAuth.verify({
+      challengeId: started.challengeId,
+      code: '246810',
+      acceptNotice: APP_NOTICE_VERSION,
+    });
+    expect(r.token.length).toBeGreaterThan(20);
+    await expect(appAuth.start({ phone: newNumber() })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+
+  it('is not usable by a staff role', async () => {
+    const role: StaffRole = 'admin';
+    await expect(
+      container().customerApp.me({ actor: { type: 'staff', id: randomUUID(), role }, requestId: 'x' }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+});

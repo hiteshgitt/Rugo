@@ -1,0 +1,230 @@
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import type { RequestContext } from '../../shared/actor';
+import { AppError } from '../../shared/errors';
+import type { Repositories, UnitOfWork } from '../../shared/ports';
+import { PROFILE_PURPOSE } from '../consent/consent';
+import { normalizeIndianMobile } from '../identity/phone';
+
+/**
+ * Customer sign-in for the mobile app: a one-time code to the customer's mobile, then a session token.
+ * Entirely separate from staff sign-in. Codes and tokens are stored only as hashes.
+ */
+
+/** Privacy notice a new app customer accepts. Must match docs/legal/privacy-notice.md. */
+export const APP_NOTICE_VERSION = 'draft-1';
+const CODE_TTL_MS = 5 * 60_000;
+const MAX_ATTEMPTS = 5;
+const CODES_PER_WINDOW = 3;
+const WINDOW_MS = 15 * 60_000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+/**
+ * An unverified number from a past call is linked on first sign-in only if it is this recent: numbers are reissued
+ * after deactivation, so an old match may belong to someone else. Older matches go to an operator to link.
+ */
+const LINK_UNVERIFIED_WITHIN_MS = 90 * 24 * 60 * 60_000;
+
+export interface SignInChallenge {
+  id: string;
+  phone: string;
+  codeHash: string;
+  attempts: number;
+  expiresAt: Date;
+  consumedAt: Date | null;
+}
+export interface PhoneMatch {
+  customerId: string;
+  contactId: string;
+  verified: boolean;
+  contactCreatedAt: Date;
+  customerActive: boolean;
+}
+export interface CustomerSession {
+  id: string;
+  customerId: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  lastSeenAt: Date | null;
+}
+
+export interface AppAuthRepository {
+  countChallengesSince(phone: string, since: Date): Promise<number>;
+  createChallenge(c: { phone: string; codeHash: string; expiresAt: Date }): Promise<{ id: string }>;
+  lockChallenge(id: string): Promise<SignInChallenge | null>;
+  recordAttempt(id: string): Promise<void>;
+  consumeChallenge(id: string): Promise<void>;
+  /** Phone contacts with this number, with whether their customer is still active. */
+  phoneMatches(phone: string): Promise<PhoneMatch[]>;
+  verifyContact(contactId: string): Promise<void>;
+  createSession(s: { customerId: string; tokenHash: string; expiresAt: Date }): Promise<{ id: string }>;
+  findSession(tokenHash: string): Promise<CustomerSession | null>;
+  touchSession(id: string): Promise<void>;
+  revokeSession(tokenHash: string): Promise<void>;
+}
+
+/** Sends a code by SMS, WhatsApp or another channel. Never logs the code. */
+export interface OtpSender {
+  readonly name: string;
+  send(phone: string, code: string): Promise<void>;
+}
+
+export interface AppAuthOptions {
+  /** Server secret: codes are kept as HMACs, so a leaked table cannot be brute-forced offline. */
+  pepper: string;
+  sender: OtpSender | null;
+  /** Numbers that always use a fixed code and send nothing: for app review and demos with made-up data. */
+  testPhones?: { numbers: readonly string[]; code: string };
+  /** Local development only: return the code in the response. */
+  revealCodes?: boolean;
+  now?: () => Date;
+}
+
+export const startSignInInput = z.strictObject({ phone: z.string().max(32) });
+export const verifySignInInput = z.strictObject({
+  challengeId: z.uuid(),
+  code: z.string().regex(/^\d{6}$/),
+  /** Required only when the number is new to Rugo. */
+  acceptNotice: z.literal(APP_NOTICE_VERSION).optional(),
+});
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const sameHash = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
+  const now = o.now ?? (() => new Date());
+  const codeHash = (challengeSalt: string, code: string) =>
+    createHmac('sha256', o.pepper).update(`${challengeSalt}:${code}`).digest('hex');
+  const testNumbers = new Set((o.testPhones?.numbers ?? []).map((n) => normalizeIndianMobile(n)));
+
+  const audit = (repos: Repositories, ctx: RequestContext, action: string, objectId: string, objectType = 'customer') =>
+    repos.audit.append({
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.id,
+      action,
+      objectType,
+      objectId,
+      requestId: ctx.requestId,
+      metadata: {},
+    });
+
+  /** Finds or creates the customer for a number the caller has just proved they hold. */
+  async function resolveCustomer(
+    repos: Repositories,
+    phone: string,
+    challengeId: string,
+    acceptNotice: string | undefined,
+  ): Promise<{ customerId: string; created: boolean }> {
+    const matches = (await repos.appAuth.phoneMatches(phone)).filter((m) => m.customerActive);
+    const verified = matches.find((m) => m.verified);
+    if (verified) return { customerId: verified.customerId, created: false };
+    const recent = matches.filter((m) => now().getTime() - m.contactCreatedAt.getTime() < LINK_UNVERIFIED_WITHIN_MS);
+    const only = recent.length === 1 && matches.length === 1 ? recent[0] : undefined;
+    if (only) {
+      await repos.appAuth.verifyContact(only.contactId);
+      return { customerId: only.customerId, created: false };
+    }
+    if (!acceptNotice) {
+      throw new AppError('CONSENT_REQUIRED', 'Accept the privacy notice to create an account', {
+        noticeVersion: APP_NOTICE_VERSION,
+      });
+    }
+    const { id } = await repos.customers.insert({
+      displayName: null,
+      preferredLanguage: 'en',
+      city: null,
+      pinCode: null,
+    });
+    await repos.consents.append(id, {
+      purpose: PROFILE_PURPOSE,
+      status: 'granted',
+      channel: 'app',
+      noticeVersion: acceptNotice,
+      evidenceRef: `app-sign-in:${challengeId}`,
+      recordedBy: `customer:${id}`,
+    });
+    const contact = await repos.customers.insertContact(id, { channel: 'phone', normalized: phone });
+    await repos.appAuth.verifyContact(contact.id);
+    // Older or several unverified records with this number stay separate until an operator links them.
+    if (matches.length) await audit(repos, ctxFor(id), 'customer.possible_duplicate', id);
+    return { customerId: id, created: true };
+  }
+
+  const ctxFor = (customerId: string): RequestContext => ({
+    actor: { type: 'customer', id: customerId },
+    requestId: randomUUID(),
+  });
+
+  return {
+    /** Sends a code. Says nothing about whether the number has an account. */
+    async start(input: unknown): Promise<{ challengeId: string; expiresInSeconds: number; devCode?: string }> {
+      const { phone: raw } = startSignInInput.parse(input);
+      const phone = normalizeIndianMobile(raw);
+      const isTest = testNumbers.has(phone);
+      if (!isTest && !o.sender && !o.revealCodes) throw new AppError('UNAVAILABLE', 'Sign-in codes cannot be sent yet');
+      const code = isTest && o.testPhones ? o.testPhones.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const salt = randomUUID();
+      const { id } = await uow.run(async (repos) => {
+        const recent = await repos.appAuth.countChallengesSince(phone, new Date(now().getTime() - WINDOW_MS));
+        if (recent >= CODES_PER_WINDOW) throw new AppError('RATE_LIMITED', 'Too many codes; try again in 15 minutes');
+        return repos.appAuth.createChallenge({
+          phone,
+          codeHash: `${salt}.${codeHash(salt, code)}`,
+          expiresAt: new Date(now().getTime() + CODE_TTL_MS),
+        });
+      });
+      if (!isTest && o.sender) await o.sender.send(phone, code);
+      return {
+        challengeId: id,
+        expiresInSeconds: CODE_TTL_MS / 1000,
+        ...(o.revealCodes && !isTest ? { devCode: code } : {}),
+      };
+    },
+
+    /** Checks the code; returns a session token for the app to keep in secure storage. */
+    async verify(input: unknown): Promise<{ token: string; customerId: string; expiresAt: Date; created: boolean }> {
+      const { challengeId, code, acceptNotice } = verifySignInInput.parse(input);
+      const token = randomBytes(32).toString('base64url');
+      // A wrong code is recorded in its own transaction, so the attempt counts even though the call fails.
+      const outcome = await uow.run(async (repos) => {
+        const c = await repos.appAuth.lockChallenge(challengeId);
+        if (!c || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS) return { ok: false as const };
+        const [salt = '', hash = ''] = c.codeHash.split('.');
+        if (!sameHash(codeHash(salt, code), hash)) {
+          await repos.appAuth.recordAttempt(challengeId);
+          return { ok: false as const };
+        }
+        const { customerId, created } = await resolveCustomer(repos, c.phone, challengeId, acceptNotice);
+        await repos.appAuth.consumeChallenge(challengeId);
+        const expiresAt = new Date(now().getTime() + SESSION_TTL_MS);
+        await repos.appAuth.createSession({ customerId, tokenHash: sha256(token), expiresAt });
+        await audit(repos, ctxFor(customerId), created ? 'customer.created_in_app' : 'customer.signed_in', customerId);
+        return { ok: true as const, customerId, created, expiresAt };
+      });
+      if (!outcome.ok) throw new AppError('UNAUTHENTICATED', 'The code is wrong or has expired');
+      return { token, customerId: outcome.customerId, expiresAt: outcome.expiresAt, created: outcome.created };
+    },
+
+    /** The signed-in customer, or null. A revoked, expired or erased account never authenticates. */
+    async authenticate(token: string): Promise<RequestContext | null> {
+      if (!token || token.length > 100) return null;
+      return uow.run(async (repos) => {
+        const session = await repos.appAuth.findSession(sha256(token));
+        if (!session || session.revokedAt || session.expiresAt <= now()) return null;
+        const customer = await repos.customers.findById(session.customerId);
+        if (customer?.status !== 'active') return null;
+        if (!session.lastSeenAt || now().getTime() - session.lastSeenAt.getTime() > 60 * 60_000)
+          await repos.appAuth.touchSession(session.id);
+        return ctxFor(session.customerId);
+      });
+    },
+
+    signOut(token: string): Promise<void> {
+      return uow.run((repos) => repos.appAuth.revokeSession(sha256(token)));
+    },
+  };
+}
+export type AppAuth = ReturnType<typeof createAppAuth>;
