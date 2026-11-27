@@ -1,0 +1,128 @@
+import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
+
+/** Talks to the same Rugo API as the phone line and the staff console, so everything stays in sync. */
+const API_URL = (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? 'https://rugo.ruyalab.com';
+const TOKEN_KEY = 'rugo.session';
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export const tokenStore = {
+  get: () => SecureStore.getItemAsync(TOKEN_KEY),
+  set: (token: string) => SecureStore.setItemAsync(TOKEN_KEY, token),
+  clear: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+};
+
+/** Called when the server says the session is no longer valid. */
+let onSignedOut: () => void = () => undefined;
+export const setSignedOutHandler = (handler: () => void) => {
+  onSignedOut = handler;
+};
+
+async function call<T>(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { accept: 'application/json', ...(init.headers as Record<string, string>) };
+  if (init.body) headers['content-type'] = 'application/json';
+  if (init.auth !== false) {
+    const token = await tokenStore.get();
+    if (token) headers.authorization = `Bearer ${token}`;
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/v1/app${path}`, { ...init, headers });
+  } catch {
+    throw new ApiError('OFFLINE', 'No internet connection. Try again.', 0);
+  }
+  const payload = (await response.json().catch(() => ({}))) as { data?: T; error?: { code: string; message: string } };
+  if (!response.ok) {
+    if (response.status === 401 && init.auth !== false) {
+      await tokenStore.clear();
+      onSignedOut();
+    }
+    throw new ApiError(
+      payload.error?.code ?? 'ERROR',
+      payload.error?.message ?? 'Something went wrong',
+      response.status,
+    );
+  }
+  return payload.data as T;
+}
+
+export interface Profile {
+  id: string;
+  displayName: string | null;
+  preferredLanguage: 'mr' | 'hi' | 'en';
+  city: string | null;
+  pinCode: string | null;
+  phones: { number: string; verified: boolean }[];
+  consents: Record<string, 'granted' | 'withdrawn'>;
+}
+export interface RequestSummary {
+  id: string;
+  reference: string;
+  category: string;
+  state: string;
+  closeReason: string | null;
+  updatedAt: string;
+}
+export interface RequestDetail extends RequestSummary {
+  requirements: Record<string, string>;
+  booking: { state: string; start: string | null; end: string | null; simulated: boolean } | null;
+}
+export interface QuoteOption {
+  quoteId: string;
+  quoteHash: string;
+  totalPaise: number;
+  taxIncluded: boolean;
+  includes: string;
+  availability: string;
+  warranty: string;
+  cancellationTerms: string;
+  paymentTiming: string;
+  businessName: string;
+  locality: string | null;
+  simulated: boolean;
+}
+export interface Options {
+  reference: string;
+  open: boolean;
+  approved: boolean;
+  options: QuoteOption[];
+}
+
+export const NOTICE_VERSION = 'draft-1';
+
+export const api = {
+  startSignIn: (phone: string) =>
+    call<{ challengeId: string; expiresInSeconds: number; devCode?: string }>('/auth/start', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ phone }),
+    }),
+  verifySignIn: (challengeId: string, code: string, acceptNotice: boolean) =>
+    call<{ token: string; created: boolean }>('/auth/verify', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
+    }),
+  signOut: () => call<unknown>('/auth/sign-out', { method: 'POST', body: '{}' }),
+  me: () => call<Profile>('/me'),
+  updateMe: (change: Partial<Pick<Profile, 'displayName' | 'preferredLanguage' | 'city' | 'pinCode'>>) =>
+    call<Profile>('/me', { method: 'PATCH', body: JSON.stringify(change) }),
+  requests: () => call<RequestSummary[]>('/requests'),
+  request: (id: string) => call<RequestDetail>(`/requests/${id}`),
+  options: (id: string) => call<Options>(`/requests/${id}/options`),
+  approve: (id: string, quote: QuoteOption, idempotencyKey: string) =>
+    call<{ reference: string }>(`/requests/${id}/approve`, {
+      method: 'POST',
+      headers: { 'idempotency-key': idempotencyKey },
+      body: JSON.stringify({ quoteId: quote.quoteId, quoteHash: quote.quoteHash }),
+    }),
+};
