@@ -204,6 +204,7 @@ describe('customer app sign-in', () => {
       kind: 'customer',
       id: data.customerId,
       phone,
+      name: null,
     });
     expect((await voiceTicket(post({}))).status).toBe(401);
   });

@@ -16,9 +16,13 @@ const EXOTEL = 'gateway-test-exotel-secret-0000';
 const ORIGIN = 'http://localhost:3000';
 
 /** Fake Gemini sessions, newest last, so a test can drive the model and transcriber by hand. */
-const sessions: { mode: string; handlers: LiveHandlers; audio: Buffer[] }[] = [];
-const fakeOpen = async (mode: 'live' | 'transcribe', handlers: LiveHandlers): Promise<LiveSession> => {
-  const s = { mode, handlers, audio: [] as Buffer[] };
+const sessions: { mode: string; handlers: LiveHandlers; audio: Buffer[]; context?: string | undefined }[] = [];
+const fakeOpen = async (
+  mode: 'live' | 'transcribe',
+  handlers: LiveHandlers,
+  options?: { context?: string },
+): Promise<LiveSession> => {
+  const s = { mode, handlers, audio: [] as Buffer[], context: options?.context };
   sessions.push(s);
   return {
     sendAudio: (p) => s.audio.push(p),
@@ -162,7 +166,8 @@ describe('voice gateway', () => {
   });
 
   it("takes an app customer's call under their own number", async () => {
-    const customerId = randomUUID();
+    const [customer] = await db.insert(schema.customers).values({ preferredLanguage: 'mr' }).returning();
+    const customerId = customer?.id ?? '';
     const ticket = encodeURIComponent(createCustomerVoiceTicket(TICKETS, customerId, '+919812300011'));
     const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
     expect(await status(ws)).toBe(101);
@@ -175,11 +180,47 @@ describe('voice gateway', () => {
     const rows = await db.select().from(schema.conversations).where(eq(schema.conversations.provider, 'app'));
     const row = rows.find((r) => r.sessionRef.startsWith(`${customerId}.`));
     expect(row).toMatchObject({ consent: 'given', caller: '+919812300011' });
+    // Rugo does not know this customer's name yet, so it is told to ask; the name given is saved to their profile.
+    expect(latest('live').context).toContain('does not know their name');
+    latest('live').handlers.onToolCalls?.([{ id: '1', name: 'record_details', args: { customerName: 'Asha' } }]);
+    await until(() => false, 300).catch(() => undefined);
+    const [saved] = await db.select().from(schema.customers).where(eq(schema.customers.id, customerId));
+    expect(saved?.displayName).toBe('Asha');
     // Wait until the gateway has let go of this call, so later tests start with free lines.
     const closed = new Promise((resolve) => ws.on('close', resolve));
     ws.close();
     await closed;
     await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  it('greets a known app customer by name, never overwrites their name, and tells phone callers nothing', async () => {
+    const [customer] = await db
+      .insert(schema.customers)
+      .values({ preferredLanguage: 'en', displayName: 'Meera' })
+      .returning();
+    const id = customer?.id ?? '';
+    const ticket = encodeURIComponent(createCustomerVoiceTicket(TICKETS, id, '+919812300022', 'Meera'));
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    expect(await status(ws)).toBe(101);
+    await until(() => sessions.at(-1)?.mode === 'transcribe');
+    const feed = setInterval(() => ws.send(Buffer.alloc(640)), 50);
+    await until(() => latest('transcribe').audio.length > 0);
+    clearInterval(feed);
+    latest('transcribe').handlers.onCallerText?.('yes');
+    await until(() => sessions.at(-1)?.mode === 'live');
+    expect(latest('live').context).toContain('Their name is Meera');
+    latest('live').handlers.onToolCalls?.([
+      { id: '1', name: 'record_details', args: { customerName: 'Someone Else' } },
+    ]);
+    await until(() => false, 300).catch(() => undefined);
+    const [kept] = await db.select().from(schema.customers).where(eq(schema.customers.id, id));
+    expect(kept?.displayName).toBe('Meera');
+    const closed = new Promise((resolve) => ws.on('close', resolve));
+    ws.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The phone-line call in the earlier test had no caller context at all.
+    expect(sessions.filter((s) => s.mode === 'live' && s.context === undefined).length).toBeGreaterThan(0);
   });
 
   it('turns callers away politely when every line is busy', async () => {

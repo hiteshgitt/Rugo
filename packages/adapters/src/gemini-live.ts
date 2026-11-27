@@ -116,6 +116,8 @@ export interface OpenLiveOptions {
   /** `live` speaks and uses tools; `transcribe` only returns the caller's words; `read` reads given text aloud. */
   mode: 'live' | 'transcribe' | 'read';
   voice?: string;
+  /** Extra facts for this call (live mode), e.g. who the signed-in caller is. */
+  context?: string;
   handlers: LiveHandlers;
   WebSocketImpl?: typeof WebSocket;
 }
@@ -125,6 +127,7 @@ export function openGeminiLive({
   apiKey,
   mode,
   voice = 'Kore',
+  context,
   handlers,
   WebSocketImpl = WebSocket,
 }: OpenLiveOptions): Promise<LiveSession> {
@@ -137,7 +140,9 @@ export function openGeminiLive({
             responseModalities: ['AUDIO'],
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
           },
-          systemInstruction: { parts: [{ text: LIVE_INSTRUCTIONS }] },
+          systemInstruction: {
+            parts: [{ text: context ? `${LIVE_INSTRUCTIONS}\n\nAbout this call: ${context}` : LIVE_INSTRUCTIONS }],
+          },
           tools: LIVE_TOOLS,
           inputAudioTranscription: TRANSCRIPTION,
           outputAudioTranscription: {},

@@ -11,7 +11,13 @@ const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }
 
 const server = createGateway({
   live: createLiveConversations(createUnitOfWork(db)),
-  open: (mode, handlers) => openGeminiLive({ apiKey: env.GEMINI_API_KEY, mode, handlers }),
+  open: (mode, handlers, options) =>
+    openGeminiLive({
+      apiKey: env.GEMINI_API_KEY,
+      mode,
+      handlers,
+      ...(options?.context ? { context: options.context } : {}),
+    }),
   scriptAudio: createScriptAudio(env.GEMINI_API_KEY, env.SCRIPT_AUDIO_DIR, (m) => log.warn(m)),
   origin: new URL(env.APP_URL).origin,
   ticketSecret: env.VOICE_GATEWAY_SECRET,

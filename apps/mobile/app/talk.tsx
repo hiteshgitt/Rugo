@@ -1,4 +1,4 @@
-import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
@@ -19,8 +19,15 @@ export default function Talk() {
   const view = useRef<WebViewHandle>(null);
   const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
 
+  // Ask only when the microphone is not already allowed. Android asks every time if "Only this time" was chosen.
   useEffect(() => {
-    void requestRecordingPermissionsAsync().then(({ granted }) => setMic(granted ? 'granted' : 'denied'));
+    void (async () => {
+      const current = await getRecordingPermissionsAsync();
+      if (current.granted) return setMic('granted');
+      if (!current.canAskAgain) return setMic('denied');
+      const asked = await requestRecordingPermissionsAsync();
+      setMic(asked.granted ? 'granted' : 'denied');
+    })();
   }, []);
 
   async function onMessage(event: WebViewMessageEvent) {
@@ -44,7 +51,10 @@ export default function Talk() {
     return (
       <View style={[styles.screen, styles.content]}>
         <Text style={styles.heading}>Microphone needed</Text>
-        <Muted>To talk to Rugo, allow the microphone for this app in your phone's settings.</Muted>
+        <Muted>
+          To talk to Rugo, allow the microphone in your phone's settings. Choose “While using the app” so you are
+          not asked every time.
+        </Muted>
         <Button title="Open settings" onPress={() => void Linking.openSettings()} />
       </View>
     );
