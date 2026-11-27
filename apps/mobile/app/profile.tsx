@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { api, ApiError, type Profile } from '../src/api';
 import { useAuth } from '../src/auth';
-import { Button, Card, ErrorText, Field, Muted, styles } from '../src/ui';
+import { Backdrop, Button, Card, ErrorText, Field, Muted, styles } from '../src/ui';
 
 const LANGUAGES = [
   { code: 'mr', label: 'मराठी' },
@@ -56,60 +56,62 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {profile && (
-        <>
-          <Card>
-            <Text style={styles.heading}>Mobile number</Text>
-            {profile.phones.map((p) => (
-              <Text key={p.number} style={styles.body}>
-                {p.number} {p.verified ? '(verified)' : ''}
-              </Text>
-            ))}
-          </Card>
-          <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={120} />
-          <Field label="City" value={city} onChangeText={setCity} maxLength={80} />
-          <Field
-            label="PIN code"
-            value={pinCode}
-            onChangeText={(t) => setPinCode(t.replace(/\D/g, '').slice(0, 6))}
-            keyboardType="number-pad"
-            maxLength={6}
-          />
-          <Text style={styles.label}>Language for calls and messages</Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {LANGUAGES.map((l) => (
-              <View key={l.code} style={{ flexGrow: 1 }}>
-                <Button
-                  title={l.label}
-                  kind={language === l.code ? 'primary' : 'quiet'}
-                  onPress={() => setLanguage(l.code)}
-                />
-              </View>
-            ))}
-          </View>
-          <ErrorText>{error}</ErrorText>
-          {message ? <Muted>{message}</Muted> : null}
-          <Button title="Save" onPress={save} busy={busy} />
-          <Card>
-            <Text style={styles.heading}>Your privacy</Text>
-            <Muted>
-              Rugo keeps what you share to arrange services. To download or delete your data, ask Rugo on a call; in-app
-              requests are coming soon.
-            </Muted>
-          </Card>
-          <Button title="My requests" kind="quiet" onPress={() => router.replace('/requests')} />
-          <Button
-            title="Sign out"
-            kind="quiet"
-            onPress={async () => {
-              await signOut();
-              router.replace('/sign-in');
-            }}
-          />
-        </>
-      )}
-      {!profile && <ErrorText>{error}</ErrorText>}
-    </ScrollView>
+    <Backdrop edges={['bottom']}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {profile && (
+          <>
+            <Card>
+              <Text style={styles.heading}>Mobile number</Text>
+              {profile.phones.map((p) => (
+                <Text key={p.number} style={styles.body}>
+                  {p.number} {p.verified ? '(verified)' : ''}
+                </Text>
+              ))}
+            </Card>
+            <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={120} />
+            <Field label="City" value={city} onChangeText={setCity} maxLength={80} />
+            <Field
+              label="PIN code"
+              value={pinCode}
+              onChangeText={(t) => setPinCode(t.replace(/\D/g, '').slice(0, 6))}
+              keyboardType="number-pad"
+              maxLength={6}
+            />
+            <Text style={styles.label}>Language for calls and messages</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {LANGUAGES.map((l) => (
+                <View key={l.code} style={{ flexGrow: 1 }}>
+                  <Button
+                    title={l.label}
+                    kind={language === l.code ? 'primary' : 'quiet'}
+                    onPress={() => setLanguage(l.code)}
+                  />
+                </View>
+              ))}
+            </View>
+            <ErrorText>{error}</ErrorText>
+            {message ? <Muted>{message}</Muted> : null}
+            <Button title="Save" onPress={save} busy={busy} />
+            <Card>
+              <Text style={styles.heading}>Your privacy</Text>
+              <Muted>
+                Rugo keeps what you share to arrange services. To download or delete your data, ask Rugo on a call;
+                in-app requests are coming soon.
+              </Muted>
+            </Card>
+            <Button title="Home" kind="quiet" onPress={() => router.replace('/home')} />
+            <Button
+              title="Sign out"
+              kind="quiet"
+              onPress={async () => {
+                await signOut();
+                router.replace('/sign-in');
+              }}
+            />
+          </>
+        )}
+        {!profile && <ErrorText>{error}</ErrorText>}
+      </ScrollView>
+    </Backdrop>
   );
 }

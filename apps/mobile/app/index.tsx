@@ -10,5 +10,5 @@ export default function Start() {
         <ActivityIndicator />
       </View>
     );
-  return <Redirect href={signedIn ? '/requests' : '/sign-in'} />;
+  return <Redirect href={signedIn ? '/home' : '/sign-in'} />;
 }

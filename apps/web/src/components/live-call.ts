@@ -1,0 +1,202 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+/** Shared live call logic: ticket, microphone, gateway events and playback. Presentation lives elsewhere. */
+
+export interface Line {
+  id: number;
+  who: 'Caller' | 'Rugo' | 'Note';
+  text: string;
+  final: boolean;
+}
+type GatewayEvent =
+  | { type: 'caller' | 'agent'; text: string; final: boolean; scripted?: boolean }
+  | { type: 'state'; state: string; then?: string; reason?: string }
+  | { type: 'draft'; fields: Record<string, string> }
+  | { type: 'clear' }
+  | { type: 'busy' };
+
+const MIC_RATE = 16_000;
+const PLAY_RATE = 24_000;
+export const FIELD_NAMES: Record<string, string> = {
+  customerName: 'Name',
+  applianceType: 'AC type',
+  issue: 'Problem',
+  description: 'Description',
+  locality: 'Area',
+  pinCode: 'PIN code',
+  preferredTime: 'Visit time',
+};
+
+/** Plays 24 kHz PCM as it arrives, and can stop everything at once when the caller interrupts. */
+export class Player {
+  private context = new AudioContext({ sampleRate: PLAY_RATE });
+  private analyser = this.context.createAnalyser();
+  private next = 0;
+  private sources = new Set<AudioBufferSourceNode>();
+  private samples = new Float32Array(512);
+  constructor() {
+    this.analyser.fftSize = 512;
+    this.analyser.connect(this.context.destination);
+  }
+  /** Loudness of what is playing now, 0–1. */
+  level(): number {
+    this.analyser.getFloatTimeDomainData(this.samples);
+    let sum = 0;
+    for (const s of this.samples) sum += s * s;
+    return Math.min(1, Math.sqrt(sum / this.samples.length) * 4);
+  }
+  play(pcm: ArrayBuffer): void {
+    const samples = new Int16Array(pcm);
+    const buffer = this.context.createBuffer(1, samples.length, PLAY_RATE);
+    const channel = buffer.getChannelData(0);
+    samples.forEach((s, i) => (channel[i] = s / 0x8000));
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.analyser);
+    this.next = Math.max(this.next, this.context.currentTime + 0.05);
+    source.start(this.next);
+    this.next += buffer.duration;
+    this.sources.add(source);
+    source.onended = () => this.sources.delete(source);
+  }
+  clear(): void {
+    this.sources.forEach((s) => s.stop());
+    this.sources.clear();
+    this.next = 0;
+  }
+  close(): void {
+    void this.context.close();
+  }
+}
+
+/** Streams the microphone as 16 kHz PCM. "Phone quality" records at 8 kHz and doubles each sample. */
+export async function startMic(
+  phone: boolean,
+  send: (pcm: ArrayBuffer) => void,
+  onLevel: (level: number) => void = () => undefined,
+) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  const rate = phone ? 8_000 : MIC_RATE;
+  const context = new AudioContext({ sampleRate: rate });
+  const source = context.createMediaStreamSource(stream);
+  // ScriptProcessor needs no extra script file, which the page's security policy would not allow.
+  const processor = context.createScriptProcessor(phone ? 512 : 1024, 1, 1);
+  processor.onaudioprocess = (e) => {
+    const input = e.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (const s of input) sum += s * s;
+    onLevel(Math.min(1, Math.sqrt(sum / input.length) * 5));
+    const factor = MIC_RATE / rate;
+    const out = new Int16Array(input.length * factor);
+    for (let i = 0; i < out.length; i += 1) {
+      const s = input[Math.floor(i / factor)] ?? 0;
+      out[i] = Math.max(-1, Math.min(1, s)) * 0x7fff;
+    }
+    send(out.buffer);
+  };
+  source.connect(processor);
+  processor.connect(context.destination);
+  return () => {
+    processor.disconnect();
+    source.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+    void context.close();
+  };
+}
+
+export interface Ticket {
+  url: string;
+  ticket: string;
+}
+export type CallStatus = 'idle' | 'connecting' | 'on-call' | 'ended';
+
+export function useLiveCall(getTicket: () => Promise<Ticket>) {
+  const [lines, setLines] = useState<Line[]>([]);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<CallStatus>('idle');
+  const cleanup = useRef<() => void>(() => undefined);
+  const ids = useRef(0);
+  /** Voice levels 0–1, read every animation frame (no re-render). */
+  const levels = useRef({ caller: 0, rugo: 0 });
+  const player = useRef<Player | null>(null);
+  /** Loudest voice right now, 0–1. A stable function: it reads the levels when called. */
+  const [level] = useState(() => () => Math.max(levels.current.caller, levels.current.rugo));
+
+  useEffect(() => () => cleanup.current(), []);
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      levels.current.rugo = player.current?.level() ?? 0;
+      levels.current.caller *= 0.85;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  /** Updates the last unfinished line from the same speaker, or starts a new one. */
+  const show = (who: Line['who'], text: string, final: boolean) =>
+    setLines((all) => {
+      const last = all.at(-1);
+      if (last && last.who === who && !last.final) return [...all.slice(0, -1), { ...last, text, final }];
+      ids.current += 1;
+      return [...all, { id: ids.current, who, text, final }];
+    });
+
+  async function call(phone: boolean) {
+    setLines([]);
+    setDraft({});
+    setStatus('connecting');
+    try {
+      const pass = await getTicket();
+      const audio = new Player();
+      player.current = audio;
+      const ws = new WebSocket(`${pass.url}?ticket=${encodeURIComponent(pass.ticket)}`);
+      ws.binaryType = 'arraybuffer';
+      let stopMic = () => undefined as void;
+      const end = () => {
+        stopMic();
+        setStatus('ended');
+      };
+      cleanup.current = () => {
+        if (ws.readyState === WebSocket.OPEN) ws.send('{"type":"hangup"}');
+        ws.close();
+        stopMic();
+        audio.close();
+        player.current = null;
+      };
+      ws.onopen = async () => {
+        setStatus('on-call');
+        stopMic = await startMic(
+          phone,
+          (pcm) => ws.readyState === WebSocket.OPEN && ws.send(pcm),
+          (level) => (levels.current.caller = Math.max(levels.current.caller, level)),
+        );
+      };
+      ws.onmessage = (e: MessageEvent<ArrayBuffer | string>) => {
+        if (typeof e.data !== 'string') return audio.play(e.data);
+        const event = JSON.parse(e.data) as GatewayEvent;
+        if (event.type === 'clear') audio.clear();
+        else if (event.type === 'caller') show('Caller', event.text, event.final);
+        else if (event.type === 'agent') show('Rugo', event.text, event.final);
+        else if (event.type === 'draft') setDraft((d) => ({ ...d, ...event.fields }));
+        else if (event.type === 'busy') show('Note', 'All lines are busy. Try again in a minute.', true);
+        else if (event.type === 'state' && event.state === 'ended') {
+          show('Note', event.then === 'transfer' ? 'A person at Rugo will take it from here.' : 'Call ended.', true);
+          end();
+        }
+      };
+      ws.onclose = end;
+      ws.onerror = () => show('Note', 'The connection failed.', true);
+    } catch (error) {
+      show('Note', error instanceof Error ? error.message : 'Something went wrong', true);
+      setStatus('ended');
+    }
+  }
+
+  return { lines, draft, status, levels, level, call, hangUp: () => cleanup.current() };
+}

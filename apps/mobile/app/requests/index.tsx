@@ -1,10 +1,10 @@
-import { Link, Redirect, router, Stack, useFocusEffect } from 'expo-router';
+import { Link, Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { api, ApiError, type RequestSummary } from '../../src/api';
 import { useAuth } from '../../src/auth';
-import { Button, Card, colors, ErrorText, Muted, stateLabel, styles } from '../../src/ui';
+import { Backdrop, Button, Card, colors, ErrorText, Muted, stateLabel, styles } from '../../src/ui';
 
 const supportPhone = (Constants.expoConfig?.extra?.supportPhone as string | undefined) ?? '';
 
@@ -30,16 +30,7 @@ export default function Requests() {
 
   if (!signedIn) return <Redirect href="/sign-in" />;
   return (
-    <View style={styles.screen}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/profile')} hitSlop={12}>
-              <Text style={{ color: colors.brand, fontSize: 16 }}>My details</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <Backdrop edges={['bottom']}>
       <FlatList
         contentContainerStyle={styles.content}
         data={items ?? []}
@@ -89,6 +80,6 @@ export default function Requests() {
           </Link>
         )}
       />
-    </View>
+    </Backdrop>
   );
 }
