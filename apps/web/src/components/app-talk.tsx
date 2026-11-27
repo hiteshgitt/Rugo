@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
 import { OrbCanvas } from './orb-canvas';
 
@@ -32,6 +32,15 @@ const SHOWN = ['customerName', 'applianceType', 'issue', 'locality', 'pinCode', 
 export function AppTalk() {
   const { lines, draft, status, levels, level, call, hangUp } = useLiveCall(appTicket);
   const [speaker, setSpeaker] = useState<'caller' | 'rugo' | null>(null);
+  const started = useRef(false);
+
+  // Opened from the app's Talk to Rugo button (?start=1): connect at once, no second tap.
+  useEffect(() => {
+    if (started.current || !window.ReactNativeWebView) return;
+    if (new URLSearchParams(window.location.search).get('start') !== '1') return;
+    started.current = true;
+    void call(false);
+  }, [call]);
 
   useEffect(() => {
     const timer = setInterval(() => {

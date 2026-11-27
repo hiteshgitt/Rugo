@@ -51,7 +51,7 @@ export default function Talk() {
   return (
     <Web
       ref={view}
-      source={{ uri: `${API_URL}/talk` }}
+      source={{ uri: `${API_URL}/talk?start=1` }}
       onMessage={(e) => void onMessage(e)}
       originWhitelist={[API_URL]}
       mediaPlaybackRequiresUserAction={false}
