@@ -66,7 +66,11 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   different providers, is that a prepaid payment instrument under RBI rules? Can Rugo offer it only through a licensed
   bank or PPI issuer, and in what structure? Until then Rugo uses hosted payment links and never holds money.
 - **Q26** Customer app sign-in by one-time code (OTP) to the customer's mobile: anything needed beyond DLT
-  registration and the privacy notice? May the same account be linked to the number the customer calls from?
+  registration and the privacy notice? May the same account be linked to the number the customer calls from?- **Q27** App calls: a signed-in app customer accepted the privacy notice when creating their account. May that
+  consent cover what they say on later "Talk to Rugo" calls, so the app skips the spoken consent question and the
+  assistant only says it is an AI at the start? May Rugo save the name and PIN code they give on a call to their
+  profile (only empty fields), and use the area, city and PIN code from the phone's location (worked out on the
+  phone; coordinates never sent) to confirm the visit address?
 
 ## Where drafts and software differ
 

@@ -205,8 +205,21 @@ describe('customer app sign-in', () => {
       id: data.customerId,
       phone,
       name: null,
+      pinCode: null,
+      place: null,
+      language: 'en',
     });
     expect((await voiceTicket(post({}))).status).toBe(401);
+    // The phone's area, city and PIN code travel in the signed ticket; anything else is refused.
+    const withPlace = await voiceTicket(
+      post({ place: { area: 'Baner', city: 'Pune', pinCode: '411045' } }, { authorization: `Bearer ${data.token}` }),
+    );
+    const placed = (await body<{ ticket: string }>(withPlace)).data;
+    expect(verifyCallTicket('test-only-gateway-secret-0000000000', placed.ticket)).toMatchObject({
+      place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
+    });
+    for (const place of [{ lat: 18.5 }, { pinCode: '12345' }, { area: 'x'.repeat(61) }])
+      expect((await voiceTicket(post({ place }, { authorization: `Bearer ${data.token}` }))).status).toBe(400);
   });
 
   it('test numbers use a fixed code and send nothing; other numbers wait for a sender', async () => {

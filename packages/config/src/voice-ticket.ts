@@ -6,8 +6,31 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
  */
 const LIFETIME_MS = 60_000;
 
+/** Where the app says the caller is now: area, city and PIN code worked out on the phone; never coordinates. */
+export interface CallerPlace {
+  area?: string;
+  city?: string;
+  pinCode?: string;
+}
+export interface CustomerExtras {
+  /** From the customer's own profile. */
+  name?: string | null;
+  pinCode?: string | null;
+  place?: CallerPlace | null;
+  /** Profile language: mr, hi or en. */
+  language?: string | null;
+}
 export type CallTicket =
-  { kind: 'staff'; id: string } | { kind: 'customer'; id: string; phone: string; name: string | null };
+  | { kind: 'staff'; id: string }
+  | {
+      kind: 'customer';
+      id: string;
+      phone: string;
+      name: string | null;
+      pinCode: string | null;
+      place: CallerPlace | null;
+      language: string | null;
+    };
 
 const sign = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
 function create(secret: string, body: Record<string, string>, now: number): string {
@@ -20,14 +43,27 @@ function create(secret: string, body: Record<string, string>, now: number): stri
 export const createVoiceTicket = (secret: string, staffId: string, now = Date.now()): string =>
   create(secret, { kind: 'staff', staffId }, now);
 
-/** `name` is the customer's profile name, if any, so Rugo can greet them by it. */
+/** Customer ticket. Extras let Rugo greet them by name and confirm where they are, instead of asking again. */
 export const createCustomerVoiceTicket = (
   secret: string,
   customerId: string,
   phone: string,
-  name: string | null = null,
+  extras: CustomerExtras = {},
   now = Date.now(),
-) => create(secret, { kind: 'customer', customerId, phone, ...(name ? { name } : {}) }, now);
+) =>
+  create(
+    secret,
+    {
+      kind: 'customer',
+      customerId,
+      phone,
+      ...(extras.name ? { name: extras.name } : {}),
+      ...(extras.pinCode ? { pinCode: extras.pinCode } : {}),
+      ...(extras.place ? { place: JSON.stringify(extras.place) } : {}),
+      ...(extras.language ? { language: extras.language } : {}),
+    },
+    now,
+  );
 
 /** The ticket's holder, or null if it is forged, malformed or expired. */
 export function verifyCallTicket(secret: string, ticket: string, now = Date.now()): CallTicket | null {
@@ -40,7 +76,15 @@ export function verifyCallTicket(secret: string, ticket: string, now = Date.now(
     const t = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>;
     if (typeof t.exp !== 'number' || t.exp <= now) return null;
     if (t.kind === 'customer' && typeof t.customerId === 'string' && typeof t.phone === 'string')
-      return { kind: 'customer', id: t.customerId, phone: t.phone, name: typeof t.name === 'string' ? t.name : null };
+      return {
+        kind: 'customer',
+        id: t.customerId,
+        phone: t.phone,
+        name: typeof t.name === 'string' ? t.name : null,
+        pinCode: typeof t.pinCode === 'string' ? t.pinCode : null,
+        place: typeof t.place === 'string' ? (JSON.parse(t.place) as CallerPlace) : null,
+        language: typeof t.language === 'string' ? t.language : null,
+      };
     if ((t.kind === 'staff' || t.kind === undefined) && typeof t.staffId === 'string')
       return { kind: 'staff', id: t.staffId };
     return null;

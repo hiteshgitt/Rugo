@@ -21,15 +21,25 @@ describe('voice tickets', () => {
   });
 
   it('carries a customer and their number, and is never accepted as a staff ticket', () => {
-    const ticket = createCustomerVoiceTicket(secret, 'customer-1', '+919812345678', null, 1_000);
+    const ticket = createCustomerVoiceTicket(secret, 'customer-1', '+919812345678', {}, 1_000);
     expect(verifyCallTicket(secret, ticket, 1_000)).toEqual({
       kind: 'customer',
       id: 'customer-1',
       phone: '+919812345678',
       name: null,
+      pinCode: null,
+      place: null,
+      language: null,
     });
-    expect(verifyCallTicket(secret, createCustomerVoiceTicket(secret, 'c', '+919812345678', 'Asha'))).toMatchObject({
+    const rich = createCustomerVoiceTicket(secret, 'c', '+919812345678', {
       name: 'Asha',
+      pinCode: '411045',
+      place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
+    });
+    expect(verifyCallTicket(secret, rich)).toMatchObject({
+      name: 'Asha',
+      pinCode: '411045',
+      place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
     });
     expect(verifyVoiceTicket(secret, ticket, 1_000)).toBeNull();
     expect(verifyCallTicket(secret, ticket, 61_001)).toBeNull();

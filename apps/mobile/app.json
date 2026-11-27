@@ -28,7 +28,13 @@
       "expo-status-bar",
       "expo-audio",
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Rugo uses your area and PIN code to confirm where the AC visit is. Your exact location is not shared."
+        }
+      ]
     ],
     "scheme": "rugo",
     "experiments": {

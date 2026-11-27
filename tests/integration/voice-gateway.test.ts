@@ -16,17 +16,23 @@ const EXOTEL = 'gateway-test-exotel-secret-0000';
 const ORIGIN = 'http://localhost:3000';
 
 /** Fake Gemini sessions, newest last, so a test can drive the model and transcriber by hand. */
-const sessions: { mode: string; handlers: LiveHandlers; audio: Buffer[]; context?: string | undefined }[] = [];
+const sessions: {
+  mode: string;
+  handlers: LiveHandlers;
+  audio: Buffer[];
+  context?: string | undefined;
+  texts: string[];
+}[] = [];
 const fakeOpen = async (
   mode: 'live' | 'transcribe',
   handlers: LiveHandlers,
   options?: { context?: string },
 ): Promise<LiveSession> => {
-  const s = { mode, handlers, audio: [] as Buffer[], context: options?.context };
+  const s = { mode, handlers, audio: [] as Buffer[], context: options?.context, texts: [] as string[] };
   sessions.push(s);
   return {
     sendAudio: (p) => s.audio.push(p),
-    sendText: () => undefined,
+    sendText: (t) => s.texts.push(t),
     sendToolResponses: () => undefined,
     close: () => undefined,
   };
@@ -193,28 +199,52 @@ describe('voice gateway', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   });
 
-  it('greets a known app customer by name, never overwrites their name, and tells phone callers nothing', async () => {
+  it('starts a consented app call at once, greets by name, confirms the place, and never overwrites a name', async () => {
     const [customer] = await db
       .insert(schema.customers)
       .values({ preferredLanguage: 'en', displayName: 'Meera' })
       .returning();
     const id = customer?.id ?? '';
-    const ticket = encodeURIComponent(createCustomerVoiceTicket(TICKETS, id, '+919812300022', 'Meera'));
+    // Consent given at app sign-up: the call starts without the spoken consent question.
+    await db.insert(schema.consentRecords).values({
+      customerId: id,
+      purpose: 'service_delivery',
+      status: 'granted',
+      channel: 'app',
+      noticeVersion: 'draft-1',
+      evidenceRef: 'app-sign-in:test',
+      recordedBy: `customer:${id}`,
+    });
+    const before = sessions.length;
+    const ticket = encodeURIComponent(
+      createCustomerVoiceTicket(TICKETS, id, '+919812300022', {
+        name: 'Meera',
+        place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
+        language: 'mr',
+      }),
+    );
     const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
     expect(await status(ws)).toBe(101);
-    await until(() => sessions.at(-1)?.mode === 'transcribe');
-    const feed = setInterval(() => ws.send(Buffer.alloc(640)), 50);
-    await until(() => latest('transcribe').audio.length > 0);
-    clearInterval(feed);
-    latest('transcribe').handlers.onCallerText?.('yes');
-    await until(() => sessions.at(-1)?.mode === 'live');
-    expect(latest('live').context).toContain('Their name is Meera');
-    latest('live').handlers.onToolCalls?.([
-      { id: '1', name: 'record_details', args: { customerName: 'Someone Else' } },
+    await until(() => sessions.length > before && sessions.at(-1)?.mode === 'live');
+    // No transcriber: the consent question is skipped, and the model is asked to greet first.
+    expect(sessions.slice(before).map((x) => x.mode)).toEqual(['live']);
+    const model = latest('live');
+    await until(() => model.texts.length > 0);
+    expect(model.context).toContain('Their name is Meera');
+    expect(model.context).toContain('near Baner, Pune, 411045');
+    expect(model.context).toContain('Greet them in Marathi');
+    const rows = await db.select().from(schema.conversations).where(eq(schema.conversations.provider, 'app'));
+    expect(rows.find((r) => r.sessionRef.startsWith(`${id}.`))).toMatchObject({
+      consent: 'given',
+      caller: '+919812300022',
+    });
+    model.handlers.onToolCalls?.([
+      { id: '1', name: 'record_details', args: { customerName: 'Someone Else', pinCode: '411045' } },
     ]);
     await until(() => false, 300).catch(() => undefined);
     const [kept] = await db.select().from(schema.customers).where(eq(schema.customers.id, id));
-    expect(kept?.displayName).toBe('Meera');
+    // The existing name is kept; the empty PIN code is filled.
+    expect(kept).toMatchObject({ displayName: 'Meera', pinCode: '411045' });
     const closed = new Promise((resolve) => ws.on('close', resolve));
     ws.close();
     await closed;
