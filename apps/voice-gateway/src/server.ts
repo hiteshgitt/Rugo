@@ -39,15 +39,38 @@ function basicAuthOk(req: IncomingMessage, secret: string | undefined): boolean 
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-/** What the model is told about a signed-in app caller. The name comes from their own profile. */
-export function appCallerContext(name: string | null): string {
-  const clean = name
+const clean = (value: string | null | undefined) =>
+  value
     ?.replace(/[\p{C}"<>]/gu, '')
     .trim()
-    .slice(0, 80);
-  return clean
-    ? `The caller is signed in to the Rugo app. Their name is ${clean}. Greet them by name once and do not ask for their name. Never ask for their phone number.`
-    : 'The caller is signed in to the Rugo app, but Rugo does not know their name yet. Ask for it naturally and record it with record_details. Never ask for their phone number.';
+    .slice(0, 80) ?? '';
+
+/**
+ * What the model is told about a signed-in app caller: their name and saved PIN code from their own profile, and where
+ * the phone says they are now. Used to greet them and to confirm details instead of asking again.
+ */
+export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' }>): string {
+  const name = clean(ticket.name);
+  const pin = clean(ticket.pinCode);
+  const place = [clean(ticket.place?.area), clean(ticket.place?.city), clean(ticket.place?.pinCode)]
+    .filter(Boolean)
+    .join(', ');
+  return [
+    'The caller is signed in to the Rugo app and has already agreed to Rugo keeping what they share.',
+    name
+      ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help with their AC. Do not ask for their name.`
+      : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help with their AC. Ask their name naturally later and record it with record_details.",
+    pin ? `Their saved PIN code is ${pin}. Confirm whether this visit is for it instead of asking from scratch.` : '',
+    place
+      ? `Their phone says they are near ${place} right now. Use it only to confirm the visit address ("Is it in ${place}?"); the caller's answer decides. Rugo only serves Pune.`
+      : '',
+    ticket.language === 'mr' || ticket.language === 'hi'
+      ? `Greet them in ${ticket.language === 'mr' ? 'Marathi' : 'Hindi'}, their chosen language; after that, follow the language they speak.`
+      : '',
+    'Never ask for their phone number.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function createGateway(o: GatewayOptions): Server {
@@ -82,15 +105,8 @@ export function createGateway(o: GatewayOptions): Server {
       provider: ticket.kind === 'customer' ? 'app' : 'voice-test-live',
       sessionRef: `${ticket.id}.${ctx.requestId}`,
       caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
-      // App callers signed in with a verified number, so Rugo may use their name; phone-line callers never.
-      ...(ticket.kind === 'customer'
-        ? {
-            liveContext: appCallerContext(ticket.name),
-            rememberName: async (name: string) => {
-              await o.live.rememberCustomerName(ctx, ticket.id, name);
-            },
-          }
-        : {}),
+      // App callers signed in with a verified number, so Rugo may use what their own account holds; phone callers never.
+      ...(ticket.kind === 'customer' ? { liveContext: appCallerContext(ticket), appCustomer: { id: ticket.id } } : {}),
       open: o.open,
       scriptAudio: o.scriptAudio,
       client: {

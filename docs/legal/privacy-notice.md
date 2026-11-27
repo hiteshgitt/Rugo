@@ -4,14 +4,15 @@
 
 ## What we keep and why
 
-| What                                                          | Why                                  | Your choice                                          |
-| ------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------- |
-| Your name (optional), mobile number, language, city, PIN code | To handle your request and reach you | Needed, except your name                             |
-| What you need, your locality, preferred time                  | To find a suitable provider          | Needed                                               |
-| What you approved and when                                    | To prove what you agreed to          | Needed                                               |
-| Messages we sent: type and time                               | To update you                        | Only if you agree                                    |
-| What you say to our assistant, and your number                | To prepare your request              | Only if you agree. You can speak to a person instead |
-| Complaints and feedback                                       | To put things right                  | Your choice                                          |
+| What                                                                                       | Why                                  | Your choice                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Your name (optional), mobile number, language, city, PIN code                              | To handle your request and reach you | Needed, except your name                                                                        |
+| What you need, your locality, preferred time                                               | To find a suitable provider          | Needed                                                                                          |
+| What you approved and when                                                                 | To prove what you agreed to          | Needed                                                                                          |
+| Messages we sent: type and time                                                            | To update you                        | Only if you agree                                                                               |
+| What you say to our assistant, and your number                                             | To prepare your request              | Only if you agree (in the app, when you create your account). You can speak to a person instead |
+| Complaints and feedback                                                                    | To put things right                  | Your choice                                                                                     |
+| In the app: your area, city and PIN code from your phone's location, when you talk to Rugo | To confirm where the visit is        | Only if you allow location. Your exact position stays on your phone                             |
 
 We do not record calls. We do not ask for bank details. **We never ask for an OTP, UPI PIN, card PIN or password.**
 

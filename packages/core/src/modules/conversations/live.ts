@@ -1,6 +1,7 @@
 import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import type { Repositories, UnitOfWork } from '../../shared/ports';
+import { hasConsent, PROFILE_PURPOSE } from '../consent/consent';
 import { isOn } from '../controls/controls';
 import { normalizeIndianMobile } from '../identity/phone';
 import { draftFields, type Conversation, type HandoffReason } from './model';
@@ -69,6 +70,36 @@ export function createLiveConversations(uow: UnitOfWork) {
           return null;
         }
         return { id: c.id };
+      });
+    },
+
+    /**
+     * A signed-in app caller. Their account already holds consent to keep what they share (accepted with the privacy
+     * notice at sign-up), so the call needs no spoken consent question; `consented` is false when that consent has
+     * been withdrawn, and the gateway then falls back to asking.
+     */
+    startForCustomer(
+      ctx: RequestContext,
+      provider: string,
+      sessionRef: string,
+      customerId: string,
+      phone: string,
+    ): Promise<{ id: string; consented: boolean } | null> {
+      return uow.run(async (repos) => {
+        const c = await repos.conversations.start({ channel: 'phone', provider, sessionRef });
+        await audit(repos, ctx, 'conversation.started', c.id);
+        if (!(await isOn(repos, 'voice_agent'))) {
+          await handOffIn(repos, ctx, c, 'channel_not_automated');
+          return null;
+        }
+        const customer = await repos.customers.findById(customerId);
+        const consented =
+          customer?.status === 'active' && hasConsent(await repos.consents.list(customerId), PROFILE_PURPOSE);
+        if (consented) {
+          await repos.conversations.update(c.id, { consent: 'given', caller: normalizeIndianMobile(phone) });
+          await audit(repos, ctx, 'conversation.consent_from_app', c.id);
+        }
+        return { id: c.id, consented };
       });
     },
 
@@ -160,30 +191,45 @@ export function createLiveConversations(uow: UnitOfWork) {
     },
 
     /**
-     * App callers only (signed in with a verified number): saves the name they gave to their own profile, if the
-     * profile has none yet. Never overwrites a name, and never used for phone-line callers.
+     * App callers only (signed in with a verified number): saves their name and PIN code to their own profile, each
+     * only if the profile has none yet. Never overwrites, and never used for phone-line callers.
      */
-    rememberCustomerName(ctx: RequestContext, customerId: string, name: string): Promise<boolean> {
-      const clean = name
-        .replace(/[\p{C}"<>]/gu, '')
-        .trim()
-        .slice(0, 80);
-      if (!clean) return Promise.resolve(false);
+    rememberCustomerDetails(
+      ctx: RequestContext,
+      customerId: string,
+      details: { name?: unknown; pinCode?: unknown },
+    ): Promise<string[]> {
+      const name =
+        typeof details.name === 'string'
+          ? details.name
+              .replace(/[\p{C}"<>]/gu, '')
+              .trim()
+              .slice(0, 80)
+          : '';
+      const pinCode =
+        typeof details.pinCode === 'string' && /^[1-9]\d{5}$/.test(details.pinCode) ? details.pinCode : '';
+      if (!name && !pinCode) return Promise.resolve([]);
       return uow.run(async (repos) => {
-        if (!(await repos.customers.lock(customerId))) return false;
+        if (!(await repos.customers.lock(customerId))) return [];
         const customer = await repos.customers.findById(customerId);
-        if (customer?.status !== 'active' || customer.displayName) return false;
-        await repos.customers.update(customerId, { displayName: clean });
+        if (customer?.status !== 'active') return [];
+        const change = {
+          ...(name && !customer.displayName ? { displayName: name } : {}),
+          ...(pinCode && !customer.pinCode ? { pinCode } : {}),
+        };
+        const saved = Object.keys(change);
+        if (!saved.length) return [];
+        await repos.customers.update(customerId, change);
         await repos.audit.append({
           actorType: ctx.actor.type,
           actorId: ctx.actor.id,
-          action: 'customer.name_from_call',
+          action: 'customer.details_from_call',
           objectType: 'customer',
           objectId: customerId,
           requestId: ctx.requestId,
-          metadata: {},
+          metadata: { fields: saved.join(',') },
         });
-        return true;
+        return saved;
       });
     },
 

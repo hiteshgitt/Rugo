@@ -20,8 +20,11 @@ export interface CallDeps {
   open(mode: 'live' | 'transcribe', handlers: LiveHandlers, options?: { context?: string }): Promise<LiveSession>;
   /** Facts for the model about this caller (app callers only). */
   liveContext?: string;
-  /** Saves a name the caller gave to their own profile (app callers only). */
-  rememberName?(name: string): Promise<void>;
+  /**
+   * App callers only: the signed-in customer. Their account consent replaces the spoken consent question, and the
+   * name and PIN code they give are saved to their own empty profile fields.
+   */
+  appCustomer?: { id: string };
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -85,9 +88,23 @@ export class Call {
   start(): void {
     this.timer = setTimeout(() => this.serial(() => this.handOff('too_long')), MAX_CALL_MS);
     this.serial(async () => {
-      const started = await this.d.live.start(this.d.ctx, this.d.provider, this.d.sessionRef);
-      if (!started) return this.finish(SCRIPT.handoff, 'transfer');
-      this.id = started.id;
+      if (this.d.appCustomer) {
+        const app = await this.d.live.startForCustomer(
+          this.d.ctx,
+          this.d.provider,
+          this.d.sessionRef,
+          this.d.appCustomer.id,
+          this.d.caller,
+        );
+        if (!app) return this.finish(SCRIPT.handoff, 'transfer');
+        this.id = app.id;
+        // Consent was given in the app: start talking at once; the model says it is Rugo's AI assistant.
+        if (app.consented) return this.openModel(true);
+      } else {
+        const started = await this.d.live.start(this.d.ctx, this.d.provider, this.d.sessionRef);
+        if (!started) return this.finish(SCRIPT.handoff, 'transfer');
+        this.id = started.id;
+      }
       this.phase = 'consent';
       this.state();
       await this.play(SCRIPT.opening);
@@ -147,6 +164,11 @@ export class Call {
     this.transcriber?.close();
     this.transcriber = null;
     await this.play(step.say);
+    await this.openModel(false);
+  }
+
+  /** Hands the call to the live model. `greet`: the model speaks first (app callers, who skip the consent lines). */
+  private async openModel(greet: boolean): Promise<void> {
     this.model = await this.d.open(
       'live',
       {
@@ -162,6 +184,7 @@ export class Call {
     );
     this.phase = 'live';
     this.state();
+    if (greet) this.model.sendText('The caller has just connected. Greet them now, as instructed.');
   }
 
   private async callerPiece(text: string): Promise<void> {
@@ -225,8 +248,13 @@ export class Call {
       if (call.name === 'record_details') {
         const { ok } = await this.d.live.updateDraft(this.d.ctx, this.id, call.args);
         if (ok) this.d.client.event({ type: 'draft', fields: call.args });
-        if (ok && typeof call.args.customerName === 'string')
-          await this.d.rememberName?.(call.args.customerName).catch(() => undefined);
+        if (ok && this.d.appCustomer)
+          await this.d.live
+            .rememberCustomerDetails(this.d.ctx, this.d.appCustomer.id, {
+              name: call.args.customerName,
+              pinCode: call.args.pinCode,
+            })
+            .catch(() => undefined);
         responses.push({
           id: call.id,
           name: call.name,

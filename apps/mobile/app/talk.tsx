@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { api, API_URL, ApiError } from '../src/api';
+import { currentPlace, type Place } from '../src/place';
 import { Button, Muted, styles } from '../src/ui';
 
 interface WebViewHandle {
@@ -18,15 +19,22 @@ const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebVi
 export default function Talk() {
   const view = useRef<WebViewHandle>(null);
   const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
+  // Looked up once when the screen opens; the call never waits for it.
+  const place = useRef<Promise<Place | null>>(Promise.resolve(null));
 
   // Ask only when the microphone is not already allowed. Android asks every time if "Only this time" was chosen.
   useEffect(() => {
     void (async () => {
       const current = await getRecordingPermissionsAsync();
-      if (current.granted) return setMic('granted');
+      if (current.granted) {
+        setMic('granted');
+        place.current = currentPlace();
+        return;
+      }
       if (!current.canAskAgain) return setMic('denied');
       const asked = await requestRecordingPermissionsAsync();
       setMic(asked.granted ? 'granted' : 'denied');
+      if (asked.granted) place.current = currentPlace();
     })();
   }, []);
 
@@ -34,7 +42,9 @@ export default function Talk() {
     if (event.nativeEvent.data !== 'ticket') return;
     let reply: object;
     try {
-      reply = await api.voiceTicket();
+      // Wait briefly for the area lookup; never hold the call up for it.
+      const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
+      reply = await api.voiceTicket(where);
     } catch (e) {
       reply = { error: e instanceof ApiError ? e.message : 'Could not start the call' };
     }
@@ -52,8 +62,8 @@ export default function Talk() {
       <View style={[styles.screen, styles.content]}>
         <Text style={styles.heading}>Microphone needed</Text>
         <Muted>
-          To talk to Rugo, allow the microphone in your phone's settings. Choose “While using the app” so you are
-          not asked every time.
+          To talk to Rugo, allow the microphone in your phone's settings. Choose “While using the app” so you are not
+          asked every time.
         </Muted>
         <Button title="Open settings" onPress={() => void Linking.openSettings()} />
       </View>

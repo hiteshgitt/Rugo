@@ -117,7 +117,11 @@ export const api = {
   updateMe: (change: Partial<Pick<Profile, 'displayName' | 'preferredLanguage' | 'city' | 'pinCode'>>) =>
     call<Profile>('/me', { method: 'PATCH', body: JSON.stringify(change) }),
   /** One-minute ticket for one Talk to Rugo call. */
-  voiceTicket: () => call<{ url: string; ticket: string }>('/voice-ticket', { method: 'POST', body: '{}' }),
+  voiceTicket: (place: { area?: string; city?: string; pinCode?: string } | null) =>
+    call<{ url: string; ticket: string }>('/voice-ticket', {
+      method: 'POST',
+      body: JSON.stringify(place ? { place } : {}),
+    }),
   requests: () => call<RequestSummary[]>('/requests'),
   request: (id: string) => call<RequestDetail>(`/requests/${id}`),
   options: (id: string) => call<Options>(`/requests/${id}/options`),
