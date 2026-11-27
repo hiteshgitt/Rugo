@@ -62,6 +62,11 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
 - **Q22** Are provider terms needed before contacting or listing a provider?
 - **Q23** GST, invoicing, registration and insurance for a free pilot, and once a fee is charged?
 - **Q24** Trademark: is "Rugo" available? A US application for ROGO AI exists.
+- **Q25** Customer balance or wallet: if customers could keep a balance with Rugo and spend it on services from
+  different providers, is that a prepaid payment instrument under RBI rules? Can Rugo offer it only through a licensed
+  bank or PPI issuer, and in what structure? Until then Rugo uses hosted payment links and never holds money.
+- **Q26** Customer app sign-in by one-time code (OTP) to the customer's mobile: anything needed beyond DLT
+  registration and the privacy notice? May the same account be linked to the number the customer calls from?
 
 ## Where drafts and software differ
 
