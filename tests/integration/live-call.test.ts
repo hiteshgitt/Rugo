@@ -29,7 +29,7 @@ class FakeSession implements LiveSession {
   }
 }
 
-function setup() {
+function setup(consentWaitMs = 60_000) {
   const sessions: Record<'live' | 'transcribe', FakeSession | null> = { live: null, transcribe: null };
   const events: Record<string, unknown>[] = [];
   const played: string[] = [];
@@ -53,6 +53,7 @@ function setup() {
       close: () => (closed = true),
     },
     log: () => undefined,
+    consentWaitMs,
   });
   const row = async () => {
     const [c] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, sessionRef));
@@ -84,6 +85,10 @@ describe('live calls', () => {
     t.call.start();
     await t.call.settled();
     expect(t.played).toEqual([SCRIPT.opening]);
+    // While the line plays (plus a margin) the caller's audio is ignored, so Rugo cannot hear itself.
+    t.call.audio(Buffer.from('echo'));
+    expect(t.sessions.transcribe?.audio).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 450));
     t.call.audio(Buffer.from('caller'));
     expect(t.sessions.transcribe?.audio).toHaveLength(1);
     expect(t.sessions.live).toBeNull();
@@ -124,6 +129,29 @@ describe('live calls', () => {
       ['agent', SCRIPT.handoff],
     ]);
     expect(t.events.at(-1)).toMatchObject({ type: 'state', state: 'ended', then: 'transfer', reason: 'complete' });
+  });
+
+  it('asks again once when the caller is silent, then hands over', async () => {
+    const t = setup(30);
+    t.call.start();
+    await t.call.settled();
+    await new Promise((r) => setTimeout(r, 600));
+    await t.call.settled();
+    expect(t.played).toContain(SCRIPT.askAgain);
+    await new Promise((r) => setTimeout(r, 600));
+    await t.call.settled();
+    expect(await t.row()).toMatchObject({ handoffReason: 'consent_unclear', consent: 'pending' });
+    expect(await t.turns()).toHaveLength(0);
+  });
+
+  it("records the caller's name without asking for their number", async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onToolCalls?.([
+      { id: '1', name: 'record_details', args: { customerName: 'Asha', locality: 'Baner' } },
+    ]);
+    await t.call.settled();
+    expect((await t.row()).draft).toEqual({ customerName: 'Asha', locality: 'Baner' });
   });
 
   it('ends without keeping anything when the caller refuses', async () => {

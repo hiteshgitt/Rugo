@@ -1,6 +1,6 @@
 import {
   checkCaller,
-  isUnsafeReply,
+  unsafeMatch,
   LIVE_HANDOFF_REASONS,
   SCRIPT,
   type HandoffReason,
@@ -26,9 +26,15 @@ export interface CallDeps {
     close(): void;
   };
   log(message: string, detail?: Record<string, unknown>): void;
+  /** How long to wait for an answer to the consent question before asking again. */
+  consentWaitMs?: number;
 }
 
 const HANDOFF_WAIT_MS = 4_000;
+const BYTES_PER_MS = 48; // 24 kHz, 16-bit mono
+/** Caller audio is ignored while a fixed line plays, plus this margin, so Rugo does not hear itself. */
+const ECHO_MARGIN_MS = 400;
+const CONSENT_WAIT_MS = 8_000;
 const MAX_CALL_MS = 10 * 60_000;
 
 /**
@@ -48,6 +54,9 @@ export class Call {
   private pendingHandoff: HandoffReason | null = null;
   private queue: Promise<void> = Promise.resolve();
   private timer: NodeJS.Timeout | undefined;
+  private consentTimer: NodeJS.Timeout | undefined;
+  /** When the fixed line being played will have finished. */
+  private speakingUntil = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -82,11 +91,13 @@ export class Call {
         onCallerText: (text) => this.serial(() => this.consentAnswer(text)),
         onClose: () => undefined,
       });
+      this.waitForConsent();
     });
   }
 
   /** Caller audio: 16 kHz PCM. */
   audio(pcm: Buffer): void {
+    if (Date.now() < this.speakingUntil) return;
     if (this.phase === 'consent') this.transcriber?.sendAudio(pcm);
     else if (this.phase === 'live') this.model?.sendAudio(pcm);
   }
@@ -107,14 +118,27 @@ export class Call {
   private async play(text: string): Promise<void> {
     this.d.client.event({ type: 'agent', text, scripted: true, final: true });
     const pcm = await this.d.scriptAudio(text);
-    if (pcm) this.d.client.audio(pcm);
+    if (!pcm) return;
+    this.d.client.audio(pcm);
+    this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + pcm.length / BYTES_PER_MS + ECHO_MARGIN_MS;
+  }
+
+  /** If the caller says nothing after the consent question, ask once more; the second silence hands over. */
+  private waitForConsent(): void {
+    clearTimeout(this.consentTimer);
+    const wait = Math.max(0, this.speakingUntil - Date.now()) + (this.d.consentWaitMs ?? CONSENT_WAIT_MS);
+    this.consentTimer = setTimeout(() => this.serial(() => this.consentAnswer('')), wait);
   }
 
   private async consentAnswer(text: string): Promise<void> {
     if (this.phase !== 'consent') return;
-    this.d.client.event({ type: 'caller', text, final: true });
+    clearTimeout(this.consentTimer);
+    if (text) this.d.client.event({ type: 'caller', text, final: true });
     const step = await this.d.live.consent(this.d.ctx, this.id, text, this.d.caller);
-    if (step.next === 'ask_again') return this.play(step.say);
+    if (step.next === 'ask_again') {
+      await this.play(step.say);
+      return this.waitForConsent();
+    }
     if (step.next === 'handoff') return this.finish(step.say, 'transfer', step.reason);
     this.transcriber?.close();
     this.transcriber = null;
@@ -158,7 +182,9 @@ export class Call {
     await this.flushCaller();
     if (this.phase !== 'live') return;
     this.agentText += text;
-    if (isUnsafeReply(this.agentText)) {
+    const broken = unsafeMatch(this.agentText);
+    if (broken) {
+      this.d.log('model reply cut off', { rule: broken });
       const said = this.agentText;
       this.agentText = '';
       this.cut();
@@ -269,6 +295,7 @@ export class Call {
   private async close(): Promise<void> {
     this.phase = 'ended';
     clearTimeout(this.timer);
+    clearTimeout(this.consentTimer);
     this.model?.close();
     this.transcriber?.close();
     if (this.id) await this.d.live.end(this.d.ctx, this.id);

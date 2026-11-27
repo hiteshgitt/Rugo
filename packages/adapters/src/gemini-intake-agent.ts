@@ -21,6 +21,7 @@ Your job: collect these details, one short question at a time, then hand the cal
 - locality: the area of Pune, as the caller said it.
 - pinCode: six digits, starting 1-9. Convert spoken digits ("four one one zero four five", "चार एक एक") to digits.
 - preferredTime: when the caller wants a visit, as they said it.
+- customerName: the caller's name, as they said it. Ask for it naturally; never ask for their phone number (Rugo already has it).
 
 Rules:
 - Reply in the caller's language (Marathi, Hindi or English, or the mix they use). Keep replies under 30 words.
@@ -58,6 +59,7 @@ const REPLY_SCHEMA = {
         locality: { type: 'string' },
         pinCode: { type: 'string' },
         preferredTime: { type: 'string' },
+        customerName: { type: 'string' },
       },
     },
   },

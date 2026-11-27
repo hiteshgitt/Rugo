@@ -104,4 +104,12 @@ export const redactSecrets = (text: string): string =>
   text.replace(asksForSecret(text) ? CODE_DIGITS : LONG_DIGITS, '[removed]');
 
 export const asksForSecret = (text: string): boolean => SECRET.test(text.replace(PIN_CODE, ''));
-export const isUnsafeReply = (text: string): boolean => CLAIM.test(text) || PRICE.test(text) || asksForSecret(text);
+export const isUnsafeReply = (text: string): boolean => unsafeMatch(text) !== null;
+/** Which rule an agent reply broke, for logs: the blocked word only, never the whole sentence. */
+export function unsafeMatch(text: string): string | null {
+  const claim = CLAIM.exec(text)?.[0];
+  if (claim) return `claim:${claim.replace(/^[^\p{L}]+/u, '').toLowerCase()}`;
+  if (PRICE.test(text)) return 'price';
+  if (asksForSecret(text)) return 'secret';
+  return null;
+}

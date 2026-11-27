@@ -121,10 +121,15 @@ describe('voice gateway', () => {
 
     // Caller audio reaches the transcriber; "yes" gives consent and opens the model.
     await until(() => sessions.some((s) => s.mode === 'transcribe'));
-    ws.send(
-      JSON.stringify({ event: 'media', stream_sid: 'MZ1', media: { payload: Buffer.alloc(3_200).toString('base64') } }),
-    );
+    // Caller audio is ignored while the disclosure plays; keep sending, as a phone line does.
+    const frame = JSON.stringify({
+      event: 'media',
+      stream_sid: 'MZ1',
+      media: { payload: Buffer.alloc(3_200).toString('base64') },
+    });
+    const feed = setInterval(() => ws.send(frame), 100);
     await until(() => latest('transcribe').audio.length > 0);
+    clearInterval(feed);
     latest('transcribe').handlers.onCallerText?.('हो');
     await until(() => sessions.at(-1)?.mode === 'live');
     const model = latest('live');

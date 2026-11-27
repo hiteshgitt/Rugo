@@ -20,6 +20,14 @@ Talk as on a phone call: replies start about 1–1.5 s after you stop, and you c
   4. Model speech is checked as it is transcribed: an unsafe promise cuts its audio and hands over.
 - **Trade-off:** live speech is played as the model produces it, so part of an unsafe sentence can be heard before
   it is cut. The written test set had no unsafe replies; decide before real customers whether this is acceptable.
+- **Echo:** caller audio is ignored while a fixed line plays (plus 0.4 s), so Rugo cannot hear itself. If nobody
+  answers the consent question, Rugo asks once more after 8 s, then hands over; it never waits in silence.
+- **Name and number:** Rugo asks the caller's name naturally and records it (`customerName`); it never asks for the
+  number, which comes from the line. "Create request from draft" fills in both.
+- **Conversation style:** the caller explains in their own words; Rugo picks up what they mention, asks only for
+  what is missing, and reads the details back once at the end. It replies in the caller's language even though the
+  fixed lines are still English (Marathi and Hindi versions need the lawyer and a native speaker).
+- **Cut-offs** are logged with the rule that fired (for example `claim:booked`), never the sentence.
 - **Fixed lines** are voiced once (Gemini TTS, or the live model reading them, kept only if a transcript matches the
   script) and saved in `SCRIPT_AUDIO_DIR`, so free-tier daily limits cannot silence a call.
 - Transcription is hinted to Marathi, Hindi and English (India); without it Marathi sometimes came out in Latin or
