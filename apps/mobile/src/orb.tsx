@@ -9,6 +9,8 @@ import {
   useClock,
   vec,
 } from '@shopify/react-native-skia';
+import { Component, type ReactNode } from 'react';
+import { View } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { theme } from './theme';
 
@@ -44,7 +46,50 @@ function ribbons(c: number, size: number, t: number, swell: number) {
   return path.detach();
 }
 
-export function Orb({ size = 260, level }: { size?: number; level?: SharedValue<number> }) {
+/** If the animated orb cannot draw on this device, show a calm static circle instead of failing the screen. */
+class OrbBoundary extends Component<{ size: number; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    const { size, children } = this.props;
+    if (!this.state.failed) return children;
+    return (
+      <View
+        accessibilityLabel="Rugo"
+        style={{
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View
+          style={{
+            width: size * 0.6,
+            height: size * 0.6,
+            borderRadius: size * 0.3,
+            backgroundColor: theme.orb.violet,
+            opacity: 0.55,
+            borderWidth: size * 0.04,
+            borderColor: theme.orb.peach,
+          }}
+        />
+      </View>
+    );
+  }
+}
+
+export function Orb(props: { size?: number; level?: SharedValue<number> }) {
+  return (
+    <OrbBoundary size={props.size ?? 260}>
+      <AnimatedOrb {...props} />
+    </OrbBoundary>
+  );
+}
+
+function AnimatedOrb({ size = 260, level }: { size?: number; level?: SharedValue<number> }) {
   const clock = useClock();
   const c = size / 2;
   const t = useDerivedValue(() => (clock.value / 1000) * (0.8 + (level?.value ?? 0) * 3));

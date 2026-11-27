@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from '../src/auth';
 import { theme } from '../src/theme';
@@ -25,5 +26,22 @@ export default function RootLayout() {
         <Stack.Screen name="talk" options={{ title: 'Talk to Rugo' }} />
       </Stack>
     </AuthProvider>
+  );
+}
+
+/** Shows what went wrong instead of a red crash screen, with a way to try again. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.gradient[2], padding: 24, paddingTop: 80, gap: 16 }}>
+      <Text style={{ fontSize: 22, fontWeight: '700', color: theme.ink }}>Something went wrong</Text>
+      <ScrollView style={{ maxHeight: 240 }}>
+        <Text selectable style={{ color: theme.inkSoft, fontSize: 14 }}>
+          {error.message}
+        </Text>
+      </ScrollView>
+      <Text onPress={() => void retry()} style={{ color: theme.accentInk, fontSize: 17, fontWeight: '600' }}>
+        Try again
+      </Text>
+    </View>
   );
 }
