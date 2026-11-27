@@ -6,7 +6,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { POST as start } from '../../apps/web/src/app/api/v1/app/auth/start/route';
 import { POST as verify } from '../../apps/web/src/app/api/v1/app/auth/verify/route';
 import { POST as signOut } from '../../apps/web/src/app/api/v1/app/auth/sign-out/route';
-import { GET as me } from '../../apps/web/src/app/api/v1/app/me/route';
+import { GET as me, PATCH as patchMe } from '../../apps/web/src/app/api/v1/app/me/route';
+import { GET as myRequests } from '../../apps/web/src/app/api/v1/app/requests/route';
+import { GET as myRequest } from '../../apps/web/src/app/api/v1/app/requests/[id]/route';
 import { container } from '../../apps/web/src/server/container';
 
 const { db, pool } = container();
@@ -159,6 +161,29 @@ describe('customer app sign-in', () => {
     expect(
       await db.select().from(schema.customerSignInCodes).where(eq(schema.customerSignInCodes.phone, phone)),
     ).toHaveLength(0);
+  });
+
+  it('serves only the signed-in customer over HTTP', async () => {
+    const { data } = await signIn(newNumber());
+    const auth = { authorization: `Bearer ${data.token}` };
+    const list = await myRequests(new Request('http://localhost:3000/api/v1/app/requests', { headers: auth }));
+    expect((await body<unknown[]>(list)).data).toEqual([]);
+    const other = await myRequest(new Request('http://localhost:3000/api/v1/app/requests/x', { headers: auth }), {
+      params: Promise.resolve({ id: randomUUID() }),
+    });
+    expect(other.status).toBe(404);
+    const patched = await patchMe(
+      new Request('http://localhost:3000/api/v1/app/me', {
+        method: 'PATCH',
+        headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ displayName: 'Asha', pinCode: '411045' }),
+      }),
+    );
+    expect((await body<{ displayName: string; pinCode: string }>(patched)).data).toMatchObject({
+      displayName: 'Asha',
+      pinCode: '411045',
+    });
+    expect((await myRequests(new Request('http://localhost:3000/api/v1/app/requests'))).status).toBe(401);
   });
 
   it('test numbers use a fixed code and send nothing; other numbers wait for a sender', async () => {

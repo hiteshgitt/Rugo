@@ -38,6 +38,11 @@ export interface CustomerRepository {
   findIdsByContact(normalized: string): Promise<string[]>;
   /** Serialises changes to one customer within the current transaction. */
   lock(id: string): Promise<boolean>;
+  /** Profile fields a customer may change themselves. */
+  update(
+    id: string,
+    change: { [K in 'displayName' | 'preferredLanguage' | 'city' | 'pinCode']?: Customer[K] | undefined },
+  ): Promise<void>;
 }
 
 export interface ConsentRepository {

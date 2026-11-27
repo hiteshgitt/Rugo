@@ -48,6 +48,10 @@ export function requestRepository(tx: Tx): RequestRepository {
       const [row] = await tx.select().from(r).where(eq(r.id, id)).for('update');
       return row ? toRequest(row) : null;
     },
+    async listByCustomer(customerId) {
+      const rows = await tx.select().from(r).where(eq(r.customerId, customerId)).orderBy(desc(r.createdAt)).limit(100);
+      return rows.map(toRequest);
+    },
     async list({ open }) {
       const rows = await tx
         .select()

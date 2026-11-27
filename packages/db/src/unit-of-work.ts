@@ -71,6 +71,14 @@ function repositories(tx: Tx): Repositories {
           .limit(10);
         return rows.map((r) => r.id);
       },
+      async update(id, change) {
+        const fields = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined));
+        if (!Object.keys(fields).length) return;
+        await tx
+          .update(s.customers)
+          .set({ ...fields, updatedAt: new Date() })
+          .where(eq(s.customers.id, id));
+      },
       async lock(id) {
         const rows = await tx
           .select({ id: s.customers.id })

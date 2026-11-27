@@ -158,6 +158,55 @@ export function createFulfilmentService(
     return moveTo(repos, ctx, request, 'PURCHASE_APPROVED');
   }
 
+  /** Customer-safe list of current quotes. Null when the capability is switched off. */
+  async function optionsView(repos: Repositories, request: ServiceRequest) {
+    const capability = await repos.capabilities.findById(request.capabilityId);
+    if (!capability?.enabled) return null;
+    const candidates = await repos.businesses.candidates(request.id);
+    const open = request.state === 'OPTIONS_READY';
+    return {
+      reference: request.reference,
+      category: capability.category,
+      open,
+      options: (open ? await usableQuotes(repos, request) : []).flatMap((q) => {
+        const business = candidates.find((c) => c.business.id === q.businessId)?.business;
+        if (!business) return [];
+        return [
+          {
+            quoteId: q.id,
+            quoteHash: quoteHash(q),
+            totalPaise: q.totalPaise,
+            taxIncluded: q.taxIncluded,
+            includes: q.includes,
+            availability: q.availability,
+            warranty: q.warranty,
+            cancellationTerms: q.cancellationTerms,
+            paymentTiming: q.paymentTiming,
+            expiresAt: q.expiresAt,
+            confirmedAt: q.createdAt,
+            simulated: q.simulated,
+            businessName: business.name,
+            locality: business.locality,
+            trust: business.trust,
+            sourceName: business.source.name,
+          },
+        ];
+      }),
+    };
+  }
+
+  const ownerOf = (ctx: RequestContext) => {
+    if (ctx.actor.type !== 'customer') throw new AppError('FORBIDDEN', 'Customers only');
+    return ctx.actor.id;
+  };
+  /** Another customer's request looks exactly like one that does not exist. */
+  async function ownRequest(repos: Repositories, ctx: RequestContext, id: string, lock = false) {
+    const customerId = ownerOf(ctx);
+    const request = lock ? await repos.requests.lock(id) : await repos.requests.find(id);
+    if (!request || request.customerId !== customerId) throw new AppError('NOT_FOUND', 'Request not found');
+    return request;
+  }
+
   function assertWindow(start: Date, end: Date) {
     const now = clock().getTime();
     const valid = start.getTime() > now && end > start && end.getTime() - start.getTime() <= 12 * HOUR;
@@ -291,40 +340,40 @@ export function createFulfilmentService(
         const link = await repos.fulfilment.lockApprovalLink(hashToken(token), clock());
         const request = link && (await repos.requests.find(link.requestId));
         if (!link || !request || link.failedAttempts >= MAX_LINK_ATTEMPTS) return null;
-        const capability = await repos.capabilities.findById(request.capabilityId);
-        if (!capability?.enabled) return null;
-        const candidates = await repos.businesses.candidates(request.id);
-        const open = request.state === 'OPTIONS_READY';
-        return {
-          reference: request.reference,
-          category: capability.category,
-          approved: link.approvedQuoteId !== null,
-          open,
-          options: (open ? await usableQuotes(repos, request) : []).flatMap((q) => {
-            const business = candidates.find((c) => c.business.id === q.businessId)?.business;
-            if (!business) return [];
-            return [
-              {
-                quoteId: q.id,
-                quoteHash: quoteHash(q),
-                totalPaise: q.totalPaise,
-                taxIncluded: q.taxIncluded,
-                includes: q.includes,
-                availability: q.availability,
-                warranty: q.warranty,
-                cancellationTerms: q.cancellationTerms,
-                paymentTiming: q.paymentTiming,
-                expiresAt: q.expiresAt,
-                confirmedAt: q.createdAt,
-                simulated: q.simulated,
-                businessName: business.name,
-                locality: business.locality,
-                trust: business.trust,
-                sourceName: business.source.name,
-              },
-            ];
-          }),
-        };
+        const view = await optionsView(repos, request);
+        return view && { ...view, approved: link.approvedQuoteId !== null };
+      });
+    },
+
+    /** The signed-in app customer's own quotes. */
+    async optionsForCustomer(ctx: RequestContext, id: string) {
+      return uow.run(async (repos) => {
+        const request = await ownRequest(repos, ctx, id);
+        const view = await optionsView(repos, request);
+        if (!view) throw new AppError('NOT_FOUND', 'Request not found');
+        // Every purchase approval creates a booking.
+        const approved = (await repos.fulfilment.latestBooking(request.id)) !== null;
+        return { ...view, approved };
+      });
+    },
+
+    /** The signed-in app customer approves one of their own quotes. Same checks as every other approval. */
+    approveForCustomer(
+      ctx: RequestContext,
+      id: string,
+      input: { quoteId: string; quoteHash: string },
+      key: string | null,
+    ) {
+      const customerId = ownerOf(ctx);
+      return runIdempotent(uow, { scope: `app.approve:${customerId}:${id}`, key, request: input }, async (repos) => {
+        const request = await ownRequest(repos, ctx, id, true);
+        await approvePurchase(repos, ctx, request, {
+          quoteId: input.quoteId,
+          quoteHash: input.quoteHash,
+          channel: 'app',
+          evidenceRef: `app:${ctx.requestId}`,
+        });
+        return { reference: request.reference };
       });
     },
 

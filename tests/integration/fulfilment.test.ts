@@ -1,4 +1,5 @@
 import {
+  createCustomerAppService,
   createCustomerInput,
   createCustomerService,
   createDiscoveryService,
@@ -672,4 +673,81 @@ it('keeps personal data out of append-only, outbox and idempotency records', asy
     const { rows } = await pool.query(`select string_agg(x::text, ' ') as dump from ${table} x`);
     expect(String(rows[0].dump)).not.toMatch(/Meera|9111122223|9222233334|private words|Aundh/);
   }
+});
+
+describe('customer app', () => {
+  const app = createCustomerAppService(uow);
+  const customer = (id: string): RequestContext => ({ actor: { type: 'customer', id }, requestId: randomUUID() });
+
+  it('shows a customer only their own requests, without staff notes or provider numbers', async () => {
+    const mine = await options();
+    const theirs = await options();
+    const list = await app.myRequests(customer(mine.customerId));
+    expect(list.map((r) => r.id)).toEqual([mine.id]);
+    const detail = await app.myRequest(customer(mine.customerId), mine.id);
+    expect(detail).toMatchObject({ state: 'OPTIONS_READY', category: 'ac_repair' });
+    expect(JSON.stringify(detail)).not.toContain('9222233334');
+    await expect(app.myRequest(customer(mine.customerId), theirs.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('lets a customer approve a quote on their own request, once, with the usual checks', async () => {
+    const s = await options();
+    const ctx = customer(s.customerId);
+    const view = await live.optionsForCustomer(ctx, s.id);
+    const option = view.options[0];
+    expect(option).toMatchObject({ quoteId: s.quoteId, businessName: 'Cool Co', totalPaise: 49_900 });
+    expect(JSON.stringify(view)).not.toContain('9222233334');
+    expect(view.approved).toBe(false);
+    // A changed quote hash is refused.
+    await expect(
+      live.approveForCustomer(ctx, s.id, { quoteId: s.quoteId, quoteHash: 'f'.repeat(64) }, key()),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    const approvalKey = key();
+    const input = { quoteId: s.quoteId, quoteHash: option?.quoteHash ?? '' };
+    const first = await live.approveForCustomer(ctx, s.id, input, approvalKey);
+    // The same tap repeated is a replay, not a second approval.
+    expect((await live.approveForCustomer(ctx, s.id, input, approvalKey)).replayed).toBe(true);
+    expect(first.result.reference).toBeTruthy();
+    expect(await stateOf(s.id)).toBe('PURCHASE_APPROVED');
+    expect((await live.optionsForCustomer(ctx, s.id)).approved).toBe(true);
+    const approvals = await db.select().from(schema.approvals).where(eq(schema.approvals.requestId, s.id));
+    expect(approvals.find((a) => a.type === 'purchase')).toMatchObject({ channel: 'app', recordedBy: s.customerId });
+  });
+
+  it("refuses to show or approve another customer's quotes, and staff cannot use the customer path", async () => {
+    const s = await options();
+    const other = await options();
+    const ctx = customer(other.customerId);
+    await expect(live.optionsForCustomer(ctx, s.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(
+      live.approveForCustomer(ctx, s.id, { quoteId: s.quoteId, quoteHash: await hashOf(s.id, s.quoteId) }, key()),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(live.optionsForCustomer(op(), s.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await stateOf(s.id)).toBe('OPTIONS_READY');
+  });
+
+  it('refuses approval once the customer has withdrawn consent to provider contact', async () => {
+    const s = await options();
+    const ctx = customer(s.customerId);
+    const view = await live.optionsForCustomer(ctx, s.id);
+    await customers.recordConsent(
+      op(),
+      s.customerId,
+      { purpose: 'provider_contact', status: 'withdrawn', ...evidence },
+      key(),
+    );
+    await expect(
+      live.approveForCustomer(ctx, s.id, { quoteId: s.quoteId, quoteHash: view.options[0]?.quoteHash ?? '' }, key()),
+    ).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    expect(await stateOf(s.id)).toBe('OPTIONS_READY');
+  });
+
+  it('lets a customer change their own name, language and PIN code, and nothing else', async () => {
+    const s = await setup();
+    const ctx = customer(s.customerId);
+    const updated = await app.updateMe(ctx, { displayName: 'Meera', preferredLanguage: 'mr', pinCode: '411045' });
+    expect(updated).toMatchObject({ displayName: 'Meera', preferredLanguage: 'mr', pinCode: '411045' });
+    await expect(app.updateMe(ctx, { status: 'erased' })).rejects.toThrow();
+    await expect(app.updateMe(ctx, { pinCode: '000000' })).rejects.toThrow();
+  });
 });
