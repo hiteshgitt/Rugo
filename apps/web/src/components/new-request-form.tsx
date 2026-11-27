@@ -17,6 +17,13 @@ interface Source {
       string | undefined
     >
   >;
+  /** An app call: the signed-in customer who made it. Their account is used; no lookup, no new customer. */
+  appCustomer?: {
+    id: string;
+    displayName: string | null;
+    verifiedPhone: string | null;
+    providerContact: boolean;
+  } | null;
 }
 
 export function NewRequestForm({
@@ -29,8 +36,9 @@ export function NewRequestForm({
   const draft = conversation?.draft ?? {};
   const router = useRouter();
   const { run, busy, error } = useAction();
-  const [matches, setMatches] = useState<string[] | null>(null);
-  const [customerId, setCustomerId] = useState('');
+  const app = conversation?.appCustomer ?? null;
+  const [matches, setMatches] = useState<string[] | null>(app ? [] : null);
+  const [customerId, setCustomerId] = useState(app?.id ?? '');
   const [phone, setPhone] = useState(conversation?.caller ?? '');
   // Survives a failed second step, so retrying does not create another customer.
   const [createdFor, setCreatedFor] = useState<{ signature: string; id: string } | null>(null);
@@ -129,7 +137,16 @@ export function NewRequestForm({
       {conversation && (
         <p className="mb-4">Details come from an unconfirmed draft. Read each one back to the customer.</p>
       )}
-      {matches.length > 0 && (
+      {app && (
+        <p className="mb-4 rounded border border-ink/30 p-3">
+          App customer: <strong>{app.displayName ?? 'name not given yet'}</strong>, verified number{' '}
+          {app.verifiedPhone ?? 'unknown'}. The request goes to their account and appears in their app.
+          {app.providerContact
+            ? ' They have allowed Rugo to contact providers.'
+            : ' They have not yet allowed Rugo to contact providers: ask them to allow it in the app (My details) before approving.'}
+        </p>
+      )}
+      {!app && matches.length > 0 && (
         <>
           <p className="mb-2">
             This number matches a saved customer. Confirm who is calling: a matching number is not proof.

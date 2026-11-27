@@ -2,6 +2,7 @@ import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
 import type { Repositories, SafeMetadata, UnitOfWork } from '../../shared/ports';
+import { hasConsent } from '../consent/consent';
 import { isOn } from '../controls/controls';
 import { assertCan } from '../access/permissions';
 import { normalizeIndianMobile } from '../identity/phone';
@@ -171,6 +172,24 @@ export function createConversationService(
     }
   }
 
+  /**
+   * For an app call, the signed-in customer who made it. The gateway sets the session ref from the signed call
+   * ticket (`<customer id>.<call id>`), so unlike a caller ID this does identify the customer.
+   */
+  async function appCustomerOf(repos: Repositories, c: Conversation) {
+    if (c.provider !== 'app') return null;
+    const id = c.sessionRef.split('.')[0] ?? '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return null;
+    const customer = await repos.customers.findById(id);
+    if (customer?.status !== 'active') return null;
+    return {
+      id: customer.id,
+      displayName: customer.displayName,
+      verifiedPhone: customer.contacts.find((x) => x.channel === 'phone' && x.verifiedAt)?.normalized ?? null,
+      providerContact: hasConsent(await repos.consents.list(customer.id), 'provider_contact'),
+    };
+  }
+
   return {
     async handleEvent(
       ctx: RequestContext,
@@ -218,7 +237,11 @@ export function createConversationService(
         const conversation = await repos.conversations.find(id);
         if (!conversation) throw new AppError('NOT_FOUND', 'Conversation not found');
         await audit(repos, ctx, 'conversation.viewed', id);
-        return { conversation, turns: await repos.conversations.turns(id) };
+        return {
+          conversation,
+          turns: await repos.conversations.turns(id),
+          appCustomer: await appCustomerOf(repos, conversation),
+        };
       });
     },
 

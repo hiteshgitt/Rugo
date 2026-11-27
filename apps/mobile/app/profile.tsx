@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { api, ApiError, type PrivacyRequestSummary, type Profile } from '../src/api';
 import { useAuth } from '../src/auth';
 import { Backdrop, Button, Card, ErrorText, Field, Muted, styles } from '../src/ui';
+import { theme } from '../src/theme';
 
 const LANGUAGES = [
   { code: 'mr', label: 'मराठी' },
@@ -31,6 +32,15 @@ export default function ProfileScreen() {
       .then(setPrivacy)
       .catch(() => undefined);
   }, []);
+
+  async function toggle(purpose: 'provider_contact' | 'messaging', granted: boolean) {
+    setError('');
+    try {
+      setProfile(await api.setConsent(purpose, granted));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save your choice. Try again.');
+    }
+  }
 
   async function download() {
     setPrivacyBusy('export');
@@ -145,6 +155,25 @@ export default function ProfileScreen() {
             <Card>
               <Text style={styles.heading}>Your privacy</Text>
               <Muted>Rugo keeps what you share to arrange services. You can take a copy or ask us to delete it.</Muted>
+              {(
+                [
+                  ['provider_contact', 'Let Rugo contact service providers for me', 'Needed to arrange a visit.'],
+                  ['messaging', 'Send me updates by message', 'Status and approval links.'],
+                ] as const
+              ).map(([purpose, label, hint]) => (
+                <View key={purpose} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.body}>{label}</Text>
+                    <Muted>{hint}</Muted>
+                  </View>
+                  <Switch
+                    accessibilityLabel={label}
+                    value={profile.consents[purpose] === 'granted'}
+                    onValueChange={(v) => void toggle(purpose, v)}
+                    trackColor={{ true: theme.accent[0], false: '#c9ced6' }}
+                  />
+                </View>
+              ))}
               <View style={{ height: 6 }} />
               <Button
                 title="Download my data"

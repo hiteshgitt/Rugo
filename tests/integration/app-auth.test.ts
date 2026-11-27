@@ -16,6 +16,7 @@ import { GET as myCalls } from '../../apps/web/src/app/api/v1/app/calls/route';
 import { GET as myPrivacy } from '../../apps/web/src/app/api/v1/app/privacy/route';
 import { POST as exportMine } from '../../apps/web/src/app/api/v1/app/privacy/export/route';
 import { POST as eraseMine } from '../../apps/web/src/app/api/v1/app/privacy/erasure/route';
+import { PUT as setConsent } from '../../apps/web/src/app/api/v1/app/consents/route';
 
 // Talk to Rugo needs the voice gateway configured; set before the container is first built.
 process.env.VOICE_TEST_ENABLED = 'true';
@@ -281,6 +282,47 @@ describe('customer app sign-in', () => {
       randomUUID(),
     );
     expect((await me(bearer(data.token))).status).toBe(401);
+  });
+
+  it('lets a customer allow and withdraw provider contact and messages, and nothing else', async () => {
+    const { data } = await signIn(newNumber());
+    const put = (purpose: string, granted: boolean) =>
+      setConsent(
+        new Request('http://localhost:3000/api/v1/app/consents', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${data.token}` },
+          body: JSON.stringify({ purpose, granted }),
+        }),
+      );
+    const granted = (await body<{ consents: Record<string, string> }>(await put('provider_contact', true))).data;
+    expect(granted.consents).toMatchObject({ service_delivery: 'granted', provider_contact: 'granted' });
+    const withdrawn = (await body<{ consents: Record<string, string> }>(await put('provider_contact', false))).data;
+    expect(withdrawn.consents.provider_contact).toBe('withdrawn');
+    expect((await put('service_delivery', false)).status).toBe(400);
+  });
+
+  it('shows staff the signed-in customer behind an app call, but never behind a phone call', async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    const [staff] = await db
+      .insert(schema.staffUsers)
+      .values({ name: 'operator', email: `${randomUUID()}@example.test`, role: 'operator' })
+      .returning();
+    const op = { actor: { type: 'staff' as const, id: staff?.id ?? '', role: 'operator' as const }, requestId: 'x' };
+    const start = (provider: string, ref: string) =>
+      uow.run(async (repos) => (await repos.conversations.start({ channel: 'phone', provider, sessionRef: ref })).id);
+    const app = await start('app', `${data.customerId}.${randomUUID()}`);
+    const viaPhone = await start('exotel', `${data.customerId}.${randomUUID()}`);
+    const forged = await start('app', `not-a-uuid.${randomUUID()}`);
+    const view = await container().conversations.get(op, app);
+    expect(view.appCustomer).toEqual({
+      id: data.customerId,
+      displayName: null,
+      verifiedPhone: phone,
+      providerContact: false,
+    });
+    expect((await container().conversations.get(op, viaPhone)).appCustomer).toBeNull();
+    expect((await container().conversations.get(op, forged)).appCustomer).toBeNull();
   });
 
   it('refuses customer privacy actions to staff', async () => {

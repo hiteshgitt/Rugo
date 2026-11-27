@@ -3,6 +3,14 @@ import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import type { UnitOfWork } from '../../shared/ports';
 import { currentConsents } from '../consent/consent';
+import { APP_NOTICE_VERSION } from '../app-auth/app-auth';
+
+/** Consents a customer may give or withdraw in the app. Keeping their details (service delivery) is withdrawn by
+ * deleting the account instead. */
+export const appConsentInput = z.strictObject({
+  purpose: z.enum(['provider_contact', 'messaging']),
+  granted: z.boolean(),
+});
 
 export const updateProfileInput = z.strictObject({
   displayName: z.string().trim().min(1).max(120).nullable().optional(),
@@ -58,6 +66,27 @@ export function createCustomerAppService(uow: UnitOfWork) {
         if (!(await repos.customers.lock(id))) throw new AppError('NOT_FOUND', 'Account not found');
         await repos.customers.update(id, change);
         await repos.audit.append(audit(ctx, 'customer.updated_in_app', 'customer', id));
+      });
+      return this.me(ctx);
+    },
+
+    async setConsent(ctx: RequestContext, input: unknown) {
+      const id = ownId(ctx);
+      const { purpose, granted } = appConsentInput.parse(input);
+      await uow.run(async (repos) => {
+        if (!(await repos.customers.lock(id))) throw new AppError('NOT_FOUND', 'Account not found');
+        const event = await repos.consents.append(id, {
+          purpose,
+          status: granted ? 'granted' : 'withdrawn',
+          channel: 'app',
+          noticeVersion: APP_NOTICE_VERSION,
+          evidenceRef: `app:${ctx.requestId}`,
+          recordedBy: `customer:${id}`,
+        });
+        await repos.audit.append({
+          ...audit(ctx, `consent.${granted ? 'granted' : 'withdrawn'}`, 'customer', id),
+          metadata: { consentId: event.id, purpose },
+        });
       });
       return this.me(ctx);
     },

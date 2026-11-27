@@ -3,10 +3,11 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import type { CallSummary } from './api';
 import { theme } from './theme';
-import { notedChips, styles } from './ui';
+import { Button, notedChips, styles } from './ui';
 
 /** One recent Talk to Rugo call: what Rugo noted, and what happens next. */
-export function CallCard({ call }: { call: CallSummary }) {
+/** `onAllowProviders`: shown when the customer has not yet let Rugo contact providers, which a visit needs. */
+export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllowProviders?: () => void }) {
   const chips = notedChips(call.noted);
   const linked = call.requestId;
   const body = (
@@ -45,6 +46,9 @@ export function CallCard({ call }: { call: CallSummary }) {
             ? 'Call in progress.'
             : 'A person at Rugo is creating your request and will update you here.'}
       </Text>
+      {onAllowProviders && !linked ? (
+        <Button title="Allow Rugo to contact providers" icon="checkmark-circle-outline" onPress={onAllowProviders} />
+      ) : null}
       <Text style={[styles.muted, { fontSize: 12 }]}>{new Date(call.startedAt).toLocaleString('en-IN')}</Text>
     </View>
   );

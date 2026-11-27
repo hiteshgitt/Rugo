@@ -54,12 +54,16 @@ export default function Home() {
   const [name, setName] = useState<string | null>(null);
   const [active, setActive] = useState<RequestSummary | null>(null);
   const [lastCall, setLastCall] = useState<CallSummary | null>(null);
+  const [providersAllowed, setProvidersAllowed] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       void api
         .me()
-        .then((p) => setName(p.displayName))
+        .then((p) => {
+          setName(p.displayName);
+          setProvidersAllowed(p.consents.provider_contact === 'granted');
+        })
         .catch(() => undefined);
       void api
         .requests()
@@ -102,7 +106,18 @@ export default function Home() {
         </View>
         {lastCall ? (
           <View style={{ marginTop: 28 }}>
-            <CallCard call={lastCall} />
+            <CallCard
+              call={lastCall}
+              {...(providersAllowed
+                ? {}
+                : {
+                    onAllowProviders: () =>
+                      void api
+                        .setConsent('provider_contact', true)
+                        .then(() => setProvidersAllowed(true))
+                        .catch(() => undefined),
+                  })}
+            />
           </View>
         ) : null}
         {active ? (

@@ -12,7 +12,11 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const { session, ctx } = await requireStaffPage();
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
-  const { conversation: c, turns } = await container()
+  const {
+    conversation: c,
+    turns,
+    appCustomer,
+  } = await container()
     .conversations.get(ctx, id.data)
     .catch((error: unknown) => {
       if (error instanceof AppError && error.code === 'NOT_FOUND') notFound();
@@ -25,10 +29,15 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       <h1 className="text-2xl font-semibold">
         {humanise(c.channel)} conversation <span className="badge">{humanise(c.state)}</span>{' '}
         {c.provider === 'simulated' && <span className="badge">Simulated</span>}
+        {c.provider === 'app' && <span className="badge">App</span>}
       </h1>
       <p className="my-4">
         {c.handoffReason ? `Handed over: ${humanise(c.handoffReason)}. ` : ''}Consent to keep: {humanise(c.consent)}.{' '}
-        {c.caller ? `Number given by the network: ${c.caller}. It does not prove who is calling.` : 'Number not kept.'}
+        {appCustomer
+          ? `App call from a signed-in customer: ${appCustomer.displayName ?? 'name not given yet'}, verified number ${appCustomer.verifiedPhone ?? 'unknown'}.`
+          : c.caller
+            ? `Number given by the network: ${c.caller}. It does not prove who is calling.`
+            : 'Number not kept.'}
       </p>
       {write && c.assignedTo === null && c.state !== 'ENDED' && <ClaimButton id={c.id} />}
       <h2 className="mt-6 mb-2 text-xl font-semibold">Draft, not confirmed</h2>

@@ -12,7 +12,8 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
   if (!can(ctx.actor, 'request:write')) redirect('/staff');
   const capabilities = (await container().requests.capabilities(ctx)).filter((c) => c.enabled);
   const id = z.uuid().safeParse((await searchParams).conversation);
-  const source = id.success ? (await container().conversations.get(ctx, id.data)).conversation : null;
+  const found = id.success ? await container().conversations.get(ctx, id.data) : null;
+  const source = found?.conversation ?? null;
   return (
     <>
       <StaffNav name={session.name} role={session.actor.role} />
@@ -21,7 +22,12 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
         <NewRequestForm
           conversation={
             source && source.requestId === null
-              ? { id: source.id, caller: source.caller ?? '', draft: source.draft }
+              ? {
+                  id: source.id,
+                  caller: source.caller ?? '',
+                  draft: source.draft,
+                  appCustomer: found?.appCustomer ?? null,
+                }
               : null
           }
           capabilities={capabilities.map((c) => ({ key: c.key, label: `${humanise(c.category)}, ${c.city}` }))}
