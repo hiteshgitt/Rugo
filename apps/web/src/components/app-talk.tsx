@@ -116,7 +116,9 @@ export function AppTalk() {
           </svg>
         )}
       </button>
-      <p className="mt-3 text-sm text-[#6A7180]">{onCall ? 'Tap to end' : 'Use headphones for the clearest call'}</p>
+      <p className="mt-3 text-sm text-[#6A7180]">
+        {onCall ? 'Tap to end' : status === 'ended' ? 'Tap to talk again' : 'Tap to start'}
+      </p>
     </div>
   );
 }

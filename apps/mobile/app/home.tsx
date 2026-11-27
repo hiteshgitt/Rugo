@@ -110,6 +110,10 @@ export default function Home() {
 
       {/* Bottom dock */}
       <View style={{ paddingHorizontal: 18, paddingBottom: 10, gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Ionicons name="headset-outline" size={15} color={theme.muted} />
+          <Text style={[styles.muted, { fontSize: 13 }]}>Use headphones for the clearest call</Text>
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
           <Chip icon="list-outline" label="My requests" onPress={() => router.push('/requests')} />
           <Chip icon="create-outline" label="My details" onPress={() => router.push('/profile')} />
