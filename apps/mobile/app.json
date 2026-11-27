@@ -27,7 +27,8 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-audio",
-      "expo-asset"
+      "expo-asset",
+      "expo-font"
     ],
     "scheme": "rugo",
     "experiments": {

@@ -1,14 +1,35 @@
-import type { ReactNode } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import type { ComponentProps, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { theme } from './theme';
 
+/** Kept for screens that still import it. */
 export const colors = {
-  ink: '#1b2a2f',
-  muted: '#5b6b70',
-  brand: '#16624f',
-  line: '#d6dfdc',
-  bg: '#f8faf9',
-  danger: '#a4302a',
+  ink: theme.ink,
+  muted: theme.muted,
+  brand: theme.accentInk,
+  line: theme.glassBorder,
+  bg: '#DDE4DD',
+  danger: theme.danger,
 };
+
+export function Backdrop({
+  children,
+  edges = ['top', 'bottom'],
+}: {
+  children: ReactNode;
+  edges?: ('top' | 'bottom')[];
+}) {
+  return (
+    <LinearGradient colors={theme.gradient} style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1 }} edges={edges}>
+        {children}
+      </SafeAreaView>
+    </LinearGradient>
+  );
+}
 
 export function Button({
   title,
@@ -16,26 +37,46 @@ export function Button({
   busy,
   kind = 'primary',
   disabled,
+  icon,
 }: {
   title: string;
   onPress(): void;
   busy?: boolean;
   kind?: 'primary' | 'quiet';
   disabled?: boolean;
+  icon?: ComponentProps<typeof Ionicons>['name'];
 }) {
   const quiet = kind === 'quiet';
+  const content = busy ? (
+    <ActivityIndicator color={quiet ? theme.accentInk : '#fff'} />
+  ) : (
+    <View style={styles.buttonRow}>
+      {icon ? <Ionicons name={icon} size={18} color={quiet ? theme.accentInk : '#fff'} /> : null}
+      <Text style={[styles.buttonText, quiet && { color: theme.accentInk }]}>{title}</Text>
+    </View>
+  );
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled || busy) }}
       disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, quiet && styles.quiet, (pressed || disabled) && { opacity: 0.6 }]}
+      style={({ pressed }) => [
+        { borderRadius: theme.radius.pill, overflow: 'hidden' },
+        (pressed || disabled) && { opacity: 0.6 },
+      ]}
     >
-      {busy ? (
-        <ActivityIndicator color={quiet ? colors.brand : '#fff'} />
+      {quiet ? (
+        <View style={[styles.button, styles.quiet]}>{content}</View>
       ) : (
-        <Text style={[styles.buttonText, quiet && { color: colors.brand }]}>{title}</Text>
+        <LinearGradient
+          colors={['#6E5CE8', '#9A8BF7']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.button}
+        >
+          {content}
+        </LinearGradient>
       )}
     </Pressable>
   );
@@ -45,7 +86,7 @@ export function Field({ label, ...input }: { label: string } & TextInputProps) {
   return (
     <View style={{ marginBottom: 16 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput style={styles.input} placeholderTextColor={colors.muted} {...input} />
+      <TextInput style={styles.input} placeholderTextColor={theme.muted} {...input} />
     </View>
   );
 }
@@ -73,36 +114,44 @@ const STATE_LABELS: Record<string, string> = {
   FAILED: 'Could not be completed',
 };
 export const stateLabel = (state: string) => STATE_LABELS[state] ?? state;
+export const isOpen = (state: string) => !['COMPLETED', 'CANCELLED', 'FAILED'].includes(state);
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 20, gap: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: colors.ink, marginBottom: 8 },
-  heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  body: { fontSize: 16, color: colors.ink, lineHeight: 22 },
-  muted: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-  label: { fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 6 },
+  title: { fontSize: 26, fontWeight: '700', color: theme.ink, marginBottom: 8 },
+  serif: { fontFamily: theme.serif, fontSize: 28, color: theme.inkSoft, textAlign: 'center' },
+  heading: { fontSize: 17, fontWeight: '600', color: theme.ink },
+  body: { fontSize: 16, color: theme.ink, lineHeight: 22 },
+  muted: { fontSize: 14, color: theme.muted, lineHeight: 20 },
+  label: { fontSize: 15, fontWeight: '600', color: theme.ink, marginBottom: 6 },
   input: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 18,
-    color: colors.ink,
-    backgroundColor: '#fff',
-  },
-  button: {
-    backgroundColor: colors.brand,
-    borderRadius: 10,
+    borderColor: theme.glassBorder,
+    borderRadius: 16,
+    paddingHorizontal: 16,
     paddingVertical: 14,
-    alignItems: 'center',
-    minHeight: 48,
-    justifyContent: 'center',
+    fontSize: 18,
+    color: theme.ink,
+    backgroundColor: theme.glassStrong,
   },
-  quiet: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.brand },
+  button: { paddingVertical: 15, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
+  buttonRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  quiet: {
+    backgroundColor: theme.glass,
+    borderWidth: 1,
+    borderColor: theme.glassBorder,
+    borderRadius: theme.radius.pill,
+  },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  card: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 6 },
-  error: { color: colors.danger, fontSize: 15, marginVertical: 8 },
+  card: {
+    backgroundColor: theme.glass,
+    borderRadius: theme.radius.card,
+    borderWidth: 1,
+    borderColor: theme.glassBorder,
+    padding: 18,
+    gap: 6,
+  },
+  error: { color: theme.danger, fontSize: 15, marginVertical: 8 },
 });

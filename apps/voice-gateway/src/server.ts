@@ -39,6 +39,17 @@ function basicAuthOk(req: IncomingMessage, secret: string | undefined): boolean 
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
+/** What the model is told about a signed-in app caller. The name comes from their own profile. */
+export function appCallerContext(name: string | null): string {
+  const clean = name
+    ?.replace(/[\p{C}"<>]/gu, '')
+    .trim()
+    .slice(0, 80);
+  return clean
+    ? `The caller is signed in to the Rugo app. Their name is ${clean}. Greet them by name once and do not ask for their name. Never ask for their phone number.`
+    : 'The caller is signed in to the Rugo app, but Rugo does not know their name yet. Ask for it naturally and record it with record_details. Never ask for their phone number.';
+}
+
 export function createGateway(o: GatewayOptions): Server {
   let active = 0;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -71,6 +82,15 @@ export function createGateway(o: GatewayOptions): Server {
       provider: ticket.kind === 'customer' ? 'app' : 'voice-test-live',
       sessionRef: `${ticket.id}.${ctx.requestId}`,
       caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
+      // App callers signed in with a verified number, so Rugo may use their name; phone-line callers never.
+      ...(ticket.kind === 'customer'
+        ? {
+            liveContext: appCallerContext(ticket.name),
+            rememberName: async (name: string) => {
+              await o.live.rememberCustomerName(ctx, ticket.id, name);
+            },
+          }
+        : {}),
       open: o.open,
       scriptAudio: o.scriptAudio,
       client: {

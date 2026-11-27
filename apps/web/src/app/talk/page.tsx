@@ -9,9 +9,13 @@ export const dynamic = 'force-dynamic';
 export default function TalkPage() {
   const available = container().voiceGateway !== null;
   return (
-    <main className="mx-auto max-w-xl px-5 py-6">
-      <h1 className="mb-3 text-2xl font-semibold">Talk to Rugo</h1>
-      {available ? <AppTalk /> : <p>Talking to Rugo in the app is not available yet. Please call Rugo instead.</p>}
+    <main>
+      <h1 className="sr-only">Talk to Rugo</h1>
+      {available ? (
+        <AppTalk />
+      ) : (
+        <p className="p-6">Talking to Rugo in the app is not available yet. Please call Rugo instead.</p>
+      )}
     </main>
   );
 }

@@ -17,7 +17,11 @@ export interface CallDeps {
   sessionRef: string;
   /** The caller's number. The browser test uses a made-up one. */
   caller: string;
-  open(mode: 'live' | 'transcribe', handlers: LiveHandlers): Promise<LiveSession>;
+  open(mode: 'live' | 'transcribe', handlers: LiveHandlers, options?: { context?: string }): Promise<LiveSession>;
+  /** Facts for the model about this caller (app callers only). */
+  liveContext?: string;
+  /** Saves a name the caller gave to their own profile (app callers only). */
+  rememberName?(name: string): Promise<void>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -143,15 +147,19 @@ export class Call {
     this.transcriber?.close();
     this.transcriber = null;
     await this.play(step.say);
-    this.model = await this.d.open('live', {
-      onCallerText: (t) => this.serial(() => this.callerPiece(t)),
-      onAgentText: (t) => this.serial(() => this.agentPiece(t)),
-      onAudio: (pcm) => this.serial(() => this.modelAudio(pcm)),
-      onToolCalls: (calls) => this.serial(() => this.tools(calls)),
-      onInterrupted: () => this.serial(() => this.interrupted()),
-      onTurnComplete: () => this.serial(() => this.turnComplete()),
-      onClose: () => this.serial(() => (this.phase === 'live' ? this.fail() : Promise.resolve())),
-    });
+    this.model = await this.d.open(
+      'live',
+      {
+        onCallerText: (t) => this.serial(() => this.callerPiece(t)),
+        onAgentText: (t) => this.serial(() => this.agentPiece(t)),
+        onAudio: (pcm) => this.serial(() => this.modelAudio(pcm)),
+        onToolCalls: (calls) => this.serial(() => this.tools(calls)),
+        onInterrupted: () => this.serial(() => this.interrupted()),
+        onTurnComplete: () => this.serial(() => this.turnComplete()),
+        onClose: () => this.serial(() => (this.phase === 'live' ? this.fail() : Promise.resolve())),
+      },
+      this.d.liveContext ? { context: this.d.liveContext } : undefined,
+    );
     this.phase = 'live';
     this.state();
   }
@@ -217,6 +225,8 @@ export class Call {
       if (call.name === 'record_details') {
         const { ok } = await this.d.live.updateDraft(this.d.ctx, this.id, call.args);
         if (ok) this.d.client.event({ type: 'draft', fields: call.args });
+        if (ok && typeof call.args.customerName === 'string')
+          await this.d.rememberName?.(call.args.customerName).catch(() => undefined);
         responses.push({
           id: call.id,
           name: call.name,

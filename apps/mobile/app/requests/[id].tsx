@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { api, ApiError, type Options, type QuoteOption, type RequestDetail } from '../../src/api';
-import { Button, Card, colors, ErrorText, Muted, rupees, stateLabel, styles } from '../../src/ui';
+import { Backdrop, Button, Card, colors, ErrorText, Muted, rupees, stateLabel, styles } from '../../src/ui';
 
 const FIELDS: Record<string, string> = {
   applianceType: 'AC type',
@@ -64,62 +64,64 @@ export default function RequestScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <ErrorText>{error}</ErrorText>
-      {detail && (
-        <>
-          <Text style={styles.title}>{detail.reference}</Text>
-          <Card>
-            <Text style={[styles.heading, { color: colors.brand }]}>{stateLabel(detail.state)}</Text>
-            {detail.booking?.start ? (
-              <Text style={styles.body}>
-                Visit: {new Date(detail.booking.start).toLocaleString('en-IN')}
-                {detail.booking.end ? ` to ${new Date(detail.booking.end).toLocaleTimeString('en-IN')}` : ''}
-              </Text>
-            ) : null}
-            <Muted>Updated {new Date(detail.updatedAt).toLocaleString('en-IN')}</Muted>
-          </Card>
-          <Card>
-            <Text style={styles.heading}>Your request</Text>
-            {Object.entries(FIELDS).map(([k, label]) =>
-              detail.requirements[k] ? (
-                <Text key={k} style={styles.body}>
-                  <Text style={{ fontWeight: '600' }}>{label}: </Text>
-                  {String(detail.requirements[k]).replaceAll('_', ' ')}
+    <Backdrop edges={['bottom']}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <ErrorText>{error}</ErrorText>
+        {detail && (
+          <>
+            <Text style={styles.title}>{detail.reference}</Text>
+            <Card>
+              <Text style={[styles.heading, { color: colors.brand }]}>{stateLabel(detail.state)}</Text>
+              {detail.booking?.start ? (
+                <Text style={styles.body}>
+                  Visit: {new Date(detail.booking.start).toLocaleString('en-IN')}
+                  {detail.booking.end ? ` to ${new Date(detail.booking.end).toLocaleTimeString('en-IN')}` : ''}
                 </Text>
-              ) : null,
-            )}
-          </Card>
-        </>
-      )}
-      {options?.open && options.options.length > 0 && !options.approved && (
-        <View style={{ gap: 12 }}>
-          <Text style={styles.heading}>Options for you</Text>
-          {options.options.map((q) => (
-            <Card key={q.quoteId}>
-              <Text style={styles.heading}>{q.businessName}</Text>
-              {q.locality ? <Muted>{q.locality}</Muted> : null}
-              <Text style={[styles.body, { fontSize: 20, fontWeight: '700' }]}>
-                {rupees(q.totalPaise)} {q.taxIncluded ? '(incl. tax)' : '(plus tax)'}
-              </Text>
-              <Text style={styles.body}>Includes: {q.includes}</Text>
-              <Text style={styles.body}>Available: {q.availability}</Text>
-              <Text style={styles.body}>Warranty: {q.warranty}</Text>
-              <Muted>Cancellation: {q.cancellationTerms}</Muted>
-              <Muted>Payment: {q.paymentTiming.replaceAll('_', ' ')}</Muted>
-              {q.simulated ? <Muted>Test option (not a real provider)</Muted> : null}
-              <View style={{ height: 8 }} />
-              <Button title="Choose this option" onPress={() => confirmApprove(q)} busy={busy === q.quoteId} />
+              ) : null}
+              <Muted>Updated {new Date(detail.updatedAt).toLocaleString('en-IN')}</Muted>
             </Card>
-          ))}
-        </View>
-      )}
-      {options?.approved && (
-        <Card>
-          <Text style={styles.heading}>You have chosen an option</Text>
-          <Muted>Rugo is arranging the visit and will update you here.</Muted>
-        </Card>
-      )}
-    </ScrollView>
+            <Card>
+              <Text style={styles.heading}>Your request</Text>
+              {Object.entries(FIELDS).map(([k, label]) =>
+                detail.requirements[k] ? (
+                  <Text key={k} style={styles.body}>
+                    <Text style={{ fontWeight: '600' }}>{label}: </Text>
+                    {String(detail.requirements[k]).replaceAll('_', ' ')}
+                  </Text>
+                ) : null,
+              )}
+            </Card>
+          </>
+        )}
+        {options?.open && options.options.length > 0 && !options.approved && (
+          <View style={{ gap: 12 }}>
+            <Text style={styles.heading}>Options for you</Text>
+            {options.options.map((q) => (
+              <Card key={q.quoteId}>
+                <Text style={styles.heading}>{q.businessName}</Text>
+                {q.locality ? <Muted>{q.locality}</Muted> : null}
+                <Text style={[styles.body, { fontSize: 20, fontWeight: '700' }]}>
+                  {rupees(q.totalPaise)} {q.taxIncluded ? '(incl. tax)' : '(plus tax)'}
+                </Text>
+                <Text style={styles.body}>Includes: {q.includes}</Text>
+                <Text style={styles.body}>Available: {q.availability}</Text>
+                <Text style={styles.body}>Warranty: {q.warranty}</Text>
+                <Muted>Cancellation: {q.cancellationTerms}</Muted>
+                <Muted>Payment: {q.paymentTiming.replaceAll('_', ' ')}</Muted>
+                {q.simulated ? <Muted>Test option (not a real provider)</Muted> : null}
+                <View style={{ height: 8 }} />
+                <Button title="Choose this option" onPress={() => confirmApprove(q)} busy={busy === q.quoteId} />
+              </Card>
+            ))}
+          </View>
+        )}
+        {options?.approved && (
+          <Card>
+            <Text style={styles.heading}>You have chosen an option</Text>
+            <Muted>Rugo is arranging the visit and will update you here.</Muted>
+          </Card>
+        )}
+      </ScrollView>
+    </Backdrop>
   );
 }

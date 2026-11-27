@@ -159,6 +159,34 @@ export function createLiveConversations(uow: UnitOfWork) {
       });
     },
 
+    /**
+     * App callers only (signed in with a verified number): saves the name they gave to their own profile, if the
+     * profile has none yet. Never overwrites a name, and never used for phone-line callers.
+     */
+    rememberCustomerName(ctx: RequestContext, customerId: string, name: string): Promise<boolean> {
+      const clean = name
+        .replace(/[\p{C}"<>]/gu, '')
+        .trim()
+        .slice(0, 80);
+      if (!clean) return Promise.resolve(false);
+      return uow.run(async (repos) => {
+        if (!(await repos.customers.lock(customerId))) return false;
+        const customer = await repos.customers.findById(customerId);
+        if (customer?.status !== 'active' || customer.displayName) return false;
+        await repos.customers.update(customerId, { displayName: clean });
+        await repos.audit.append({
+          actorType: ctx.actor.type,
+          actorId: ctx.actor.id,
+          action: 'customer.name_from_call',
+          objectType: 'customer',
+          objectId: customerId,
+          requestId: ctx.requestId,
+          metadata: {},
+        });
+        return true;
+      });
+    },
+
     end(ctx: RequestContext, id: string): Promise<void> {
       return uow.run(async (repos) => {
         const c = await repos.conversations.lock(id);
