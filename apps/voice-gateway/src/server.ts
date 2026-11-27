@@ -1,0 +1,172 @@
+import { verifyVoiceTicket } from '@rugo/config';
+import type { LiveConversations, RequestContext } from '@rugo/core';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { Chunker, resample } from './audio';
+import { Call, type CallDeps } from './call';
+
+/**
+ * Voice gateway server. Two kinds of caller reach the same Call logic:
+ * - `/live`: the staff browser test (16 kHz PCM in, 24 kHz PCM out, JSON events), with a one-minute ticket;
+ * - `/phone/exotel`: an Exotel Voicebot stream (16 kHz linear PCM both ways, JSON envelopes), with Basic auth.
+ */
+export interface GatewayOptions {
+  live: LiveConversations;
+  open: CallDeps['open'];
+  scriptAudio: CallDeps['scriptAudio'];
+  /** Origin browsers must connect from. */
+  origin: string;
+  ticketSecret: string;
+  /** Exotel stream password (user `rugo`). The phone route is off without it. */
+  exotelSecret?: string | undefined;
+  maxCalls: number;
+  log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
+}
+
+/** The browser test has no real caller; this made-up number is what consent records. */
+export const TEST_CALLER = '+919000000001';
+const MODEL_RATE = 24_000;
+const PHONE_RATE = 16_000;
+/** 100 ms of 16 kHz audio: Exotel wants multiples of 320 bytes and at least 3200. */
+const PHONE_CHUNK = 3_200;
+const END_MARK = 'rugo-end';
+
+function basicAuthOk(req: IncomingMessage, secret: string | undefined): boolean {
+  if (!secret) return false;
+  const expected = Buffer.from(`Basic ${Buffer.from(`rugo:${secret}`).toString('base64')}`);
+  const given = Buffer.from(req.headers.authorization ?? '');
+  return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+export function createGateway(o: GatewayOptions): Server {
+  let active = 0;
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+  const server = createServer((req, res) => {
+    const ok = req.url === '/health';
+    res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' }).end(ok ? 'ok' : '');
+  });
+
+  const ctxFor = (who: string): RequestContext => ({
+    actor: { type: 'system', id: `voice-gateway:${who}` },
+    requestId: randomUUID(),
+  });
+  const track = (ws: WebSocket): boolean => {
+    if (active >= o.maxCalls) {
+      ws.close(1013, 'busy');
+      return false;
+    }
+    active += 1;
+    ws.on('close', () => (active -= 1));
+    return true;
+  };
+
+  function browserCall(ws: WebSocket, staffId: string): void {
+    if (!track(ws)) return;
+    const ctx = ctxFor(staffId);
+    const call = new Call({
+      live: o.live,
+      ctx,
+      provider: 'voice-test-live',
+      sessionRef: `${staffId}.${ctx.requestId}`,
+      caller: TEST_CALLER,
+      open: o.open,
+      scriptAudio: o.scriptAudio,
+      client: {
+        audio: (pcm) => ws.readyState === ws.OPEN && ws.send(pcm, { binary: true }),
+        event: (e) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)),
+        close: () => ws.close(1000),
+      },
+      log: (m, d) => o.log('warn', m, { requestId: ctx.requestId, ...d }),
+    });
+    o.log('info', 'browser call started', { requestId: ctx.requestId });
+    ws.on('message', (data, binary) => {
+      if (binary) call.audio(Buffer.from(data as Buffer));
+      else if (String(data) === '{"type":"hangup"}') call.hangUp();
+    });
+    ws.on('close', () => call.hangUp());
+    call.start();
+  }
+
+  /** Exotel Voicebot applet. Closing the stream ends this step; the call flow's next step connects a person. */
+  function exotelCall(ws: WebSocket): void {
+    if (!track(ws)) return;
+    let streamSid = '';
+    let call: Call | null = null;
+    const chunker = new Chunker(PHONE_CHUNK);
+    let closing: NodeJS.Timeout | undefined;
+    const send = (message: Record<string, unknown>) =>
+      ws.readyState === ws.OPEN && ws.send(JSON.stringify({ ...message, stream_sid: streamSid }));
+    const media = (pcm: Buffer) => send({ event: 'media', media: { payload: pcm.toString('base64') } });
+
+    ws.on('message', (data) => {
+      let event: Record<string, unknown>;
+      try {
+        event = JSON.parse(String(data)) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (event.event === 'start') {
+        const start = (event.start ?? {}) as Record<string, unknown>;
+        streamSid = String(start.stream_sid ?? event.stream_sid ?? '');
+        const callSid = String(start.call_sid ?? '');
+        const from = String(start.from ?? '');
+        const ctx = ctxFor('exotel');
+        call = new Call({
+          live: o.live,
+          ctx,
+          provider: 'exotel',
+          sessionRef: callSid || streamSid,
+          caller: from,
+          open: o.open,
+          scriptAudio: o.scriptAudio,
+          client: {
+            audio: (pcm) => chunker.push(resample(pcm, MODEL_RATE, PHONE_RATE)).forEach(media),
+            event: (e) => {
+              if (e.type === 'clear') {
+                chunker.clear();
+                send({ event: 'clear' });
+              }
+            },
+            // Let the last line finish playing, then end the stream; Exotel's flow moves on.
+            close: () => {
+              const rest = chunker.flush();
+              if (rest) media(rest);
+              send({ event: 'mark', mark: { name: END_MARK } });
+              closing = setTimeout(() => ws.close(1000), 20_000);
+            },
+          },
+          log: (m, d) => o.log('warn', m, { requestId: ctx.requestId, ...d }),
+        });
+        o.log('info', 'phone call started', { requestId: ctx.requestId });
+        call.start();
+      } else if (event.event === 'media' && call) {
+        const payload = (event.media as { payload?: string } | undefined)?.payload;
+        if (payload) call.audio(Buffer.from(payload, 'base64'));
+      } else if (event.event === 'mark' && (event.mark as { name?: string } | undefined)?.name === END_MARK) {
+        clearTimeout(closing);
+        ws.close(1000);
+      } else if (event.event === 'stop') {
+        call?.hangUp();
+      }
+    });
+    ws.on('close', () => {
+      clearTimeout(closing);
+      call?.hangUp();
+    });
+  }
+
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://gateway');
+    if (url.pathname === '/live') {
+      const staffId = verifyVoiceTicket(o.ticketSecret, url.searchParams.get('ticket') ?? '');
+      if (req.headers.origin === o.origin && staffId)
+        return wss.handleUpgrade(req, socket, head, (ws) => browserCall(ws, staffId));
+    } else if (url.pathname === '/phone/exotel' && basicAuthOk(req, o.exotelSecret)) {
+      return wss.handleUpgrade(req, socket, head, (ws) => exotelCall(ws));
+    }
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+  });
+  server.on('close', () => wss.clients.forEach((c) => c.close(1001)));
+  return server;
+}

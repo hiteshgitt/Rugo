@@ -1,0 +1,169 @@
+import type { LiveHandlers, LiveSession } from '@rugo/adapters';
+import { createVoiceTicket } from '@rugo/config';
+import { createLiveConversations, SCRIPT } from '@rugo/core';
+import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
+import { eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { createGateway } from '../../apps/voice-gateway/src/server';
+import { appUrl } from '../support/database';
+
+const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
+const TICKETS = 'gateway-test-ticket-secret-000000000';
+const EXOTEL = 'gateway-test-exotel-secret-0000';
+const ORIGIN = 'http://localhost:3000';
+
+/** Fake Gemini sessions, newest last, so a test can drive the model and transcriber by hand. */
+const sessions: { mode: string; handlers: LiveHandlers; audio: Buffer[] }[] = [];
+const fakeOpen = async (mode: 'live' | 'transcribe', handlers: LiveHandlers): Promise<LiveSession> => {
+  const s = { mode, handlers, audio: [] as Buffer[] };
+  sessions.push(s);
+  return {
+    sendAudio: (p) => s.audio.push(p),
+    sendText: () => undefined,
+    sendToolResponses: () => undefined,
+    close: () => undefined,
+  };
+};
+const latest = (mode: string) => {
+  const s = sessions.filter((x) => x.mode === mode).at(-1);
+  if (!s) throw new Error(`no ${mode} session`);
+  return s;
+};
+
+let port = 0;
+const server = createGateway({
+  live: createLiveConversations(createUnitOfWork(db)),
+  open: fakeOpen,
+  // 0.3 s of 24 kHz audio for every fixed line.
+  scriptAudio: async () => Buffer.alloc(14_400),
+  origin: ORIGIN,
+  ticketSecret: TICKETS,
+  exotelSecret: EXOTEL,
+  maxCalls: 2,
+  log: () => undefined,
+});
+beforeAll(
+  () =>
+    new Promise<void>((resolve) =>
+      server.listen(0, () => ((port = (server.address() as AddressInfo).port), resolve())),
+    ),
+);
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await pool.end();
+});
+
+const until = async (check: () => boolean, ms = 3_000) => {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+/** Resolves with the HTTP status when the upgrade is refused, or 101 when it is accepted. */
+const status = (ws: WebSocket) =>
+  new Promise<number>((resolve) => {
+    ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+    ws.on('open', () => resolve(101));
+  });
+
+function exotel(password = EXOTEL) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/phone/exotel?sample-rate=16000`, {
+    headers: { authorization: `Basic ${Buffer.from(`rugo:${password}`).toString('base64')}` },
+  });
+  const received: Record<string, unknown>[] = [];
+  ws.on('message', (d) => received.push(JSON.parse(String(d)) as Record<string, unknown>));
+  ws.on('error', () => undefined);
+  return { ws, received };
+}
+
+describe('voice gateway', () => {
+  it('refuses phone streams without the right password, and browsers without a ticket and origin', async () => {
+    expect(await status(exotel('wrong-password-wrong-password').ws)).toBe(403);
+    const noTicket = new WebSocket(`ws://127.0.0.1:${port}/live`, { origin: ORIGIN });
+    noTicket.on('error', () => undefined);
+    expect(await status(noTicket)).toBe(403);
+    const ticket = encodeURIComponent(createVoiceTicket(TICKETS, 'staff-1'));
+    const wrongOrigin = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: 'https://evil.test' });
+    wrongOrigin.on('error', () => undefined);
+    expect(await status(wrongOrigin)).toBe(403);
+    const ok = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    const events: string[] = [];
+    ok.on('message', (d, binary) => !binary && events.push(String(d)));
+    expect(await status(ok)).toBe(101);
+    await until(() => events.some((e) => e.includes('"state":"consent"')));
+    ok.close();
+  });
+
+  it('runs a phone call: 100 ms chunks, consent from the real number, barge-in, then a clean handover', async () => {
+    const callSid = `CA${randomUUID().replaceAll('-', '')}`;
+    const { ws, received } = exotel();
+    await status(ws);
+    ws.send(JSON.stringify({ event: 'connected' }));
+    ws.send(
+      JSON.stringify({
+        event: 'start',
+        stream_sid: 'MZ1',
+        start: { stream_sid: 'MZ1', call_sid: callSid, from: '09812345678', media_format: { sample_rate: 16000 } },
+      }),
+    );
+    // The disclosure is sent as Exotel media in whole 100 ms chunks of 16 kHz audio.
+    await until(() => received.some((m) => m.event === 'media'));
+    const chunk = Buffer.from(
+      ((received.find((m) => m.event === 'media')?.media ?? {}) as { payload: string }).payload,
+      'base64',
+    );
+    expect(chunk.length).toBe(3_200);
+    expect(received.every((m) => m.stream_sid === 'MZ1')).toBe(true);
+
+    // Caller audio reaches the transcriber; "yes" gives consent and opens the model.
+    await until(() => sessions.some((s) => s.mode === 'transcribe'));
+    ws.send(
+      JSON.stringify({ event: 'media', stream_sid: 'MZ1', media: { payload: Buffer.alloc(3_200).toString('base64') } }),
+    );
+    await until(() => latest('transcribe').audio.length > 0);
+    latest('transcribe').handlers.onCallerText?.('हो');
+    await until(() => sessions.at(-1)?.mode === 'live');
+    const model = latest('live');
+
+    // The caller talks over the model: Exotel is told to clear queued audio.
+    model.handlers.onAudio?.(Buffer.alloc(9_600));
+    model.handlers.onInterrupted?.();
+    await until(() => received.some((m) => m.event === 'clear'));
+
+    // Danger: the fixed line plays, then an end mark; Exotel's mark closes the stream for the next flow step.
+    model.handlers.onCallerText?.('there is smoke from the AC');
+    await until(() => received.some((m) => m.event === 'mark'));
+    expect((received.find((m) => m.event === 'mark')?.mark as { name: string }).name).toBe('rugo-end');
+    const closed = new Promise((resolve) => ws.on('close', resolve));
+    ws.send(JSON.stringify({ event: 'mark', stream_sid: 'MZ1', mark: { name: 'rugo-end' } }));
+    await closed;
+
+    const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, callSid));
+    expect(row).toMatchObject({
+      provider: 'exotel',
+      consent: 'given',
+      caller: '+919812345678',
+      handoffReason: 'sensitive',
+    });
+    const turns = await db
+      .select()
+      .from(schema.conversationTurns)
+      .where(eq(schema.conversationTurns.conversationId, row?.id ?? ''));
+    expect(turns.map((t) => t.text)).toContain(SCRIPT.danger);
+  });
+
+  it('turns callers away politely when every line is busy', async () => {
+    const a = exotel();
+    const b = exotel();
+    await Promise.all([status(a.ws), status(b.ws)]);
+    const c = exotel();
+    const code = await new Promise<number>((resolve) => c.ws.on('close', (n) => resolve(n)));
+    expect(code).toBe(1013);
+    a.ws.close();
+    b.ws.close();
+  });
+});

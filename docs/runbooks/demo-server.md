@@ -28,8 +28,8 @@ Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mod
 The staff voice test is on (`VOICE_TEST_ENABLED=true` and `GEMINI_API_KEY` added to `app.env` by hand; see
 [voice test](voice-test.md)). Free-tier Gemini: test speech only.
 
-If SSH times out, the office IP has probably changed: update the port 22 rule in `rugo-sl` (Oracle) to the new
-address.
+SSH is allowed from both office IPs (27.107.42.238 and 103.182.146.9; the office switches between two lines). If it
+times out, check the current IP and update the port 22 rules in `rugo-sl` (Oracle).
 
 ## Deploy a new version
 
