@@ -111,6 +111,8 @@ export interface RequestRepository {
   /** Row lock for the rest of the transaction. */
   lock(id: string): Promise<ServiceRequest | null>;
   list(filter: { open: boolean }): Promise<ServiceRequest[]>;
+  /** A customer's own requests, newest first. */
+  listByCustomer(customerId: string): Promise<ServiceRequest[]>;
   /** Applies a change and increments the version. */
   update(
     id: string,
