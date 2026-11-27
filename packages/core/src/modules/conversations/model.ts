@@ -99,6 +99,8 @@ export interface ConversationRepository {
   lock(id: string): Promise<Conversation | null>;
   find(id: string): Promise<Conversation | null>;
   list(): Promise<Conversation[]>;
+  /** A signed-in customer's own app calls (session refs start with their id), newest first. */
+  listAppCalls(customerId: string): Promise<Conversation[]>;
   /** Applies a change and increments the version. */
   update(
     id: string,

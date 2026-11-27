@@ -12,6 +12,10 @@ import { GET as myRequest } from '../../apps/web/src/app/api/v1/app/requests/[id
 import { container } from '../../apps/web/src/server/container';
 import { POST as voiceTicket } from '../../apps/web/src/app/api/v1/app/voice-ticket/route';
 import { verifyCallTicket } from '@rugo/config';
+import { GET as myCalls } from '../../apps/web/src/app/api/v1/app/calls/route';
+import { GET as myPrivacy } from '../../apps/web/src/app/api/v1/app/privacy/route';
+import { POST as exportMine } from '../../apps/web/src/app/api/v1/app/privacy/export/route';
+import { POST as eraseMine } from '../../apps/web/src/app/api/v1/app/privacy/erasure/route';
 
 // Talk to Rugo needs the voice gateway configured; set before the container is first built.
 process.env.VOICE_TEST_ENABLED = 'true';
@@ -220,6 +224,69 @@ describe('customer app sign-in', () => {
     });
     for (const place of [{ lat: 18.5 }, { pinCode: '12345' }, { area: 'x'.repeat(61) }])
       expect((await voiceTicket(post({ place }, { authorization: `Bearer ${data.token}` }))).status).toBe(400);
+  });
+
+  it("shows a customer their own app calls only: not someone else's, not phone-line calls from their number", async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    const other = await signIn(newNumber());
+    const call = async (provider: string, ref: string, draft: object) =>
+      uow.run(async (repos) => {
+        const c = await repos.conversations.start({ channel: 'phone', provider, sessionRef: ref });
+        await repos.conversations.update(c.id, { consent: 'given', caller: phone, draft });
+        return c.id;
+      });
+    const mine = await call('app', `${data.customerId}.${randomUUID()}`, { locality: 'Baner', issue: 'not_cooling' });
+    await call('app', `${other.data.customerId}.${randomUUID()}`, { locality: 'Kothrud' });
+    await call('exotel', `CA${randomUUID()}`, { locality: 'Aundh' });
+    const auth = { authorization: `Bearer ${data.token}` };
+    const list = (
+      await body<{ id: string; noted: Record<string, string> }[]>(
+        await myCalls(new Request('http://localhost:3000/api/v1/app/calls', { headers: auth })),
+      )
+    ).data;
+    expect(list.map((c) => c.id)).toEqual([mine]);
+    expect(list[0]?.noted).toEqual({ locality: 'Baner', issue: 'not_cooling' });
+  });
+
+  it('lets a customer download their data at once, and keeps a record of it', async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    const auth = { authorization: `Bearer ${data.token}` };
+    const exported = await exportMine(post({}, auth));
+    expect(exported.status).toBe(200);
+    expect(JSON.stringify((await body<unknown>(exported)).data)).toContain(phone);
+    const requests = (
+      await body<{ kind: string; state: string }[]>(
+        await myPrivacy(new Request('http://localhost:3000/api/v1/app/privacy', { headers: auth })),
+      )
+    ).data;
+    expect(requests).toEqual([expect.objectContaining({ kind: 'access', state: 'COMPLETED' })]);
+  });
+
+  it('lets a customer ask for deletion once; staff complete it and the app is signed out', async () => {
+    const { data } = await signIn(newNumber());
+    const auth = { authorization: `Bearer ${data.token}` };
+    const first = (await body<{ id: string; alreadyRequested: boolean }>(await eraseMine(post({}, auth)))).data;
+    const again = (await body<{ id: string; alreadyRequested: boolean }>(await eraseMine(post({}, auth)))).data;
+    expect(first.alreadyRequested).toBe(false);
+    expect(again).toEqual({ id: first.id, alreadyRequested: true });
+    const [admin] = await db
+      .insert(schema.staffUsers)
+      .values({ name: 'admin', email: `${randomUUID()}@example.test`, role: 'admin' })
+      .returning();
+    await container().privacy.erase(
+      { actor: { type: 'staff', id: admin?.id ?? '', role: 'admin' }, requestId: randomUUID() },
+      first.id,
+      randomUUID(),
+    );
+    expect((await me(bearer(data.token))).status).toBe(401);
+  });
+
+  it('refuses customer privacy actions to staff', async () => {
+    const staff = { actor: { type: 'staff' as const, id: randomUUID(), role: 'admin' as const }, requestId: 'x' };
+    await expect(container().privacy.exportForCustomer(staff)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(container().privacy.requestErasureByCustomer(staff)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('test numbers use a fixed code and send nothing; other numbers wait for a sender', async () => {

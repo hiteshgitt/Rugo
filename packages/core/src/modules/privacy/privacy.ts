@@ -78,6 +78,11 @@ export function createPrivacyService(uow: UnitOfWork) {
     return p;
   }
 
+  const ownCustomer = (ctx: RequestContext) => {
+    if (ctx.actor.type !== 'customer') throw new AppError('FORBIDDEN', 'Customers only');
+    return ctx.actor.id;
+  };
+
   return {
     open(ctx: RequestContext, customerId: string, input: z.infer<typeof openPrivacyInput>, key: string | null) {
       assertCan(ctx.actor, 'request:write');
@@ -91,6 +96,60 @@ export function createPrivacyService(uow: UnitOfWork) {
           await audit(repos, ctx, 'privacy.opened', opened.id, { kind: input.kind });
           return opened;
         },
+      );
+    },
+
+    /**
+     * The signed-in app customer downloads their own data at once. They proved their number with a one-time code,
+     * so the request is opened, answered and closed together, and kept as evidence. Not idempotency-keyed: the
+     * response is personal data and must not be stored again.
+     */
+    async exportForCustomer(ctx: RequestContext) {
+      const customerId = ownCustomer(ctx);
+      return uow.run(async (repos) => {
+        const customer = await repos.customers.findById(customerId);
+        if (customer?.status !== 'active') throw new AppError('NOT_FOUND', 'Account not found');
+        const opened = await repos.privacy.open({
+          customerId,
+          kind: 'access',
+          identityEvidenceRef: 'app-sign-in:otp',
+          openedBy: `customer:${customerId}`,
+        });
+        const data = await repos.privacy.export(customerId);
+        await repos.privacy.close(opened.id, 'COMPLETED', null);
+        await audit(repos, ctx, 'privacy.exported', opened.id, { by: 'customer' });
+        return data;
+      });
+    },
+
+    /** The signed-in app customer asks for their account to be deleted. Staff carry it out, as for any erasure. */
+    async requestErasureByCustomer(ctx: RequestContext) {
+      const customerId = ownCustomer(ctx);
+      return uow.run(async (repos) => {
+        const customer = await repos.customers.findById(customerId);
+        if (customer?.status !== 'active') throw new AppError('NOT_FOUND', 'Account not found');
+        const open = (await repos.privacy.list()).find(
+          (p) => p.customerId === customerId && p.kind === 'erasure' && p.state === 'OPEN',
+        );
+        if (open) return { id: open.id, alreadyRequested: true };
+        const opened = await repos.privacy.open({
+          customerId,
+          kind: 'erasure',
+          identityEvidenceRef: 'app-sign-in:otp',
+          openedBy: `customer:${customerId}`,
+        });
+        await audit(repos, ctx, 'privacy.opened', opened.id, { kind: 'erasure', by: 'customer' });
+        return { id: opened.id, alreadyRequested: false };
+      });
+    },
+
+    /** The customer's own privacy requests, for the app. */
+    async listForCustomer(ctx: RequestContext) {
+      const customerId = ownCustomer(ctx);
+      return uow.run(async (repos) =>
+        (await repos.privacy.list())
+          .filter((p) => p.customerId === customerId)
+          .map(({ id, kind, state, createdAt, closedAt }) => ({ id, kind, state, createdAt, closedAt })),
       );
     },
 

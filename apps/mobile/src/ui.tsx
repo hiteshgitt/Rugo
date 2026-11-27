@@ -114,6 +114,24 @@ const STATE_LABELS: Record<string, string> = {
   FAILED: 'Could not be completed',
 };
 export const stateLabel = (state: string) => STATE_LABELS[state] ?? state;
+
+const NOTED_LABELS: Record<string, Record<string, string>> = {
+  applianceType: { split: 'Split AC', window: 'Window AC', cassette: 'Cassette AC', unknown: 'AC' },
+  issue: {
+    not_cooling: 'Not cooling',
+    water_leak: 'Water leak',
+    noise: 'Noise',
+    not_starting: 'Not starting',
+    servicing: 'Servicing',
+    other: 'Other problem',
+  },
+};
+/** What Rugo noted on a call, as short readable chips. */
+export function notedChips(noted: Record<string, string>): string[] {
+  return ['applianceType', 'issue', 'locality', 'pinCode', 'preferredTime']
+    .map((k) => (noted[k] ? (NOTED_LABELS[k]?.[noted[k]] ?? noted[k]) : ''))
+    .filter(Boolean);
+}
 export const isOpen = (state: string) => !['COMPLETED', 'CANCELLED', 'FAILED'].includes(state);
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 

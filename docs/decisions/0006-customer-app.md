@@ -28,6 +28,17 @@ started by phone shows in the app and the other way round.
   (10 free a day) → later WhatsApp. Then passkeys or biometrics so customers rarely need a code. Until then only
   `APP_TEST_PHONES` (fixed `APP_TEST_CODE`, made-up data) and local development can sign in.
 
+## Built since
+
+- **Talk to Rugo** in the app (WebView to `/talk`, live voice gateway). Signed-in callers with account consent skip
+  the spoken consent question (lawyer brief Q27); Rugo greets by name in the profile language; name and PIN code fill
+  empty profile fields; the phone's area, city and PIN code (never coordinates) help confirm the address.
+- **Recent calls** in the app: the customer's own app calls from the last 30 days and what Rugo noted, until an
+  operator turns one into a request. Phone-line calls are never shown, since a number does not prove who called.
+- **Privacy self-service:** "Download my data" answers an access request at once (the customer proved their number
+  with a one-time code) and records it as completed; "Delete my account" opens an erasure request that staff complete
+  through the usual checks, which also ends every app session.
+
 ## Not in the app
 
 - **No wallet or stored balance.** Likely an RBI prepaid payment instrument; needs a licensed partner and the
