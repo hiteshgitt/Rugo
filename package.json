@@ -36,6 +36,7 @@
     "@rugo/db": "workspace:*",
     "@types/node": "24",
     "@types/pg": "8.23.1",
+    "@types/ws": "^8.18.2",
     "better-auth": "1.7.28",
     "drizzle-orm": "0.45.4",
     "eslint": "^9.39.5",
@@ -45,6 +46,7 @@
     "tsx": "4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.0"
   }
 }
