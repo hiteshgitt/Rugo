@@ -1,4 +1,4 @@
-import { verifyVoiceTicket } from '@rugo/config';
+import { verifyCallTicket, type CallTicket } from '@rugo/config';
 import type { LiveConversations, RequestContext } from '@rugo/core';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -61,15 +61,16 @@ export function createGateway(o: GatewayOptions): Server {
     return true;
   };
 
-  function browserCall(ws: WebSocket, staffId: string): void {
+  /** Browser audio: the staff voice test, or a signed-in customer in the app (their verified number is the caller). */
+  function browserCall(ws: WebSocket, ticket: CallTicket): void {
     if (!track(ws)) return;
-    const ctx = ctxFor(staffId);
+    const ctx = ctxFor(ticket.kind === 'customer' ? `customer:${ticket.id}` : ticket.id);
     const call = new Call({
       live: o.live,
       ctx,
-      provider: 'voice-test-live',
-      sessionRef: `${staffId}.${ctx.requestId}`,
-      caller: TEST_CALLER,
+      provider: ticket.kind === 'customer' ? 'app' : 'voice-test-live',
+      sessionRef: `${ticket.id}.${ctx.requestId}`,
+      caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
       open: o.open,
       scriptAudio: o.scriptAudio,
       client: {
@@ -79,7 +80,9 @@ export function createGateway(o: GatewayOptions): Server {
       },
       log: (m, d) => o.log('warn', m, { requestId: ctx.requestId, ...d }),
     });
-    o.log('info', 'browser call started', { requestId: ctx.requestId });
+    o.log('info', ticket.kind === 'customer' ? 'app call started' : 'browser call started', {
+      requestId: ctx.requestId,
+    });
     ws.on('message', (data, binary) => {
       if (binary) call.audio(Buffer.from(data as Buffer));
       else if (String(data) === '{"type":"hangup"}') call.hangUp();
@@ -159,9 +162,9 @@ export function createGateway(o: GatewayOptions): Server {
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://gateway');
     if (url.pathname === '/live') {
-      const staffId = verifyVoiceTicket(o.ticketSecret, url.searchParams.get('ticket') ?? '');
-      if (req.headers.origin === o.origin && staffId)
-        return wss.handleUpgrade(req, socket, head, (ws) => browserCall(ws, staffId));
+      const ticket = verifyCallTicket(o.ticketSecret, url.searchParams.get('ticket') ?? '');
+      if (req.headers.origin === o.origin && ticket)
+        return wss.handleUpgrade(req, socket, head, (ws) => browserCall(ws, ticket));
     } else if (url.pathname === '/phone/exotel' && basicAuthOk(req, o.exotelSecret)) {
       return wss.handleUpgrade(req, socket, head, (ws) => exotelCall(ws));
     }

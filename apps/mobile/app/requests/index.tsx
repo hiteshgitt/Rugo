@@ -57,8 +57,9 @@ export default function Requests() {
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 8 }}>
             <ErrorText>{error}</ErrorText>
+            <Button title="Talk to Rugo" onPress={() => router.push('/talk')} />
             {supportPhone ? (
-              <Button title="Call Rugo" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
+              <Button title="Call Rugo" kind="quiet" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
             ) : null}
           </View>
         }

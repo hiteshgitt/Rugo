@@ -22,6 +22,9 @@ a code sender (Truecaller, then Firebase) is connected. Made-up data only.
 - My requests: status of every request, including ones made by phone.
 - Request: details, visit time, and the options to choose from when quotes are ready.
 - My details: name, city, PIN code, language; sign out.
+- Talk to Rugo: live voice inside the app. A WebView opens `/talk` on the server; the page asks the app for a
+  one-minute call ticket for the signed-in customer (the app's session token never enters the page). The call is
+  recorded under the customer's verified number. Later this can move to expo-audio's native stream API.
 
 ## Checks
 
@@ -32,4 +35,7 @@ npx expo export --platform android   # proves the app bundles
 ```
 
 This folder is outside the pnpm workspace (its own `npm install`), because React Native does not work well with
-pnpm's isolated layout. Not yet built: in-app "Talk to Rugo" voice, in-app privacy requests, a real code sender.
+pnpm's isolated layout. Not yet built: in-app privacy requests, a real code sender.
+
+Known: `npm audit` reports 3 moderate advisories in Expo's build tooling (minimatch via @expo/fingerprint), not
+in app code; the suggested fix downgrades Expo, so they are accepted until Expo updates.

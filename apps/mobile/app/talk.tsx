@@ -1,0 +1,64 @@
+import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
+import { api, API_URL, ApiError } from '../src/api';
+import { Button, Muted, styles } from '../src/ui';
+
+interface WebViewHandle {
+  injectJavaScript(script: string): void;
+}
+// react-native-webview 14's typings default the class generic to `undefined`, which makes every prop `never`.
+const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebViewHandle> }>;
+
+/**
+ * Talk to Rugo inside the app. The Rugo voice page runs in a WebView and asks the app for a one-minute call ticket
+ * for the signed-in customer; the app's session token never enters the page.
+ */
+export default function Talk() {
+  const view = useRef<WebViewHandle>(null);
+  const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
+
+  useEffect(() => {
+    void requestRecordingPermissionsAsync().then(({ granted }) => setMic(granted ? 'granted' : 'denied'));
+  }, []);
+
+  async function onMessage(event: WebViewMessageEvent) {
+    if (event.nativeEvent.data !== 'ticket') return;
+    let reply: object;
+    try {
+      reply = await api.voiceTicket();
+    } catch (e) {
+      reply = { error: e instanceof ApiError ? e.message : 'Could not start the call' };
+    }
+    view.current?.injectJavaScript(`window.__rugoTicket && window.__rugoTicket(${JSON.stringify(reply)}); true;`);
+  }
+
+  if (mic === 'asking')
+    return (
+      <View style={[styles.screen, { justifyContent: 'center' }]}>
+        <ActivityIndicator />
+      </View>
+    );
+  if (mic === 'denied')
+    return (
+      <View style={[styles.screen, styles.content]}>
+        <Text style={styles.heading}>Microphone needed</Text>
+        <Muted>To talk to Rugo, allow the microphone for this app in your phone's settings.</Muted>
+        <Button title="Open settings" onPress={() => void Linking.openSettings()} />
+      </View>
+    );
+  return (
+    <Web
+      ref={view}
+      source={{ uri: `${API_URL}/talk` }}
+      onMessage={(e) => void onMessage(e)}
+      originWhitelist={[API_URL]}
+      mediaPlaybackRequiresUserAction={false}
+      allowsInlineMediaPlayback
+      mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
+      javaScriptEnabled
+      style={styles.screen}
+    />
+  );
+}
