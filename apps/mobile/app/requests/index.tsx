@@ -2,7 +2,8 @@ import { Link, Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
 import Constants from 'expo-constants';
-import { api, ApiError, type RequestSummary } from '../../src/api';
+import { api, ApiError, type CallSummary, type RequestSummary } from '../../src/api';
+import { CallCard } from '../../src/call-card';
 import { useAuth } from '../../src/auth';
 import { Backdrop, Button, Card, colors, ErrorText, Muted, stateLabel, styles } from '../../src/ui';
 
@@ -11,13 +12,16 @@ const supportPhone = (Constants.expoConfig?.extra?.supportPhone as string | unde
 export default function Requests() {
   const { signedIn } = useAuth();
   const [items, setItems] = useState<RequestSummary[] | null>(null);
+  const [calls, setCalls] = useState<CallSummary[]>([]);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setError('');
-      setItems(await api.requests());
+      const [requests, recent] = await Promise.all([api.requests(), api.calls().catch(() => [])]);
+      setItems(requests);
+      setCalls(recent.filter((c) => !c.requestId));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load your requests');
     }
@@ -49,6 +53,11 @@ export default function Requests() {
           <View style={{ gap: 12, marginBottom: 8 }}>
             <ErrorText>{error}</ErrorText>
             <Button title="Talk to Rugo" onPress={() => router.push('/talk')} />
+            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Recent calls</Text> : null}
+            {calls.map((c) => (
+              <CallCard key={c.id} call={c} />
+            ))}
+            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Requests</Text> : null}
             {supportPhone ? (
               <Button title="Call Rugo" kind="quiet" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
             ) : null}

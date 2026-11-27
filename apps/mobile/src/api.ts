@@ -97,6 +97,21 @@ export interface Options {
   options: QuoteOption[];
 }
 
+export interface CallSummary {
+  id: string;
+  startedAt: string;
+  state: 'ACTIVE' | 'HANDOFF' | 'ENDED';
+  handedOver: boolean;
+  noted: Record<string, string>;
+  requestId: string | null;
+}
+export interface PrivacyRequestSummary {
+  id: string;
+  kind: 'access' | 'correction' | 'erasure';
+  state: 'OPEN' | 'COMPLETED' | 'REJECTED';
+  createdAt: string;
+}
+
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
@@ -123,6 +138,11 @@ export const api = {
       body: JSON.stringify(place ? { place } : {}),
     }),
   requests: () => call<RequestSummary[]>('/requests'),
+  calls: () => call<CallSummary[]>('/calls'),
+  privacyRequests: () => call<PrivacyRequestSummary[]>('/privacy'),
+  exportData: () => call<Record<string, unknown>>('/privacy/export', { method: 'POST', body: '{}' }),
+  requestErasure: () =>
+    call<{ id: string; alreadyRequested: boolean }>('/privacy/erasure', { method: 'POST', body: '{}' }),
   request: (id: string) => call<RequestDetail>(`/requests/${id}`),
   options: (id: string) => call<Options>(`/requests/${id}/options`),
   approve: (id: string, quote: QuoteOption, idempotencyKey: string) =>

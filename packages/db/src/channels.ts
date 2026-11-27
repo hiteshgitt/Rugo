@@ -60,6 +60,15 @@ export function conversationRepository(tx: Tx): ConversationRepository {
       return row ? toConversation(row) : null;
     },
     list: async () => (await tx.select().from(c).orderBy(desc(c.startedAt)).limit(100)).map(toConversation),
+    listAppCalls: async (customerId) =>
+      (
+        await tx
+          .select()
+          .from(c)
+          .where(and(eq(c.provider, 'app'), sql`starts_with(${c.sessionRef}, ${`${customerId}.`})`))
+          .orderBy(desc(c.startedAt))
+          .limit(20)
+      ).map(toConversation),
     update: async (id, change) =>
       toConversation(
         one(

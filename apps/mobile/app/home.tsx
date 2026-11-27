@@ -3,7 +3,8 @@ import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { api, type RequestSummary } from '../src/api';
+import { api, type CallSummary, type RequestSummary } from '../src/api';
+import { CallCard } from '../src/call-card';
 import { Orb } from '../src/orb';
 import { theme } from '../src/theme';
 import { Backdrop, isOpen, stateLabel, styles } from '../src/ui';
@@ -52,6 +53,7 @@ function Chip({
 export default function Home() {
   const [name, setName] = useState<string | null>(null);
   const [active, setActive] = useState<RequestSummary | null>(null);
+  const [lastCall, setLastCall] = useState<CallSummary | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,6 +64,15 @@ export default function Home() {
       void api
         .requests()
         .then((list) => setActive(list.find((r) => isOpen(r.state)) ?? null))
+        .catch(() => undefined);
+      // A call from the last day that has not become a request yet.
+      void api
+        .calls()
+        .then((calls) =>
+          setLastCall(
+            calls.find((c) => !c.requestId && Date.now() - new Date(c.startedAt).getTime() < 24 * 60 * 60_000) ?? null,
+          ),
+        )
         .catch(() => undefined);
     }, []),
   );
@@ -89,6 +100,11 @@ export default function Home() {
             Tell Rugo about your AC in Marathi, Hindi or English. A person at Rugo arranges the visit.
           </Text>
         </View>
+        {lastCall ? (
+          <View style={{ marginTop: 28 }}>
+            <CallCard call={lastCall} />
+          </View>
+        ) : null}
         {active ? (
           <Pressable
             accessibilityRole="link"

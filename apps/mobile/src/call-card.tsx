@@ -1,0 +1,61 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import type { CallSummary } from './api';
+import { theme } from './theme';
+import { notedChips, styles } from './ui';
+
+/** One recent Talk to Rugo call: what Rugo noted, and what happens next. */
+export function CallCard({ call }: { call: CallSummary }) {
+  const chips = notedChips(call.noted);
+  const linked = call.requestId;
+  const body = (
+    <View style={[styles.card, { gap: 10 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ionicons name="mic-outline" size={18} color={theme.accentInk} />
+        <Text style={[styles.heading, { flex: 1 }]}>
+          {linked ? 'Your request is ready' : 'Rugo noted your request'}
+        </Text>
+        {linked ? <Ionicons name="chevron-forward" size={20} color={theme.muted} /> : null}
+      </View>
+      {chips.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {chips.map((c) => (
+            <Text
+              key={c}
+              style={{
+                fontSize: 13,
+                color: theme.inkSoft,
+                backgroundColor: theme.glassStrong,
+                borderRadius: 999,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                overflow: 'hidden',
+              }}
+            >
+              {c}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      <Text style={styles.muted}>
+        {linked
+          ? 'Tap to see its status.'
+          : call.state === 'ACTIVE'
+            ? 'Call in progress.'
+            : 'A person at Rugo is creating your request and will update you here.'}
+      </Text>
+      <Text style={[styles.muted, { fontSize: 12 }]}>{new Date(call.startedAt).toLocaleString('en-IN')}</Text>
+    </View>
+  );
+  return linked ? (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => router.push({ pathname: '/requests/[id]', params: { id: linked } })}
+    >
+      {body}
+    </Pressable>
+  ) : (
+    body
+  );
+}

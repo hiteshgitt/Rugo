@@ -80,6 +80,27 @@ export function createCustomerAppService(uow: UnitOfWork) {
       });
     },
 
+    /**
+     * The customer's own app calls from the last 30 days: what Rugo noted and whether a request was made from it.
+     * Phone-line calls are not shown: a number does not prove who called.
+     */
+    async myCalls(ctx: RequestContext) {
+      const id = ownId(ctx);
+      return uow.run(async (repos) => {
+        const since = Date.now() - 30 * 24 * 60 * 60_000;
+        return (await repos.conversations.listAppCalls(id))
+          .filter((c) => c.startedAt.getTime() >= since)
+          .map((c) => ({
+            id: c.id,
+            startedAt: c.startedAt,
+            state: c.state,
+            handedOver: c.handoffReason !== null,
+            noted: c.draft,
+            requestId: c.requestId,
+          }));
+      });
+    },
+
     async myRequest(ctx: RequestContext, requestId: string) {
       const id = ownId(ctx);
       return uow.run(async (repos) => {
