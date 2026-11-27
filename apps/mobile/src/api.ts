@@ -139,6 +139,8 @@ export const api = {
     }),
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),
+  setConsent: (purpose: 'provider_contact' | 'messaging', granted: boolean) =>
+    call<Profile>('/consents', { method: 'PUT', body: JSON.stringify({ purpose, granted }) }),
   privacyRequests: () => call<PrivacyRequestSummary[]>('/privacy'),
   exportData: () => call<Record<string, unknown>>('/privacy/export', { method: 'POST', body: '{}' }),
   requestErasure: () =>

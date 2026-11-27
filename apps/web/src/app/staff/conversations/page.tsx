@@ -24,6 +24,7 @@ export default async function ConversationsPage() {
               <span className="badge">{humanise(c.state)}</span>
               {c.handoffReason && <span>{humanise(c.handoffReason)}</span>}
               {c.provider === 'simulated' && <span className="badge">Simulated</span>}
+              {c.provider === 'app' && <span className="badge">App</span>}
             </Link>
           </li>
         ))}
