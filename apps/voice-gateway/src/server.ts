@@ -21,6 +21,8 @@ export interface GatewayOptions {
   /** Exotel stream password (user `rugo`). The phone route is off without it. */
   exotelSecret?: string | undefined;
   maxCalls: number;
+  /** Google Places search, when a Maps key is configured. */
+  searchPlaces?: CallDeps['searchPlaces'];
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -111,6 +113,7 @@ export function createGateway(o: GatewayOptions): Server {
       caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
       // App callers signed in with a verified number, so Rugo may use what their own account holds; phone callers never.
       ...(ticket.kind === 'customer' ? { liveContext: appCallerContext(ticket), appCustomer: { id: ticket.id } } : {}),
+      ...(o.searchPlaces ? { searchPlaces: o.searchPlaces } : {}),
       open: o.open,
       scriptAudio: o.scriptAudio,
       client: {

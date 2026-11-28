@@ -7,7 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import type { LiveHandlers, LiveSession, ToolCall } from '@rugo/adapters';
+import type { LiveHandlers, LiveSession, PlaceResult, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
 export interface CallDeps {
@@ -25,6 +25,8 @@ export interface CallDeps {
    * name and PIN code they give are saved to their own empty profile fields.
    */
   appCustomer?: { id: string };
+  /** Google Places search. Without it the model is told search is unavailable. */
+  searchPlaces?(query: string): Promise<PlaceResult[]>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -38,6 +40,7 @@ export interface CallDeps {
 }
 
 const HANDOFF_WAIT_MS = 4_000;
+const MAX_SEARCHES = 5;
 const BYTES_PER_MS = 48; // 24 kHz, 16-bit mono
 /** Caller audio is ignored while a fixed line plays, plus this margin, so Rugo does not hear itself. */
 const ECHO_MARGIN_MS = 400;
@@ -64,6 +67,8 @@ export class Call {
   private consentTimer: NodeJS.Timeout | undefined;
   /** When the fixed line being played will have finished. */
   private speakingUntil = 0;
+  private searches = 0;
+  private shownPlaces: string[] = [];
 
   constructor(private readonly d: CallDeps) {}
 
@@ -260,6 +265,8 @@ export class Call {
           name: call.name,
           response: { result: ok ? 'recorded' : 'refused: invalid details' },
         });
+      } else if (call.name === 'search_places') {
+        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
       } else if (call.name === 'hand_to_person') {
         const reason = (LIVE_HANDOFF_REASONS as readonly string[]).includes(String(call.args.reason))
           ? (call.args.reason as HandoffReason)
@@ -277,6 +284,37 @@ export class Call {
       }
     }
     this.model?.sendToolResponses(responses);
+  }
+
+  /**
+   * Runs a Places search for the model. The caller's screen gets the cards; the model gets only the facts it may
+   * repeat. Only place IDs are kept (Google's terms), in the conversation draft.
+   */
+  private async searchPlaces(query: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.searchPlaces) return { result: "search is not available; Rugo's team will find options" };
+    if (typeof query !== 'string' || !query.trim()) return { result: 'refused: give what and where' };
+    if (this.searches >= MAX_SEARCHES) return { result: 'search limit reached for this call' };
+    this.searches += 1;
+    let results: PlaceResult[];
+    try {
+      results = await this.d.searchPlaces(query.trim().slice(0, 200));
+    } catch {
+      return { result: "search failed; try once more or say Rugo's team will find options" };
+    }
+    this.d.client.event({ type: 'places', query, results });
+    this.shownPlaces = [...new Set([...this.shownPlaces, ...results.map((r) => r.placeId)])].slice(0, 10);
+    if (this.shownPlaces.length) await this.d.live.updateDraft(this.d.ctx, this.id, { placeIds: this.shownPlaces });
+    return {
+      source: 'Google',
+      places: results.map((r, i) => ({
+        rank: i + 1,
+        name: r.name,
+        rating: r.rating,
+        reviews: r.ratingCount,
+        openNow: r.openNow,
+        area: r.address,
+      })),
+    };
   }
 
   private async interrupted(): Promise<void> {

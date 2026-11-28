@@ -15,7 +15,20 @@ type GatewayEvent =
   | { type: 'state'; state: string; then?: string; reason?: string }
   | { type: 'draft'; fields: Record<string, string> }
   | { type: 'clear' }
-  | { type: 'busy' };
+  | { type: 'busy' }
+  | { type: 'places'; query: string; results: PlaceCard[] };
+
+/** A business from Google Places, as sent by the gateway. */
+export interface PlaceCard {
+  placeId: string;
+  name: string;
+  rating: number | null;
+  ratingCount: number | null;
+  openNow: boolean | null;
+  address: string | null;
+  phone: string | null;
+  mapsUrl: string | null;
+}
 
 const MIC_RATE = 16_000;
 const PLAY_RATE = 24_000;
@@ -117,6 +130,7 @@ export type CallStatus = 'idle' | 'connecting' | 'on-call' | 'ended';
 export function useLiveCall(getTicket: () => Promise<Ticket>) {
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [places, setPlaces] = useState<{ query: string; results: PlaceCard[] } | null>(null);
   const [status, setStatus] = useState<CallStatus>('idle');
   const cleanup = useRef<() => void>(() => undefined);
   const ids = useRef(0);
@@ -150,6 +164,7 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
   async function call(phone: boolean) {
     setLines([]);
     setDraft({});
+    setPlaces(null);
     setStatus('connecting');
     try {
       const pass = await getTicket();
@@ -184,6 +199,7 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
         else if (event.type === 'caller') show('Caller', event.text, event.final);
         else if (event.type === 'agent') show('Rugo', event.text, event.final);
         else if (event.type === 'draft') setDraft((d) => ({ ...d, ...event.fields }));
+        else if (event.type === 'places') setPlaces({ query: event.query, results: event.results });
         else if (event.type === 'busy') show('Note', 'All lines are busy. Try again in a minute.', true);
         else if (event.type === 'state' && event.state === 'ended') {
           show('Note', event.then === 'transfer' ? 'A person at Rugo will take it from here.' : 'Call ended.', true);
@@ -198,5 +214,5 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     }
   }
 
-  return { lines, draft, status, levels, level, call, hangUp: () => cleanup.current() };
+  return { lines, draft, places, status, levels, level, call, hangUp: () => cleanup.current() };
 }

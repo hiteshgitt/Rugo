@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
 import { OrbCanvas } from './orb-canvas';
+import { PlaceCards } from './place-cards';
 
 declare global {
   interface Window {
@@ -30,7 +31,7 @@ const SHOWN = ['customerName', 'applianceType', 'issue', 'locality', 'pinCode', 
 
 /** The customer's Talk to Rugo screen inside the app: the orb follows whoever is speaking. */
 export function AppTalk() {
-  const { lines, draft, status, levels, level, call, hangUp } = useLiveCall(appTicket);
+  const { lines, draft, places, status, levels, level, call, hangUp } = useLiveCall(appTicket);
   const [speaker, setSpeaker] = useState<'caller' | 'rugo' | null>(null);
   const started = useRef(false);
 
@@ -97,6 +98,7 @@ export function AppTalk() {
           ))}
         </div>
       ) : null}
+      {places ? <PlaceCards query={places.query} results={places.results} /> : null}
       <div className="flex-1" />
       <button
         type="button"

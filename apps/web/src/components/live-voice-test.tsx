@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
+import { PlaceCards } from './place-cards';
 
 /** Staff browser test: a ticket from the staff session. */
 async function staffTicket(): Promise<Ticket> {
@@ -16,7 +17,7 @@ async function staffTicket(): Promise<Ticket> {
 }
 
 export function LiveVoiceTest() {
-  const { lines, draft, status, call, hangUp } = useLiveCall(staffTicket);
+  const { lines, draft, places, status, call, hangUp } = useLiveCall(staffTicket);
   const [phone, setPhone] = useState(true);
   return (
     <section aria-label="Live test call">
@@ -48,14 +49,17 @@ export function LiveVoiceTest() {
       </div>
       {Object.keys(draft).length > 0 && (
         <dl className="mb-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded border border-ink/30 p-3">
-          {Object.entries(draft).map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="font-semibold">{FIELD_NAMES[k] ?? k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
+          {Object.entries(draft)
+            .filter(([k]) => k !== 'placeIds')
+            .map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="font-semibold">{FIELD_NAMES[k] ?? k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
         </dl>
       )}
+      {places ? <PlaceCards query={places.query} results={places.results} /> : null}
       <ol aria-live="polite" className="space-y-2">
         {lines.map((line) => (
           <li key={line.id} className={line.who === 'Note' ? 'text-sm opacity-70' : line.final ? '' : 'opacity-70'}>

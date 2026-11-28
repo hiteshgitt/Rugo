@@ -1,4 +1,4 @@
-import type { LiveHandlers, LiveSession } from '@rugo/adapters';
+import type { LiveHandlers, LiveSession, PlaceResult } from '@rugo/adapters';
 import { createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';
@@ -29,7 +29,7 @@ class FakeSession implements LiveSession {
   }
 }
 
-function setup(consentWaitMs = 60_000) {
+function setup(consentWaitMs = 60_000, searchPlaces?: (q: string) => Promise<PlaceResult[]>) {
   const sessions: Record<'live' | 'transcribe', FakeSession | null> = { live: null, transcribe: null };
   const events: Record<string, unknown>[] = [];
   const played: string[] = [];
@@ -54,6 +54,7 @@ function setup(consentWaitMs = 60_000) {
     },
     log: () => undefined,
     consentWaitMs,
+    ...(searchPlaces ? { searchPlaces } : {}),
   });
   const row = async () => {
     const [c] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, sessionRef));
@@ -215,6 +216,52 @@ describe('live calls', () => {
       category: 'grocery',
       locality: 'Baner',
     });
+  });
+
+  it('searches Google Places: cards to the screen, facts to the model, only place IDs kept, at most 5 searches', async () => {
+    const place = (n: number): PlaceResult => ({
+      placeId: `place-${n}`,
+      name: `Shop ${n}`,
+      rating: 4.5,
+      ratingCount: 100 + n,
+      openNow: true,
+      address: 'Baner, Pune',
+      phone: '020 1111 2222',
+      mapsUrl: 'https://maps.google.com/?cid=1',
+    });
+    const queries: string[] = [];
+    const t = setup(60_000, async (q) => {
+      queries.push(q);
+      return [place(1), place(2)];
+    });
+    await t.consented();
+    for (let i = 0; i < 6; i += 1)
+      t.model().handlers.onToolCalls?.([
+        { id: `s${i}`, name: 'search_places', args: { query: 'grocery near Baner Pune' } },
+      ]);
+    await t.call.settled();
+    expect(queries).toHaveLength(5);
+    const first = t.model().toolResponses[0]?.response as { source: string; places: Record<string, unknown>[] };
+    expect(first.source).toBe('Google');
+    expect(first.places[0]).toEqual({
+      rank: 1,
+      name: 'Shop 1',
+      rating: 4.5,
+      reviews: 101,
+      openNow: true,
+      area: 'Baner, Pune',
+    });
+    expect(t.model().toolResponses.at(-1)?.response).toEqual({ result: 'search limit reached for this call' });
+    expect(t.events.find((e) => e.type === 'places')).toMatchObject({ query: 'grocery near Baner Pune' });
+    expect((await t.row()).draft).toEqual({ placeIds: ['place-1', 'place-2'] });
+  });
+
+  it('tells the model when search is not available', async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onToolCalls?.([{ id: '1', name: 'search_places', args: { query: 'hotel near Aundh' } }]);
+    await t.call.settled();
+    expect(String(t.model().toolResponses[0]?.response.result)).toContain('not available');
   });
 
   it('refuses invalid details and unknown tools, changing nothing', async () => {

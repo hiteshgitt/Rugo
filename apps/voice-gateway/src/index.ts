@@ -1,4 +1,4 @@
-import { openGeminiLive } from '@rugo/adapters';
+import { createPlacesSearch, openGeminiLive } from '@rugo/adapters';
 import { createLogger, parseGatewayEnv } from '@rugo/config';
 import { createLiveConversations } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
@@ -23,6 +23,12 @@ const server = createGateway({
   ticketSecret: env.VOICE_GATEWAY_SECRET,
   exotelSecret: env.EXOTEL_STREAM_SECRET,
   maxCalls: env.VOICE_MAX_CALLS,
+  ...(env.GOOGLE_MAPS_API_KEY
+    ? {
+        searchPlaces: (q: string) =>
+          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000)),
+      }
+    : {}),
   log: (level, message, detail) => log[level](detail ?? {}, message),
 });
 

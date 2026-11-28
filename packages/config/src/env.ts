@@ -85,6 +85,8 @@ const gatewaySchema = z.object({
   PORT: z.coerce.number().int().positive().default(3002),
   /** Free-tier Live sessions are limited; extra callers are told to try later. */
   VOICE_MAX_CALLS: z.coerce.number().int().positive().default(3),
+  /** Google Places (New) for local business search during calls. Search is off without it. */
+  GOOGLE_MAPS_API_KEY: z.string().min(20).optional(),
   /** Password Exotel sends (user `rugo`) when it opens a call stream. The phone route is off without it. */
   EXOTEL_STREAM_SECRET: z.string().min(24).optional(),
   /** Fixed script lines are voiced once and kept here. Must be writable. */

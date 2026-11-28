@@ -78,6 +78,14 @@ export default function Talk() {
       allowsInlineMediaPlayback
       mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
       javaScriptEnabled
+      // Call and Directions buttons open the phone's dialler and Maps, not the WebView.
+      setSupportMultipleWindows={false}
+      onShouldStartLoadWithRequest={(request) => {
+        if (request.url.startsWith(API_URL)) return true;
+        if (/^(tel:|https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl))/.test(request.url))
+          void Linking.openURL(request.url);
+        return false;
+      }}
       style={styles.screen}
     />
   );
