@@ -112,6 +112,16 @@ export interface PrivacyRequestSummary {
   createdAt: string;
 }
 
+export interface Update {
+  id: string;
+  requestId: string;
+  reference: string;
+  kind: 'progress' | 'action' | 'good' | 'done' | 'closed';
+  title: string;
+  detail: string | null;
+  at: string;
+}
+
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
@@ -139,6 +149,7 @@ export const api = {
     }),
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),
+  updates: () => call<Update[]>('/updates'),
   setConsent: (purpose: 'provider_contact' | 'messaging', granted: boolean) =>
     call<Profile>('/consents', { method: 'PUT', body: JSON.stringify({ purpose, granted }) }),
   privacyRequests: () => call<PrivacyRequestSummary[]>('/privacy'),

@@ -1,0 +1,82 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { api, ApiError, type Update } from '../src/api';
+import { theme } from '../src/theme';
+import { Backdrop, Card, ErrorText, Muted, styles } from '../src/ui';
+import { markSeen, updateLook } from '../src/updates';
+
+/** Every update about the customer's requests, newest first. Opening this marks them read. */
+export default function Updates() {
+  const [items, setItems] = useState<Update[] | null>(null);
+  const [error, setError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setError('');
+      const list = await api.updates();
+      setItems(list);
+      await markSeen(list);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load updates');
+    }
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  return (
+    <Backdrop edges={['bottom']}>
+      <FlatList
+        contentContainerStyle={styles.content}
+        data={items ?? []}
+        keyExtractor={(u) => u.id}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+          />
+        }
+        ListHeaderComponent={<ErrorText>{error}</ErrorText>}
+        ListEmptyComponent={
+          items ? (
+            <Card>
+              <Text style={styles.heading}>No updates yet</Text>
+              <Muted>When something happens with your request, you will see it here.</Muted>
+            </Card>
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const look = updateLook[item.kind];
+          return (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push({ pathname: '/requests/[id]', params: { id: item.requestId } })}
+              style={{ marginBottom: 10 }}
+            >
+              <View style={[styles.card, { flexDirection: 'row', gap: 12, alignItems: 'flex-start' }]}>
+                <Ionicons name={look.icon} size={22} color={look.color} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.heading}>{item.title}</Text>
+                  {item.detail ? <Text style={styles.body}>{item.detail}</Text> : null}
+                  <Muted>
+                    {item.reference} · {new Date(item.at).toLocaleString('en-IN')}
+                  </Muted>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.muted} />
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+    </Backdrop>
+  );
+}

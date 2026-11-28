@@ -742,6 +742,29 @@ describe('customer app', () => {
     expect(await stateOf(s.id)).toBe('OPTIONS_READY');
   });
 
+  it('tells a customer about their own request in plain words, and nothing internal', async () => {
+    const s = await options();
+    const other = await options();
+    const updates = await app.myUpdates(customer(s.customerId));
+    expect(updates.every((u) => u.requestId === s.id)).toBe(true);
+    expect(updates.map((u) => u.title).reverse()).toEqual([
+      'We have your request',
+      'We are finding providers for your request',
+      'Options are ready: choose one',
+    ]);
+    expect(JSON.stringify(updates)).not.toMatch(/contact|quote|note|assign|9222233334/i);
+    await live.approveForCustomer(
+      customer(s.customerId),
+      s.id,
+      { quoteId: s.quoteId, quoteHash: await hashOf(s.id, s.quoteId) },
+      key(),
+    );
+    expect((await app.myUpdates(customer(s.customerId)))[0]?.title).toBe(
+      'You chose an option. We are arranging the visit',
+    );
+    expect((await app.myUpdates(customer(other.customerId))).every((u) => u.requestId === other.id)).toBe(true);
+  });
+
   it('lets a customer change their own name, language and PIN code, and nothing else', async () => {
     const s = await setup();
     const ctx = customer(s.customerId);

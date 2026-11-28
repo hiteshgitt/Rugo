@@ -39,6 +39,11 @@ started by phone shows in the app and the other way round.
   with a one-time code) and records it as completed; "Delete my account" opens an erasure request that staff complete
   through the usual checks, which also ends every app session.
 
+- **Updates:** a feed of plain-language changes to the customer's own requests (received, finding providers,
+  options ready, visit confirmed with time, done, cancelled), a bell with an unread count, and a banner when one
+  arrives while home is open (checked every 30 s). Internal events are never shown. Real push notifications need
+  a custom app build (Expo Go on Android no longer receives push) and Expo's push service; not built yet.
+
 ## Not in the app
 
 - **No wallet or stored balance.** Likely an RBI prepaid payment instrument; needs a licensed partner and the

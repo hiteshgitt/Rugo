@@ -23,6 +23,25 @@ export const updateProfileInput = z.strictObject({
     .optional(),
 });
 
+/** Plain-language updates a customer is told about. Anything not listed here (notes, contact attempts, staff
+ * assignments, internal links) is never shown. */
+const STATE_UPDATES: Record<string, { kind: string; title: string }> = {
+  SOURCING: { kind: 'progress', title: 'We are finding providers for your request' },
+  OPTIONS_READY: { kind: 'action', title: 'Options are ready: choose one' },
+  PURCHASE_APPROVED: { kind: 'progress', title: 'You chose an option. We are arranging the visit' },
+  FULFILLING: { kind: 'progress', title: 'Your visit is being arranged' },
+  COMPLETED: { kind: 'done', title: 'Done. Tell us how it went' },
+  CANCELLED: { kind: 'closed', title: 'Your request was cancelled' },
+  FAILED: { kind: 'closed', title: 'We could not complete this request' },
+};
+const BOOKING_UPDATES: Record<string, { kind: string; title: string }> = {
+  'booking.confirmed': { kind: 'good', title: 'Your visit is confirmed' },
+  'booking.declined': { kind: 'progress', title: 'The provider could not take it. We are finding another' },
+  'booking.cancelled': { kind: 'closed', title: 'Your visit was cancelled' },
+  'booking.completed': { kind: 'done', title: 'The visit is done' },
+  'booking.not_delivered': { kind: 'progress', title: 'The visit did not happen. We are looking into it' },
+};
+
 /** What a signed-in customer may see and change about themselves in the app. Never another customer's data. */
 export function createCustomerAppService(uow: UnitOfWork) {
   const ownId = (ctx: RequestContext) => {
@@ -127,6 +146,46 @@ export function createCustomerAppService(uow: UnitOfWork) {
             noted: c.draft,
             requestId: c.requestId,
           }));
+      });
+    },
+
+    /** The customer's own updates, newest first, for the app's Updates feed and banner. */
+    async myUpdates(ctx: RequestContext) {
+      const id = ownId(ctx);
+      return uow.run(async (repos) => {
+        const updates: {
+          id: string;
+          requestId: string;
+          reference: string;
+          kind: string;
+          title: string;
+          detail: string | null;
+          at: Date;
+        }[] = [];
+        for (const request of await repos.requests.listByCustomer(id)) {
+          const booking = await repos.fulfilment.latestBooking(request.id);
+          const visit = booking?.appointmentStart
+            ? `Visit: ${booking.appointmentStart.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+            : null;
+          for (const event of await repos.requests.events(request.id)) {
+            const known =
+              event.type === 'request.created'
+                ? { kind: 'progress', title: 'We have your request' }
+                : event.type === 'request.state_changed'
+                  ? STATE_UPDATES[String(event.payload.to)]
+                  : BOOKING_UPDATES[event.type];
+            if (!known) continue;
+            updates.push({
+              id: event.id,
+              requestId: request.id,
+              reference: request.reference,
+              ...known,
+              detail: event.type === 'booking.confirmed' ? visit : null,
+              at: event.occurredAt,
+            });
+          }
+        }
+        return updates.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 50);
       });
     },
 

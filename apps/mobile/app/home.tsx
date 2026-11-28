@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { api, type CallSummary, type RequestSummary } from '../src/api';
+import { api, type CallSummary, type RequestSummary, type Update } from '../src/api';
+import { lastSeen, unread, updateLook } from '../src/updates';
 import { CallCard } from '../src/call-card';
 import { Orb } from '../src/orb';
 import { theme } from '../src/theme';
@@ -55,9 +56,33 @@ export default function Home() {
   const [active, setActive] = useState<RequestSummary | null>(null);
   const [lastCall, setLastCall] = useState<CallSummary | null>(null);
   const [providersAllowed, setProvidersAllowed] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [banner, setBanner] = useState<Update | null>(null);
+  const newest = useRef<number | null>(null);
+
+  // Checks for updates while home is open; a new one slides in as a banner.
+  const checkUpdates = useCallback(async () => {
+    try {
+      const list = await api.updates();
+      setUnreadCount(unread(list, await lastSeen()).length);
+      const top = list[0];
+      const at = top ? new Date(top.at).getTime() : 0;
+      if (top && newest.current !== null && at > newest.current) setBanner(top);
+      newest.current = Math.max(newest.current ?? 0, at);
+    } catch {
+      // Offline or signed out: try again next time.
+    }
+  }, []);
+  useEffect(() => {
+    if (!banner) return;
+    const timer = setTimeout(() => setBanner(null), 7_000);
+    return () => clearTimeout(timer);
+  }, [banner]);
 
   useFocusEffect(
     useCallback(() => {
+      void checkUpdates();
+      const poll = setInterval(() => void checkUpdates(), 30_000);
       void api
         .me()
         .then((p) => {
@@ -78,13 +103,76 @@ export default function Home() {
           ),
         )
         .catch(() => undefined);
-    }, []),
+      return () => clearInterval(poll);
+    }, [checkUpdates]),
   );
 
   return (
     <Backdrop>
+      {banner ? (
+        <Pressable
+          accessibilityRole="alert"
+          onPress={() => {
+            setBanner(null);
+            router.push({ pathname: '/requests/[id]', params: { id: banner.requestId } });
+          }}
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: 14,
+            right: 14,
+            zIndex: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            padding: 14,
+            borderRadius: 18,
+            backgroundColor: theme.glassStrong,
+            borderWidth: 1,
+            borderColor: theme.glassBorder,
+            elevation: 8,
+            shadowColor: '#3B3C9C',
+            shadowOpacity: 0.18,
+            shadowRadius: 16,
+            shadowOffset: { width: 0, height: 6 },
+          }}
+        >
+          <Ionicons name={updateLook[banner.kind].icon} size={22} color={updateLook[banner.kind].color} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heading}>{banner.title}</Text>
+            <Text style={styles.muted}>{banner.reference}</Text>
+          </View>
+        </Pressable>
+      ) : null}
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 22, paddingTop: 8 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={unreadCount ? `Updates, ${unreadCount} new` : 'Updates'}
+            hitSlop={12}
+            onPress={() => router.push('/updates')}
+            style={{ marginRight: 14 }}
+          >
+            <Ionicons name="notifications-outline" size={27} color={theme.inkSoft} />
+            {unreadCount ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -6,
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: '#C2453C',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 4,
+                }}
+              >
+                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{unreadCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="My details"
