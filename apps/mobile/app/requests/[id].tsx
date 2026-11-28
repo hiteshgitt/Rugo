@@ -1,7 +1,18 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import { api, ApiError, type Options, type QuoteOption, type RequestDetail } from '../../src/api';
+import {
+  api,
+  ApiError,
+  type CallSummary,
+  type Options,
+  type QuoteOption,
+  type RequestDetail,
+  type Update,
+} from '../../src/api';
+import { updateLook } from '../../src/updates';
+import { theme } from '../../src/theme';
+import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, Button, Card, colors, ErrorText, Muted, rupees, stateLabel, styles } from '../../src/ui';
 
 const FIELDS: Record<string, string> = {
@@ -18,6 +29,8 @@ export default function RequestScreen() {
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [options, setOptions] = useState<Options | null>(null);
   const [error, setError] = useState('');
+  const [history, setHistory] = useState<Update[]>([]);
+  const [origin, setOrigin] = useState<CallSummary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // One key per approval attempt, so a repeated tap or retry cannot approve twice.
   const approvalKey = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -28,6 +41,9 @@ export default function RequestScreen() {
       const d = await api.request(id);
       setDetail(d);
       setOptions(d.state === 'OPTIONS_READY' || d.state === 'PURCHASE_APPROVED' ? await api.options(id) : null);
+      const [updates, calls] = await Promise.all([api.updates().catch(() => []), api.calls().catch(() => [])]);
+      setHistory(updates.filter((u) => u.requestId === id).reverse());
+      setOrigin(calls.find((c) => c.requestId === id) ?? null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load this request');
     }
@@ -121,6 +137,30 @@ export default function RequestScreen() {
             <Muted>Rugo is arranging the visit and will update you here.</Muted>
           </Card>
         )}
+        {history.length || origin ? (
+          <Card>
+            <Text style={styles.heading}>History</Text>
+            {origin ? (
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <Ionicons name="mic-outline" size={18} color={theme.accentInk} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.body}>You talked to Rugo</Text>
+                  <Muted>{new Date(origin.startedAt).toLocaleString('en-IN')}</Muted>
+                </View>
+              </View>
+            ) : null}
+            {history.map((u) => (
+              <View key={u.id} style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <Ionicons name={updateLook[u.kind].icon} size={18} color={updateLook[u.kind].color} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.body}>{u.title}</Text>
+                  {u.detail ? <Muted>{u.detail}</Muted> : null}
+                  <Muted>{new Date(u.at).toLocaleString('en-IN')}</Muted>
+                </View>
+              </View>
+            ))}
+          </Card>
+        ) : null}
       </ScrollView>
     </Backdrop>
   );

@@ -39,11 +39,12 @@ function basicAuthOk(req: IncomingMessage, secret: string | undefined): boolean 
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-const clean = (value: string | null | undefined) =>
+/** Strips control characters and quotes from text going into the model's instructions. */
+const clean = (value: string | null | undefined, max = 80) =>
   value
     ?.replace(/[\p{C}"<>]/gu, '')
     .trim()
-    .slice(0, 80) ?? '';
+    .slice(0, max) ?? '';
 
 /**
  * What the model is told about a signed-in app caller: their name and saved PIN code from their own profile, and where
@@ -58,14 +59,17 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
   return [
     'The caller is signed in to the Rugo app and has already agreed to Rugo keeping what they share.',
     name
-      ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help with their AC. Do not ask for their name.`
-      : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help with their AC. Ask their name naturally later and record it with record_details.",
+      ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help today. Do not ask for their name.`
+      : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help today. Ask their name naturally later and record it with record_details.",
     pin ? `Their saved PIN code is ${pin}. Confirm whether this visit is for it instead of asking from scratch.` : '',
     place
       ? `Their phone says they are near ${place} right now. Use it only to confirm the visit address ("Is it in ${place}?"); the caller's answer decides. Rugo only serves Pune.`
       : '',
     ticket.language === 'mr' || ticket.language === 'hi'
       ? `Greet them in ${ticket.language === 'mr' ? 'Marathi' : 'Hindi'}, their chosen language; after that, follow the language they speak.`
+      : '',
+    clean(ticket.recent, 200)
+      ? `Their most recent request with Rugo: ${clean(ticket.recent, 200)}. After the greeting, ask whether they are calling about that or about something new.`
       : '',
     'Never ask for their phone number.',
   ]

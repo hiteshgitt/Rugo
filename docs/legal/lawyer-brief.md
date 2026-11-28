@@ -71,6 +71,11 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   assistant only says it is an AI at the start? May Rugo save the name and PIN code they give on a call to their
   profile (only empty fields), and use the area, city and PIN code from the phone's location (worked out on the
   phone; coordinates never sent) to confirm the visit address?
+- **Q28** Wider scope: Rugo will also take requests for shops, products, hotels and professional services, and
+  later search and compare local businesses (Google Places) and products. What is needed for: comparing or
+  recommending **insurance** (IRDAI web aggregator or corporate agent registration, or a licensed partner?),
+  investments and loans, and medical or legal matters? Until then the assistant gives general information only and
+  points to a licensed professional. Any consumer-protection or e-commerce rules for showing and ranking businesses?
 
 ## Where drafts and software differ
 
