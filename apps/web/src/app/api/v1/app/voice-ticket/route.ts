@@ -34,6 +34,7 @@ export const POST = (request: Request): Promise<Response> =>
       name: me.displayName,
       pinCode: me.pinCode,
       language: me.preferredLanguage,
+      recent: await customerApp.recentSummary(ctx),
       place: place && Object.keys(place).length ? (JSON.parse(JSON.stringify(place)) as CallerPlace) : null,
     });
     return json({ url: voiceGateway.url, ticket }, 201);

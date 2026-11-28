@@ -19,6 +19,8 @@ export interface CustomerExtras {
   place?: CallerPlace | null;
   /** Profile language: mr, hi or en. */
   language?: string | null;
+  /** One line about their latest open request or recent call. */
+  recent?: string | null;
 }
 export type CallTicket =
   | { kind: 'staff'; id: string }
@@ -30,6 +32,7 @@ export type CallTicket =
       pinCode: string | null;
       place: CallerPlace | null;
       language: string | null;
+      recent: string | null;
     };
 
 const sign = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
@@ -61,6 +64,7 @@ export const createCustomerVoiceTicket = (
       ...(extras.pinCode ? { pinCode: extras.pinCode } : {}),
       ...(extras.place ? { place: JSON.stringify(extras.place) } : {}),
       ...(extras.language ? { language: extras.language } : {}),
+      ...(extras.recent ? { recent: extras.recent.slice(0, 200) } : {}),
     },
     now,
   );
@@ -84,6 +88,7 @@ export function verifyCallTicket(secret: string, ticket: string, now = Date.now(
         pinCode: typeof t.pinCode === 'string' ? t.pinCode : null,
         place: typeof t.place === 'string' ? (JSON.parse(t.place) as CallerPlace) : null,
         language: typeof t.language === 'string' ? t.language : null,
+        recent: typeof t.recent === 'string' ? t.recent : null,
       };
     if ((t.kind === 'staff' || t.kind === undefined) && typeof t.staffId === 'string')
       return { kind: 'staff', id: t.staffId };

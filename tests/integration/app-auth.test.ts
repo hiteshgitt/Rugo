@@ -213,6 +213,7 @@ describe('customer app sign-in', () => {
       pinCode: null,
       place: null,
       language: 'en',
+      recent: null,
     });
     expect((await voiceTicket(post({}))).status).toBe(401);
     // The phone's area, city and PIN code travel in the signed ticket; anything else is refused.

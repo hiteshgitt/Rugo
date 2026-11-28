@@ -5,6 +5,9 @@ import { requirementsInput } from '../requests/requests';
 export const draftFields = requirementsInput.partial().extend({
   /** How the caller gave their name. Becomes the customer's display name only when an operator confirms it. */
   customerName: z.string().trim().min(1).max(80).optional(),
+  /** Anything other than AC repair: what the caller wants, in their words, and a short category. */
+  need: z.string().trim().min(2).max(300).optional(),
+  category: z.string().trim().min(2).max(60).optional(),
 });
 export type Draft = z.infer<typeof draftFields>;
 

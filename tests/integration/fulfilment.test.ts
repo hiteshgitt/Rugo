@@ -765,6 +765,14 @@ describe('customer app', () => {
     expect((await app.myUpdates(customer(other.customerId))).every((u) => u.requestId === other.id)).toBe(true);
   });
 
+  it('summarises the latest open request so Rugo can ask about it', async () => {
+    const s = await options();
+    const reference = (await requests.get(op(), s.id)).request.reference;
+    expect(await app.recentSummary(customer(s.customerId))).toBe(
+      `AC repair request ${reference}, status: options are ready: choose one`,
+    );
+  });
+
   it('lets a customer change their own name, language and PIN code, and nothing else', async () => {
     const s = await setup();
     const ctx = customer(s.customerId);

@@ -30,6 +30,7 @@ describe('voice tickets', () => {
       pinCode: null,
       place: null,
       language: null,
+      recent: null,
     });
     const rich = createCustomerVoiceTicket(secret, 'c', '+919812345678', {
       name: 'Asha',

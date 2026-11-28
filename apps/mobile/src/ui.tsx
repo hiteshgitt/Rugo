@@ -128,7 +128,7 @@ const NOTED_LABELS: Record<string, Record<string, string>> = {
 };
 /** What Rugo noted on a call, as short readable chips. */
 export function notedChips(noted: Record<string, string>): string[] {
-  return ['applianceType', 'issue', 'locality', 'pinCode', 'preferredTime']
+  return ['category', 'need', 'applianceType', 'issue', 'locality', 'pinCode', 'preferredTime']
     .map((k) => (noted[k] ? (NOTED_LABELS[k]?.[noted[k]] ?? noted[k]) : ''))
     .filter(Boolean);
 }

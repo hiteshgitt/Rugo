@@ -199,6 +199,24 @@ describe('live calls', () => {
     expect(JSON.stringify(await t.turns())).not.toContain('482913');
   });
 
+  it('records needs beyond AC repair', async () => {
+    const t = setup();
+    await t.consented();
+    t.model().handlers.onToolCalls?.([
+      {
+        id: '1',
+        name: 'record_details',
+        args: { need: 'Rice and oil delivered today', category: 'grocery', locality: 'Baner' },
+      },
+    ]);
+    await t.call.settled();
+    expect((await t.row()).draft).toEqual({
+      need: 'Rice and oil delivered today',
+      category: 'grocery',
+      locality: 'Baner',
+    });
+  });
+
   it('refuses invalid details and unknown tools, changing nothing', async () => {
     const t = setup();
     await t.consented();

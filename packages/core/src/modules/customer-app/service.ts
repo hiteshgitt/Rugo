@@ -149,6 +149,37 @@ export function createCustomerAppService(uow: UnitOfWork) {
       });
     },
 
+    /**
+     * One line about the customer's latest open request, or else their latest app call in the last 30 days, so Rugo
+     * can ask whether they are calling about it. Null when there is nothing recent.
+     */
+    async recentSummary(ctx: RequestContext): Promise<string | null> {
+      const id = ownId(ctx);
+      return uow.run(async (repos) => {
+        const open = (await repos.requests.listByCustomer(id)).find(
+          (r) => !['COMPLETED', 'CANCELLED', 'FAILED'].includes(r.state),
+        );
+        if (open) {
+          const category = (await repos.capabilities.findById(open.capabilityId))?.category ?? 'service';
+          const what = category === 'ac_repair' ? 'AC repair' : category.replaceAll('_', ' ');
+          const status = STATE_UPDATES[open.state]?.title ?? 'received';
+          return `${what} request ${open.reference}, status: ${status.toLowerCase()}`;
+        }
+        const since = Date.now() - 30 * 24 * 60 * 60_000;
+        const call = (await repos.conversations.listAppCalls(id)).find(
+          (c) => c.startedAt.getTime() >= since && !c.requestId && Object.keys(c.draft).length > 0,
+        );
+        if (!call) return null;
+        const d = call.draft;
+        const what =
+          d.need ??
+          [d.applianceType && `${d.applianceType} AC`, d.issue?.replaceAll('_', ' ')].filter(Boolean).join(', ');
+        return what
+          ? `a call on ${call.startedAt.toISOString().slice(0, 10)} about: ${what}; Rugo's team is still working on it`
+          : null;
+      });
+    },
+
     /** The customer's own updates, newest first, for the app's Updates feed and banner. */
     async myUpdates(ctx: RequestContext) {
       const id = ownId(ctx);
