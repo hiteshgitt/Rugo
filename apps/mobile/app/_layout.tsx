@@ -24,6 +24,7 @@ export default function RootLayout() {
         <Stack.Screen name="requests/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="profile" options={{ title: 'My details' }} />
         <Stack.Screen name="talk" options={{ title: 'Talk to Rugo' }} />
+        <Stack.Screen name="updates" options={{ title: 'Updates' }} />
       </Stack>
     </AuthProvider>
   );
