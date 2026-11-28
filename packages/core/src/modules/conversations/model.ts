@@ -8,6 +8,8 @@ export const draftFields = requirementsInput.partial().extend({
   /** Anything other than AC repair: what the caller wants, in their words, and a short category. */
   need: z.string().trim().min(2).max(300).optional(),
   category: z.string().trim().min(2).max(60).optional(),
+  /** Google place IDs of businesses shown to the caller (the only Places data Google allows us to keep). */
+  placeIds: z.array(z.string().min(1).max(300)).max(10).optional(),
 });
 export type Draft = z.infer<typeof draftFields>;
 

@@ -14,6 +14,15 @@ AC repair in Pune. This reverses Phase 0's narrowing (C4) for the assistant, in 
 - The abrupt "unsupported" handover is gone; "unsupported" is kept for illegal or harmful requests.
 - App callers are asked whether they are calling about their latest request or something new.
 
+## Built: local business search (2026-11-28)
+
+- The live assistant has a `search_places` tool (Google Places API (New), Text Search, up to 5 results, at most 5
+  searches a call). It compares the best two or three aloud using only returned facts and says they are from Google;
+  the talk screen shows cards with rating, reviews, open now, area, Call and Directions, and "Results from Google".
+- Only Google place IDs are kept (in the call's draft), as Google's terms allow.
+- The key lives only on the gateway (`GOOGLE_MAPS_API_KEY`), restricted to Places API (New).
+- Web search for products still waits for Gemini's paid tier on the founder's project.
+
 ## Next (needs Google Cloud billing on a project)
 
 - Local business search and comparison through **Google Places** (about 35,000 free Nearby Search calls a month in
