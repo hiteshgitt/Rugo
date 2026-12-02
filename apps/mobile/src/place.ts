@@ -5,6 +5,9 @@ export interface Place {
   area?: string;
   city?: string;
   pinCode?: string;
+  /** Rounded to about 1 km: ranks nearby results, never stored. */
+  lat?: number;
+  lng?: number;
 }
 
 const short = (value: string | null | undefined) => {
@@ -14,7 +17,8 @@ const short = (value: string | null | undefined) => {
 
 /**
  * Asks for location once (never again if refused) and turns the position into an area, city and PIN code on the
- * device. The exact coordinates never leave the phone. Returns null whenever anything is unavailable.
+ * device, plus a position rounded to about 1 km for ranking nearby results. The exact position never leaves the
+ * phone. Returns null whenever anything is unavailable.
  */
 export async function currentPlace(): Promise<Place | null> {
   try {
@@ -36,7 +40,10 @@ export async function currentPlace(): Promise<Place | null> {
       ...(short(address.city) ? { city: short(address.city) } : {}),
       ...(pin && /^[1-9]\d{5}$/.test(pin) ? { pinCode: pin } : {}),
     };
-    return Object.keys(place).length ? place : null;
+    // About 1 km: enough to rank nearby shops, not enough to find a home.
+    place.lat = Math.round(position.coords.latitude * 100) / 100;
+    place.lng = Math.round(position.coords.longitude * 100) / 100;
+    return place;
   } catch {
     return null;
   }

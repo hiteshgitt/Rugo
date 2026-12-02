@@ -3,14 +3,23 @@ import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { api, type CallSummary, type RequestSummary, type Update } from '../src/api';
+import { api, type RequestSummary, type Update } from '../src/api';
 import { lastSeen, unread, updateLook } from '../src/updates';
-import { CallCard } from '../src/call-card';
 import { Orb } from '../src/orb';
 import { theme } from '../src/theme';
 import { Backdrop, isOpen, stateLabel, styles } from '../src/ui';
 
 const supportPhone = (Constants.expoConfig?.extra?.supportPhone as string | undefined) ?? '';
+
+/** One tap starts a call that already knows what the customer wants. */
+const QUICK_ASKS: { icon: ComponentProps<typeof Ionicons>['name']; label: string; ask?: string }[] = [
+  { icon: 'snow-outline', label: 'AC repair', ask: 'My AC needs repair or servicing' },
+  { icon: 'basket-outline', label: 'Kirana near me', ask: 'Find a kirana shop near me' },
+  { icon: 'water-outline', label: 'Plumber near me', ask: 'Find a plumber near me' },
+  { icon: 'medkit-outline', label: 'Medical store', ask: 'Find a medical store near me that is open now' },
+  { icon: 'bed-outline', label: 'Hotels nearby', ask: 'Find good hotels near me' },
+  { icon: 'time-outline', label: 'Track my request' },
+];
 
 function greeting(name: string | null) {
   const first = name?.trim().split(/\s+/)[0];
@@ -54,8 +63,6 @@ function Chip({
 export default function Home() {
   const [name, setName] = useState<string | null>(null);
   const [active, setActive] = useState<RequestSummary | null>(null);
-  const [lastCall, setLastCall] = useState<CallSummary | null>(null);
-  const [providersAllowed, setProvidersAllowed] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
   const [banner, setBanner] = useState<Update | null>(null);
   const newest = useRef<number | null>(null);
@@ -87,21 +94,11 @@ export default function Home() {
         .me()
         .then((p) => {
           setName(p.displayName);
-          setProvidersAllowed(p.consents.provider_contact === 'granted');
         })
         .catch(() => undefined);
       void api
         .requests()
         .then((list) => setActive(list.find((r) => isOpen(r.state)) ?? null))
-        .catch(() => undefined);
-      // A call from the last day that has not become a request yet.
-      void api
-        .calls()
-        .then((calls) =>
-          setLastCall(
-            calls.find((c) => !c.requestId && Date.now() - new Date(c.startedAt).getTime() < 24 * 60 * 60_000) ?? null,
-          ),
-        )
         .catch(() => undefined);
       return () => clearInterval(poll);
     }, [checkUpdates]),
@@ -192,22 +189,21 @@ export default function Home() {
             Tell Rugo about your AC in Marathi, Hindi or English. A person at Rugo arranges the visit.
           </Text>
         </View>
-        {lastCall ? (
-          <View style={{ marginTop: 28 }}>
-            <CallCard
-              call={lastCall}
-              {...(providersAllowed
-                ? {}
-                : {
-                    onAllowProviders: () =>
-                      void api
-                        .setConsent('provider_contact', true)
-                        .then(() => setProvidersAllowed(true))
-                        .catch(() => undefined),
-                  })}
-            />
+        <View style={{ marginTop: 26, gap: 10 }}>
+          <Text style={[styles.muted, { textAlign: 'center' }]}>Tap to ask Rugo</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+            {QUICK_ASKS.map((q) => (
+              <Chip
+                key={q.label}
+                icon={q.icon}
+                label={q.label}
+                onPress={() =>
+                  q.ask ? router.push({ pathname: '/talk', params: { ask: q.ask } }) : router.push('/requests')
+                }
+              />
+            ))}
           </View>
-        ) : null}
+        </View>
         {active ? (
           <Pressable
             accessibilityRole="link"

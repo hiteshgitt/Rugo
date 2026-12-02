@@ -11,6 +11,9 @@ export interface CallerPlace {
   area?: string;
   city?: string;
   pinCode?: string;
+  /** Rounded to about 1 km on the phone; used only to rank nearby search results. */
+  lat?: number;
+  lng?: number;
 }
 export interface CustomerExtras {
   /** From the customer's own profile. */
@@ -21,6 +24,8 @@ export interface CustomerExtras {
   language?: string | null;
   /** One line about their latest open request or recent call. */
   recent?: string | null;
+  /** The quick ask the caller tapped to start the call, e.g. "Kirana near me". */
+  ask?: string | null;
 }
 export type CallTicket =
   | { kind: 'staff'; id: string }
@@ -33,6 +38,7 @@ export type CallTicket =
       place: CallerPlace | null;
       language: string | null;
       recent: string | null;
+      ask: string | null;
     };
 
 const sign = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
@@ -65,6 +71,7 @@ export const createCustomerVoiceTicket = (
       ...(extras.place ? { place: JSON.stringify(extras.place) } : {}),
       ...(extras.language ? { language: extras.language } : {}),
       ...(extras.recent ? { recent: extras.recent.slice(0, 200) } : {}),
+      ...(extras.ask ? { ask: extras.ask.slice(0, 80) } : {}),
     },
     now,
   );
@@ -89,6 +96,7 @@ export function verifyCallTicket(secret: string, ticket: string, now = Date.now(
         place: typeof t.place === 'string' ? (JSON.parse(t.place) as CallerPlace) : null,
         language: typeof t.language === 'string' ? t.language : null,
         recent: typeof t.recent === 'string' ? t.recent : null,
+        ask: typeof t.ask === 'string' ? t.ask : null,
       };
     if ((t.kind === 'staff' || t.kind === undefined) && typeof t.staffId === 'string')
       return { kind: 'staff', id: t.staffId };

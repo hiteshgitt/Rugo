@@ -1,4 +1,5 @@
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
@@ -18,6 +19,8 @@ const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebVi
  */
 export default function Talk() {
   const view = useRef<WebViewHandle>(null);
+  /** A quick ask from the home screen, e.g. "Kirana near me". */
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
   const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
   // Looked up once when the screen opens; the call never waits for it.
   const place = useRef<Promise<Place | null>>(Promise.resolve(null));
@@ -44,7 +47,7 @@ export default function Talk() {
     try {
       // Wait briefly for the area lookup; never hold the call up for it.
       const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
-      reply = await api.voiceTicket(where);
+      reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined);
     } catch (e) {
       reply = { error: e instanceof ApiError ? e.message : 'Could not start the call' };
     }

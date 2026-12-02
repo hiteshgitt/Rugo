@@ -214,6 +214,7 @@ describe('customer app sign-in', () => {
       place: null,
       language: 'en',
       recent: null,
+      ask: null,
     });
     expect((await voiceTicket(post({}))).status).toBe(401);
     // The phone's area, city and PIN code travel in the signed ticket; anything else is refused.
@@ -224,7 +225,17 @@ describe('customer app sign-in', () => {
     expect(verifyCallTicket('test-only-gateway-secret-0000000000', placed.ticket)).toMatchObject({
       place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
     });
-    for (const place of [{ lat: 18.5 }, { pinCode: '12345' }, { area: 'x'.repeat(61) }])
+    // A position is kept only to about 1 km, whatever the phone sends; the quick ask travels too.
+    const near = await voiceTicket(
+      post(
+        { place: { area: 'Baner', lat: 18.559876, lng: 73.786543 }, ask: 'Find a kirana shop near me' },
+        { authorization: `Bearer ${data.token}` },
+      ),
+    );
+    expect(
+      verifyCallTicket('test-only-gateway-secret-0000000000', (await body<{ ticket: string }>(near)).data.ticket),
+    ).toMatchObject({ place: { area: 'Baner', lat: 18.56, lng: 73.79 }, ask: 'Find a kirana shop near me' });
+    for (const place of [{ lat: 91 }, { lng: 'x' }, { pinCode: '12345' }, { area: 'x'.repeat(61) }])
       expect((await voiceTicket(post({ place }, { authorization: `Bearer ${data.token}` }))).status).toBe(400);
   });
 

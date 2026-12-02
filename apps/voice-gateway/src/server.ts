@@ -3,6 +3,7 @@ import type { LiveConversations, RequestContext } from '@rugo/core';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
 import { Call, type CallDeps } from './call';
 
@@ -22,7 +23,7 @@ export interface GatewayOptions {
   exotelSecret?: string | undefined;
   maxCalls: number;
   /** Google Places search, when a Maps key is configured. */
-  searchPlaces?: CallDeps['searchPlaces'];
+  searchPlaces?: (query: string, near?: { lat: number; lng: number } | null) => Promise<PlaceResult[]>;
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -73,6 +74,12 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
     clean(ticket.recent, 200)
       ? `Their most recent request with Rugo: ${clean(ticket.recent, 200)}. After the greeting, ask whether they are calling about that or about something new.`
       : '',
+    ticket.place?.lat !== undefined
+      ? 'When they ask for something near them, search right away: search_places is ranked around their current location automatically, so do not ask where they are. Ask only if they want a different place.'
+      : '',
+    clean(ticket.ask)
+      ? `They started this call by tapping "${clean(ticket.ask)}". After a short greeting, start helping with that straight away.`
+      : '',
     'Never ask for their phone number.',
   ]
     .filter(Boolean)
@@ -113,7 +120,17 @@ export function createGateway(o: GatewayOptions): Server {
       caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
       // App callers signed in with a verified number, so Rugo may use what their own account holds; phone callers never.
       ...(ticket.kind === 'customer' ? { liveContext: appCallerContext(ticket), appCustomer: { id: ticket.id } } : {}),
-      ...(o.searchPlaces ? { searchPlaces: o.searchPlaces } : {}),
+      ...(o.searchPlaces
+        ? {
+            searchPlaces: (q: string) => {
+              const p = ticket.kind === 'customer' ? ticket.place : null;
+              return o.searchPlaces!(
+                q,
+                p?.lat !== undefined && p.lng !== undefined ? { lat: p.lat, lng: p.lng } : null,
+              );
+            },
+          }
+        : {}),
       open: o.open,
       scriptAudio: o.scriptAudio,
       client: {

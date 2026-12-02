@@ -13,6 +13,7 @@ export default function Requests() {
   const { signedIn } = useAuth();
   const [items, setItems] = useState<RequestSummary[] | null>(null);
   const [calls, setCalls] = useState<CallSummary[]>([]);
+  const [providersAllowed, setProvidersAllowed] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -20,6 +21,10 @@ export default function Requests() {
     try {
       setError('');
       const [requests, recent] = await Promise.all([api.requests(), api.calls().catch(() => [])]);
+      void api
+        .me()
+        .then((p) => setProvidersAllowed(p.consents.provider_contact === 'granted'))
+        .catch(() => undefined);
       setItems(requests);
       setCalls(recent.filter((c) => !c.requestId));
     } catch (e) {
@@ -55,7 +60,19 @@ export default function Requests() {
             <Button title="Talk to Rugo" onPress={() => router.push('/talk')} />
             {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Recent calls</Text> : null}
             {calls.map((c) => (
-              <CallCard key={c.id} call={c} />
+              <CallCard
+                key={c.id}
+                call={c}
+                {...(providersAllowed
+                  ? {}
+                  : {
+                      onAllowProviders: () =>
+                        void api
+                          .setConsent('provider_contact', true)
+                          .then(() => setProvidersAllowed(true))
+                          .catch(() => undefined),
+                    })}
+              />
             ))}
             {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Requests</Text> : null}
             {supportPhone ? (

@@ -99,28 +99,31 @@ export function AppTalk() {
         </div>
       ) : null}
       {places ? <PlaceCards query={places.query} results={places.results} /> : null}
-      <div className="flex-1" />
-      <button
-        type="button"
-        onClick={() => (onCall ? hangUp() : void call(false))}
-        aria-label={onCall ? 'End call' : 'Start talking to Rugo'}
-        className={`mt-6 flex h-20 w-20 items-center justify-center rounded-full text-white shadow-[0_12px_30px_rgba(59,60,156,0.28)] transition active:scale-95 ${
-          onCall ? 'bg-[#C2453C]' : 'bg-[linear-gradient(135deg,#6E5CE8,#9A8BF7)]'
-        }`}
-      >
-        {onCall ? (
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z" />
-          </svg>
-        ) : (
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" />
-          </svg>
-        )}
-      </button>
-      <p className="mt-3 text-sm text-[#6A7180]">
-        {onCall ? 'Tap to end' : status === 'ended' ? 'Tap to talk again' : 'Tap to start'}
-      </p>
+      {/* Room so the fixed call bar never covers the last card. */}
+      <div className="h-44 shrink-0" />
+      <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center bg-[linear-gradient(180deg,rgba(221,228,221,0)_0%,#DDE4DD_40%)] pb-6 pt-8">
+        <button
+          type="button"
+          onClick={() => (onCall ? hangUp() : void call(false))}
+          aria-label={onCall ? 'End call' : 'Start talking to Rugo'}
+          className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-[0_12px_30px_rgba(59,60,156,0.28)] transition active:scale-95 ${
+            onCall ? 'bg-[#C2453C]' : 'bg-[linear-gradient(135deg,#6E5CE8,#9A8BF7)]'
+          }`}
+        >
+          {onCall ? (
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z" />
+            </svg>
+          ) : (
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" />
+            </svg>
+          )}
+        </button>
+        <p className="mt-3 text-sm text-[#6A7180]">
+          {onCall ? 'Tap to end' : status === 'ended' ? 'Tap to talk again' : 'Tap to start'}
+        </p>
+      </div>
     </div>
   );
 }
