@@ -37,12 +37,25 @@ interface ApiPlace {
 
 export function createPlacesSearch({ apiKey, fetch: fetchFn = fetch }: { apiKey: string; fetch?: typeof fetch }) {
   if (!apiKey) throw new Error('GOOGLE_MAPS_API_KEY is required');
-  return async (query: string, signal?: AbortSignal): Promise<PlaceResult[]> => {
+  /** `near`: rough caller position; results are ranked around it (3 km bias). */
+  return async (
+    query: string,
+    signal?: AbortSignal,
+    near?: { lat: number; lng: number } | null,
+  ): Promise<PlaceResult[]> => {
     const response = await fetchFn('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       ...(signal ? { signal } : {}),
       headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': FIELDS },
-      body: JSON.stringify({ textQuery: query.slice(0, 200), languageCode: 'en', regionCode: 'IN', maxResultCount: 5 }),
+      body: JSON.stringify({
+        textQuery: query.slice(0, 200),
+        languageCode: 'en',
+        regionCode: 'IN',
+        maxResultCount: 5,
+        ...(near
+          ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 3000 } } }
+          : {}),
+      }),
     });
     if (!response.ok) throw new Error(`Places returned ${response.status}`);
     const body = (await response.json()) as { places?: ApiPlace[] };

@@ -25,8 +25,8 @@ const server = createGateway({
   maxCalls: env.VOICE_MAX_CALLS,
   ...(env.GOOGLE_MAPS_API_KEY
     ? {
-        searchPlaces: (q: string) =>
-          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000)),
+        searchPlaces: (q: string, near?: { lat: number; lng: number } | null) =>
+          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000), near),
       }
     : {}),
   log: (level, message, detail) => log[level](detail ?? {}, message),

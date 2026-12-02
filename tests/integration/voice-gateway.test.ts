@@ -219,9 +219,10 @@ describe('voice gateway', () => {
     const ticket = encodeURIComponent(
       createCustomerVoiceTicket(TICKETS, id, '+919812300022', {
         name: 'Meera',
-        place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
+        place: { area: 'Baner', city: 'Pune', pinCode: '411045', lat: 18.56, lng: 73.79 },
         language: 'mr',
         recent: 'AC repair request RG-123, status: options are ready',
+        ask: 'Find a kirana shop near me',
       }),
     );
     const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
@@ -235,6 +236,9 @@ describe('voice gateway', () => {
     expect(model.context).toContain('near Baner, Pune, 411045');
     expect(model.context).toContain('Greet them in Marathi');
     expect(model.context).toContain('Their most recent request with Rugo: AC repair request RG-123');
+    expect(model.context).toContain('ranked around their current location');
+    expect(model.context).toContain('They started this call by tapping "Find a kirana shop near me"');
+    expect(model.context).not.toContain('73.79');
     expect(model.context).toContain('calling about that or about something new');
     const rows = await db.select().from(schema.conversations).where(eq(schema.conversations.provider, 'app'));
     expect(rows.find((r) => r.sessionRef.startsWith(`${id}.`))).toMatchObject({

@@ -142,10 +142,13 @@ export const api = {
   updateMe: (change: Partial<Pick<Profile, 'displayName' | 'preferredLanguage' | 'city' | 'pinCode'>>) =>
     call<Profile>('/me', { method: 'PATCH', body: JSON.stringify(change) }),
   /** One-minute ticket for one Talk to Rugo call. */
-  voiceTicket: (place: { area?: string; city?: string; pinCode?: string } | null) =>
+  voiceTicket: (
+    place: { area?: string; city?: string; pinCode?: string; lat?: number; lng?: number } | null,
+    ask?: string,
+  ) =>
     call<{ url: string; ticket: string }>('/voice-ticket', {
       method: 'POST',
-      body: JSON.stringify(place ? { place } : {}),
+      body: JSON.stringify({ ...(place ? { place } : {}), ...(ask ? { ask } : {}) }),
     }),
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),

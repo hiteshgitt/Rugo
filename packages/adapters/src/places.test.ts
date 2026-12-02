@@ -44,6 +44,16 @@ describe('Google Places search', () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ regionCode: 'IN', maxResultCount: 5 });
   });
 
+  it('ranks results around the caller when a rough position is given', async () => {
+    const { calls, search } = respond({});
+    await search('kirana near me', undefined, { lat: 18.56, lng: 73.79 });
+    await search('kirana in Aundh');
+    expect(JSON.parse(String(calls[0]?.init.body)).locationBias).toEqual({
+      circle: { center: { latitude: 18.56, longitude: 73.79 }, radius: 3000 },
+    });
+    expect(JSON.parse(String(calls[1]?.init.body)).locationBias).toBeUndefined();
+  });
+
   it('returns nothing when nothing is found and fails on an API error', async () => {
     expect(await respond({}).search('x')).toEqual([]);
     await expect(respond({}, 403).search('x')).rejects.toThrow('403');
