@@ -7,7 +7,7 @@ export interface PriceComparison {
   online: { seller: string; title: string; priceInr: number; url: string; note: string | null }[];
   /** Prices shops near the caller quoted to Rugo's team, newest first. */
   shops: { seller: string; priceInr: number; when: string; note: string | null }[];
-  /** Google searches behind the online prices, shown with them. */
+  /** Web searches behind the online prices, shown with them. */
   searches: string[];
   online_status: 'ok' | 'cached' | 'unavailable' | 'failed';
 }

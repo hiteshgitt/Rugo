@@ -53,7 +53,7 @@ export function PriceCard({ info }: { info: PriceComparisonInfo }) {
       )}
       {info.searches.length ? (
         <p className="mt-2 text-xs text-[#6A7180]">
-          Searched on Google:{' '}
+          Searched the web:{' '}
           {info.searches.map((q, i) => (
             <a
               key={q}

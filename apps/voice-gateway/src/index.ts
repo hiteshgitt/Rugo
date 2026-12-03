@@ -11,8 +11,12 @@ const log = createLogger('voice-gateway', env.LOG_LEVEL);
 const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'), 4);
 
 const uow = createUnitOfWork(db);
-// Online prices need Gemini's Google Search; the free tier answers "quota exceeded" and Rugo then says so.
-const comparePrices = createPriceComparer(createPriceService(uow), createWebPrices({ apiKey: env.GEMINI_API_KEY }));
+// Online prices: Tavily search + Gemini reading the results, both on free tiers. Without a Tavily key Rugo says it
+// cannot check online prices and offers to ask shops nearby.
+const comparePrices = createPriceComparer(
+  createPriceService(uow),
+  createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY }),
+);
 
 const server = createGateway({
   live: createLiveConversations(uow),

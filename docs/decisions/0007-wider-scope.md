@@ -21,7 +21,7 @@ AC repair in Pune. This reverses Phase 0's narrowing (C4) for the assistant, in 
   the talk screen shows cards with rating, reviews, open now, area, Call and Directions, and "Results from Google".
 - Only Google place IDs are kept (in the call's draft), as Google's terms allow.
 - The key lives only on the gateway (`GOOGLE_MAPS_API_KEY`), restricted to Places API (New).
-- Web search for products still waits for Gemini's paid tier on the founder's project.
+- Web search for products uses free tiers only (see price comparison below).
 
 ## Built: reviews and asking a business (2026-12-03)
 
@@ -43,23 +43,23 @@ AC repair in Pune. This reverses Phase 0's narrowing (C4) for the assistant, in 
 The differentiator: Google and ChatGPT show online list prices; Rugo also gets real quotes from shops near the
 caller and remembers them.
 
-- `compare_prices` gives one comparison card: current online prices (Gemini with Google Search, kept only when the
-  seller matches a page Google returned, each linked to it, with the searches shown) beside prices shops near the
+- `compare_prices` gives one comparison card: current online prices beside prices shops near the
   caller quoted to Rugo (same first three PIN digits, last 90 days).
 - Rugo then offers to ask two or three nearby shops for their best price (search, then ask_shop for the ones the
   caller agrees to).
 - `price_quotes` is the price book: staff record a quoted price with a shop's answer; online prices found during
   calls are cached for 3 days (no second search for the same item). Staff see it under Price book. It holds no
   customer data.
-- Online prices need the Gemini key on the paid tier; until then Rugo says it cannot check online prices yet and
-  offers to ask shops. Before launch the card must show Google's own "Search suggestions" element, as the grounding
-  terms require; it now shows the searches as links.
+- Online prices run on free tiers only (founder's decision, 2026-12-03: no paid search). Gemini's Google Search
+  grounding has no free quota on this project and URL reading cannot open store pages, so: Tavily web search
+  (`TAVILY_API_KEY`, free 1,000 searches a month, no card) finds pages, and Gemini (free tier, no tools) reads only
+  those results. An offer is kept only when its price is written in that result's text, and links to that page.
+  With the 3-day cache this stays well inside the free searches. Without the key, or when the month's searches are
+  used up, Rugo says it cannot check online prices and offers to ask shops.
 
 ## Next (needs Google Cloud billing on a project)
 
 - Local business search and comparison through **Google Places** (about 35,000 free Nearby Search calls a month in
   India; only place IDs may be stored; Google attribution required), shown as cards in the app during the call.
-- Web search for products and information through Gemini's Google Search grounding: the free tier returned
-  "quota exceeded" for both the live and regular models on 2026-11-28, so it needs billing too.
 - Operator flow and capabilities for categories other than AC repair; execution per category only with a
   documented process and, where regulated, the lawyer's answer.
