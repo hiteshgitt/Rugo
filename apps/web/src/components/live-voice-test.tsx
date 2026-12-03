@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
 import { PlaceCards } from './place-cards';
+import { PriceCard } from './price-card';
 
 /** Staff browser test: a ticket from the staff session. */
 async function staffTicket(): Promise<Ticket> {
@@ -17,7 +18,7 @@ async function staffTicket(): Promise<Ticket> {
 }
 
 export function LiveVoiceTest() {
-  const { lines, draft, places, reviews, asked, status, call, hangUp } = useLiveCall(staffTicket);
+  const { lines, draft, places, reviews, asked, prices, status, call, hangUp } = useLiveCall(staffTicket);
   const [phone, setPhone] = useState(true);
   return (
     <section aria-label="Live test call">
@@ -59,6 +60,7 @@ export function LiveVoiceTest() {
             ))}
         </dl>
       )}
+      {prices ? <PriceCard info={prices} /> : null}
       {places ? <PlaceCards query={places.query} results={places.results} reviews={reviews} asked={asked} /> : null}
       <ol aria-live="polite" className="space-y-2">
         {lines.map((line) => (

@@ -771,6 +771,37 @@ export const shopQuestions = pgTable(
   ],
 );
 
+/**
+ * Rugo's own price book: every price it learns, from a shop that staff called or from an online store found by
+ * search. It lets Rugo say what something usually costs near the caller, which no web search can.
+ */
+export const priceQuotes = pgTable(
+  'price_quotes',
+  {
+    id: id(),
+    item: text('item').notNull(),
+    pricePaise: integer('price_paise').notNull(),
+    source: text('source').notNull(),
+    seller: text('seller').notNull(),
+    placeId: text('place_id'),
+    url: text('url'),
+    shopQuestionId: uuid('shop_question_id').references(() => shopQuestions.id, { onDelete: 'set null' }),
+    pinCode: text('pin_code'),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').references(() => staffUsers.id, { onDelete: 'set null' }),
+    observedAt: ts('observed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('price_quotes_observed').on(t.observedAt),
+    check('price_quotes_source', sql`${t.source} in ('shop','online')`),
+    check('price_quotes_price', sql`${t.pricePaise} between 100 and 1000000000`),
+    check(
+      'price_quotes_lengths',
+      sql`length(${t.item}) <= 160 and length(${t.seller}) <= 120 and length(coalesce(${t.note}, '')) <= 200`,
+    ),
+  ],
+);
+
 export const channelEvents = pgTable(
   'channel_events',
   {

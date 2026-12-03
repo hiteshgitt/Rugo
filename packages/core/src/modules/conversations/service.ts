@@ -316,6 +316,23 @@ export function createConversationService(
             answer: answer || null,
             answeredBy: ctx.actor.id,
           });
+          if (status === 'answered' && parsed.data.price) {
+            const pin = (await repos.conversations.find(q.conversationId))?.draft.pinCode;
+            await repos.prices.add([
+              {
+                item: parsed.data.price.item,
+                pricePaise: Math.round(parsed.data.price.rupees * 100),
+                source: 'shop',
+                seller: q.shop,
+                placeId: q.placeId,
+                url: null,
+                shopQuestionId: q.id,
+                pinCode: typeof pin === 'string' ? pin : null,
+                note: answer.slice(0, 200) || null,
+                recordedBy: ctx.actor.id,
+              },
+            ]);
+          }
           await audit(repos, ctx, 'conversation.shop_question_answered', q.conversationId, { status });
           return { id };
         },

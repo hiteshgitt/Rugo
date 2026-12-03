@@ -1,5 +1,6 @@
 import type { ConsentEvent } from '../modules/consent/consent';
 import type { AppAuthRepository } from '../modules/app-auth/app-auth';
+import type { PriceRepository } from '../modules/prices/prices';
 import type { ContactChannel, Customer, CustomerContact } from '../modules/identity/customers';
 import type { BusinessRepository } from '../modules/discovery/businesses';
 import type { CapabilityRepository, RequestRepository } from '../modules/requests/requests';
@@ -74,6 +75,7 @@ export interface Repositories {
   outbox: { add(message: OutboxMessage): Promise<void> };
   idempotency: IdempotencyRepository;
   appAuth: AppAuthRepository;
+  prices: PriceRepository;
 }
 
 /** Runs work in one database transaction: state, audit, outbox and idempotency commit together. */

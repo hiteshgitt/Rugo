@@ -38,6 +38,23 @@ AC repair in Pune. This reverses Phase 0's narrowing (C4) for the assistant, in 
 - The AI does not call businesses itself: that needs an outbound line (Exotel, paid) and the lawyer's view on AI
   calls (TRAI's 2026 rules on undisclosed automated calls). Lawyer brief Q29.
 
+## Built: price comparison and Rugo's price book (2026-12-03)
+
+The differentiator: Google and ChatGPT show online list prices; Rugo also gets real quotes from shops near the
+caller and remembers them.
+
+- `compare_prices` gives one comparison card: current online prices (Gemini with Google Search, kept only when the
+  seller matches a page Google returned, each linked to it, with the searches shown) beside prices shops near the
+  caller quoted to Rugo (same first three PIN digits, last 90 days).
+- Rugo then offers to ask two or three nearby shops for their best price (search, then ask_shop for the ones the
+  caller agrees to).
+- `price_quotes` is the price book: staff record a quoted price with a shop's answer; online prices found during
+  calls are cached for 3 days (no second search for the same item). Staff see it under Price book. It holds no
+  customer data.
+- Online prices need the Gemini key on the paid tier; until then Rugo says it cannot check online prices yet and
+  offers to ask shops. Before launch the card must show Google's own "Search suggestions" element, as the grounding
+  terms require; it now shows the searches as links.
+
 ## Next (needs Google Cloud billing on a project)
 
 - Local business search and comparison through **Google Places** (about 35,000 free Nearby Search calls a month in

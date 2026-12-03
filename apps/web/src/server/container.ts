@@ -21,6 +21,7 @@ import {
   createDiscoveryService,
   createFulfilmentService,
   createRequestService,
+  createPriceService,
 } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
@@ -67,6 +68,7 @@ function build() {
   const placeDetails = env.GOOGLE_MAPS_API_KEY ? createPlaceDetails({ apiKey: env.GOOGLE_MAPS_API_KEY }) : null;
   return {
     placeDetails,
+    prices: createPriceService(uow),
     simulated,
     voiceTest,
     appAuth,

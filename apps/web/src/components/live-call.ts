@@ -18,7 +18,17 @@ type GatewayEvent =
   | { type: 'busy' }
   | { type: 'places'; query: string; results: PlaceCard[] }
   | ({ type: 'reviews'; placeId: string; name: string } & PlaceReviewInfo)
-  | { type: 'asked'; name: string; question: string };
+  | { type: 'asked'; name: string; question: string }
+  | ({ type: 'prices' } & PriceComparisonInfo);
+
+/** Online prices and shop quotes for one item, from the gateway. */
+export interface PriceComparisonInfo {
+  item: string;
+  online: { seller: string; title: string; priceInr: number; url: string; note: string | null }[];
+  shops: { seller: string; priceInr: number; when: string; note: string | null }[];
+  searches: string[];
+  online_status: 'ok' | 'cached' | 'unavailable' | 'failed';
+}
 
 /** What people say about a place, from Google. */
 export interface PlaceReviewInfo {
@@ -142,6 +152,7 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
   const [places, setPlaces] = useState<{ query: string; results: PlaceCard[] } | null>(null);
   const [reviews, setReviews] = useState<Record<string, PlaceReviewInfo>>({});
   const [asked, setAsked] = useState<{ name: string; question: string }[]>([]);
+  const [prices, setPrices] = useState<PriceComparisonInfo | null>(null);
   const [status, setStatus] = useState<CallStatus>('idle');
   const cleanup = useRef<() => void>(() => undefined);
   const ids = useRef(0);
@@ -178,6 +189,7 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     setPlaces(null);
     setReviews({});
     setAsked([]);
+    setPrices(null);
     setStatus('connecting');
     try {
       const pass = await getTicket();
@@ -219,6 +231,14 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
             [event.placeId]: { summary: event.summary, reviews: event.reviews, reviewsUrl: event.reviewsUrl },
           }));
         else if (event.type === 'asked') setAsked((a) => [...a, { name: event.name, question: event.question }]);
+        else if (event.type === 'prices')
+          setPrices({
+            item: event.item,
+            online: event.online,
+            shops: event.shops,
+            searches: event.searches,
+            online_status: event.online_status,
+          });
         else if (event.type === 'busy') show('Note', 'All lines are busy. Try again in a minute.', true);
         else if (event.type === 'state' && event.state === 'ended') {
           show('Note', event.then === 'transfer' ? 'A person at Rugo will take it from here.' : 'Call ended.', true);
@@ -233,5 +253,5 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     }
   }
 
-  return { lines, draft, places, reviews, asked, status, levels, level, call, hangUp: () => cleanup.current() };
+  return { lines, draft, places, reviews, asked, prices, status, levels, level, call, hangUp: () => cleanup.current() };
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
 import { OrbCanvas } from './orb-canvas';
 import { PlaceCards } from './place-cards';
+import { PriceCard } from './price-card';
 
 declare global {
   interface Window {
@@ -31,7 +32,7 @@ const SHOWN = ['customerName', 'applianceType', 'issue', 'locality', 'pinCode', 
 
 /** The customer's Talk to Rugo screen inside the app: the orb follows whoever is speaking. */
 export function AppTalk() {
-  const { lines, draft, places, reviews, asked, status, levels, level, call, hangUp } = useLiveCall(appTicket);
+  const { lines, draft, places, reviews, asked, prices, status, levels, level, call, hangUp } = useLiveCall(appTicket);
   const [speaker, setSpeaker] = useState<'caller' | 'rugo' | null>(null);
   const started = useRef(false);
 
@@ -98,6 +99,7 @@ export function AppTalk() {
           ))}
         </div>
       ) : null}
+      {prices ? <PriceCard info={prices} /> : null}
       {places ? <PlaceCards query={places.query} results={places.results} reviews={reviews} asked={asked} /> : null}
       {/* Room so the fixed call bar never covers the last card. */}
       <div className="h-44 shrink-0" />
