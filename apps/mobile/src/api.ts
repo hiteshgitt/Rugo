@@ -102,8 +102,16 @@ export interface CallSummary {
   startedAt: string;
   state: 'ACTIVE' | 'HANDOFF' | 'ENDED';
   handedOver: boolean;
-  noted: Record<string, string>;
+  noted: Record<string, unknown>;
   requestId: string | null;
+  /** Questions the caller asked Rugo to put to a business, and the answers. */
+  questions?: {
+    id: string;
+    shop: string;
+    question: string;
+    status: 'open' | 'answered' | 'unreachable';
+    answer: string | null;
+  }[];
 }
 export interface PrivacyRequestSummary {
   id: string;
@@ -114,7 +122,8 @@ export interface PrivacyRequestSummary {
 
 export interface Update {
   id: string;
-  requestId: string;
+  /** Null for answers from a business. */
+  requestId: string | null;
   reference: string;
   kind: 'progress' | 'action' | 'good' | 'done' | 'closed';
   title: string;

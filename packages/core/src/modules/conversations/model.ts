@@ -96,6 +96,30 @@ export interface ChannelProvider {
   verifyEvent(rawBody: string, signature: string): unknown;
 }
 
+/** A caller's question for a business Rugo showed them; staff call the business and answer it. */
+export interface ShopQuestion {
+  id: string;
+  conversationId: string;
+  placeId: string;
+  shop: string;
+  question: string;
+  status: 'open' | 'answered' | 'unreachable';
+  answer: string | null;
+  answeredBy: string | null;
+  createdAt: Date;
+  answeredAt: Date | null;
+}
+
+export const shopQuestionInput = z.strictObject({
+  shop: z.string().trim().min(1).max(120),
+  question: z.string().trim().min(3).max(300),
+});
+
+export const shopAnswerInput = z.strictObject({
+  status: z.enum(['answered', 'unreachable']),
+  answer: z.string().trim().max(1000).default(''),
+});
+
 export interface ConversationRepository {
   /** False when the event was already handled. */
   claimEvent(provider: string, eventId: string, type: string): Promise<boolean>;
@@ -106,6 +130,14 @@ export interface ConversationRepository {
   list(): Promise<Conversation[]>;
   /** A signed-in customer's own app calls (session refs start with their id), newest first. */
   listAppCalls(customerId: string): Promise<Conversation[]>;
+  addShopQuestion(q: Pick<ShopQuestion, 'conversationId' | 'placeId' | 'shop' | 'question'>): Promise<ShopQuestion>;
+  /** Newest first. */
+  shopQuestions(filter: { conversationIds?: string[]; open?: boolean }): Promise<ShopQuestion[]>;
+  lockShopQuestion(id: string): Promise<ShopQuestion | null>;
+  answerShopQuestion(
+    id: string,
+    a: { status: 'answered' | 'unreachable'; answer: string | null; answeredBy: string },
+  ): Promise<void>;
   /** Applies a change and increments the version. */
   update(
     id: string,

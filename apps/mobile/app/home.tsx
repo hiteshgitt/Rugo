@@ -111,7 +111,8 @@ export default function Home() {
           accessibilityRole="alert"
           onPress={() => {
             setBanner(null);
-            router.push({ pathname: '/requests/[id]', params: { id: banner.requestId } });
+            if (banner.requestId) router.push({ pathname: '/requests/[id]', params: { id: banner.requestId } });
+            else router.push('/updates');
           }}
           style={{
             position: 'absolute',

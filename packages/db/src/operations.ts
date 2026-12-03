@@ -125,6 +125,7 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
           .from(s.conversationTurns)
           .where(inArray(s.conversationTurns.conversationId, talks))
           .orderBy(asc(s.conversationTurns.seq)),
+        shopQuestions: await tx.select().from(s.shopQuestions).where(inArray(s.shopQuestions.conversationId, talks)),
       };
     },
     async blockers(customerId) {
@@ -158,6 +159,7 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
       const talks = (await conversationIds(customerId)).map((row) => row.id);
       if (talks.length) {
         await tx.delete(s.conversationTurns).where(inArray(s.conversationTurns.conversationId, talks));
+        await tx.delete(s.shopQuestions).where(inArray(s.shopQuestions.conversationId, talks));
         await tx
           .update(s.conversations)
           .set({

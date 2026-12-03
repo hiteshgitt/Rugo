@@ -237,6 +237,9 @@ describe('voice gateway', () => {
     expect(model.context).toContain('Greet them in Marathi');
     expect(model.context).toContain('Their most recent request with Rugo: AC repair request RG-123');
     expect(model.context).toContain('ranked around their current location');
+    // Where the phone is today wins over the saved PIN code for anything nearby.
+    expect(model.context).toContain('not their saved PIN code');
+    expect(model.context).toContain('with no area or city name');
     expect(model.context).toContain('They started this call by tapping "Find a kirana shop near me"');
     expect(model.context).not.toContain('73.79');
     expect(model.context).toContain('calling about that or about something new');

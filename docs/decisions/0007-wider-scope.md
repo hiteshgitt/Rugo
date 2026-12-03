@@ -23,6 +23,21 @@ AC repair in Pune. This reverses Phase 0's narrowing (C4) for the assistant, in 
 - The key lives only on the gateway (`GOOGLE_MAPS_API_KEY`), restricted to Places API (New).
 - Web search for products still waits for Gemini's paid tier on the founder's project.
 
+## Built: reviews and asking a business (2026-12-03)
+
+- **What people say:** `place_reviews` fetches Google Place Details for a place shown on the call. The Places API
+  returned no individual reviews for any place we tried (India and Paris, 2026-12-03), but returns Google's own
+  "Summarized with Gemini" review summary for some places (hotels, landmarks; not small repair shops). Rugo relays
+  that summary, the screen shows it with Google's disclosure and Report link, and otherwise Rugo says there is no
+  summary and offers "Read reviews on Google". Rugo never writes its own review summaries.
+- **Ask the shop for me:** `ask_shop` records the caller's confirmed question for a place found on the call
+  (`shop_questions`: place ID, the shop's name as said on the call, the question; at most 3 a call). A person at
+  Rugo calls the business (number looked up from Google at that moment, not stored), never shares the customer's
+  details, and records the answer or "could not reach". The answer appears in the customer's Updates and on the call
+  card. Questions are exported and erased with the customer's data and purged with transcripts.
+- The AI does not call businesses itself: that needs an outbound line (Exotel, paid) and the lawyer's view on AI
+  calls (TRAI's 2026 rules on undisclosed automated calls). Lawyer brief Q29.
+
 ## Next (needs Google Cloud billing on a project)
 
 - Local business search and comparison through **Google Places** (about 35,000 free Nearby Search calls a month in

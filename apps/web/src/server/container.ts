@@ -2,6 +2,7 @@ import { createLogger, parseEnv } from '@rugo/config';
 import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
+  createPlaceDetails,
   createScriptedAgent,
   createSignedChannel,
   createSimulatedChannel,
@@ -62,7 +63,10 @@ function build() {
       ? { testPhones: { numbers: env.APP_TEST_PHONES.split(',').map((n) => n.trim()), code: env.APP_TEST_CODE } }
       : {}),
   });
+  // Google Places details (contact numbers for staff calling a business). Off without a key.
+  const placeDetails = env.GOOGLE_MAPS_API_KEY ? createPlaceDetails({ apiKey: env.GOOGLE_MAPS_API_KEY }) : null;
   return {
+    placeDetails,
     simulated,
     voiceTest,
     appAuth,

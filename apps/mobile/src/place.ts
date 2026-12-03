@@ -26,9 +26,13 @@ export async function currentPlace(): Promise<Place | null> {
     if (!permission.granted && permission.canAskAgain && permission.status === 'undetermined')
       permission = await Location.requestForegroundPermissionsAsync();
     if (!permission.granted) return null;
-    const position =
-      (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 })) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    // A fresh fix, so a caller who has moved gets results where they are now; a fix from the last two minutes if
+    // the phone is slow to answer.
+    const position = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4_000)),
+    ]).then(async (fresh) => fresh ?? (await Location.getLastKnownPositionAsync({ maxAge: 2 * 60_000 })));
+    if (!position) return null;
     const [address] = await Location.reverseGeocodeAsync({
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,

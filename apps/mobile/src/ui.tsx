@@ -127,9 +127,12 @@ const NOTED_LABELS: Record<string, Record<string, string>> = {
   },
 };
 /** What Rugo noted on a call, as short readable chips. */
-export function notedChips(noted: Record<string, string>): string[] {
+export function notedChips(noted: Record<string, unknown>): string[] {
   return ['category', 'need', 'applianceType', 'issue', 'locality', 'pinCode', 'preferredTime']
-    .map((k) => (noted[k] ? (NOTED_LABELS[k]?.[noted[k]] ?? noted[k]) : ''))
+    .map((k) => {
+      const v = noted[k];
+      return typeof v === 'string' && v ? (NOTED_LABELS[k]?.[v] ?? v) : '';
+    })
     .filter(Boolean);
 }
 export const isOpen = (state: string) => !['COMPLETED', 'CANCELLED', 'FAILED'].includes(state);

@@ -24,6 +24,7 @@ export interface GatewayOptions {
   maxCalls: number;
   /** Google Places search, when a Maps key is configured. */
   searchPlaces?: (query: string, near?: { lat: number; lng: number } | null) => Promise<PlaceResult[]>;
+  placeReviews?: CallDeps['placeReviews'];
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -64,10 +65,11 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
     name
       ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help today. Do not ask for their name.`
       : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help today. Ask their name naturally later and record it with record_details.",
-    pin ? `Their saved PIN code is ${pin}. Confirm whether this visit is for it instead of asking from scratch.` : '',
     place
-      ? `Their phone says they are near ${place} right now. Use it only to confirm the visit address ("Is it in ${place}?"); the caller's answer decides. Rugo only serves Pune.`
-      : '',
+      ? `Their phone says they are near ${place} right now. This is where they are today: for anything near them, use it, not their saved PIN code or past requests. For a home visit, confirm the address ("Is it in ${place}?"); the caller's answer decides. AC repair visits are only in Pune.`
+      : pin
+        ? `Their saved PIN code is ${pin}, but they may be somewhere else today. For a home visit, confirm whether it is for that PIN code. For anything near them, ask where they are now.`
+        : '',
     ticket.language === 'mr' || ticket.language === 'hi'
       ? `Greet them in ${ticket.language === 'mr' ? 'Marathi' : 'Hindi'}, their chosen language; after that, follow the language they speak.`
       : '',
@@ -75,7 +77,7 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
       ? `Their most recent request with Rugo: ${clean(ticket.recent, 200)}. After the greeting, ask whether they are calling about that or about something new.`
       : '',
     ticket.place?.lat !== undefined
-      ? 'When they ask for something near them, search right away: search_places is ranked around their current location automatically, so do not ask where they are. Ask only if they want a different place.'
+      ? 'When they ask for something near them, search right away and do not ask where they are: search_places is ranked around their current location automatically. For these searches put only what they want in the query, like "kirana shop" or "AC repair", with no area or city name. Add a place name only when they ask about a different place.'
       : '',
     clean(ticket.ask)
       ? `They started this call by tapping "${clean(ticket.ask)}". After a short greeting, start helping with that straight away.`
@@ -120,6 +122,7 @@ export function createGateway(o: GatewayOptions): Server {
       caller: ticket.kind === 'customer' ? ticket.phone : TEST_CALLER,
       // App callers signed in with a verified number, so Rugo may use what their own account holds; phone callers never.
       ...(ticket.kind === 'customer' ? { liveContext: appCallerContext(ticket), appCustomer: { id: ticket.id } } : {}),
+      ...(o.placeReviews ? { placeReviews: o.placeReviews } : {}),
       ...(o.searchPlaces
         ? {
             searchPlaces: (q: string) => {
