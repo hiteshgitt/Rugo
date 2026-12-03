@@ -263,6 +263,25 @@ describe('voice gateway', () => {
     expect(sessions.filter((s) => s.mode === 'live' && s.context === undefined).length).toBeGreaterThan(0);
   });
 
+  it('lets one account have one call at a time, so it cannot fill every line', async () => {
+    const ticket = () => encodeURIComponent(createCustomerVoiceTicket(TICKETS, 'customer-one-line', '+919812300012'));
+    const first = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket()}`, { origin: ORIGIN });
+    expect(await status(first)).toBe(101);
+    const second = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket()}`, { origin: ORIGIN });
+    second.on('error', () => undefined);
+    expect(await new Promise<number>((resolve) => second.on('close', (n) => resolve(n)))).toBe(1008);
+    const closed = new Promise((resolve) => first.on('close', resolve));
+    first.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const again = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket()}`, { origin: ORIGIN });
+    const ended = new Promise((resolve) => again.on('close', resolve));
+    expect(await status(again)).toBe(101);
+    again.close();
+    await ended;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
   it('turns callers away politely when every line is busy', async () => {
     const a = exotel();
     const b = exotel();

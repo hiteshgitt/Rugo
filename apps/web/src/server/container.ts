@@ -33,6 +33,9 @@ import { createAuth } from './auth';
 function build() {
   const env = parseEnv(process.env);
   const log = createLogger('web', env.LOG_LEVEL);
+  // Test numbers sign in with a fixed code: fine for a demo with made-up data, never for real customers.
+  if (env.APP_TEST_PHONES && !['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname))
+    log.warn('APP_TEST_PHONES is set on a public address: remove it before real customers use this deployment');
   const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'));
   const uow = createUnitOfWork(db);
   const discovery = env.SIMULATION_ENABLED ? createSimulatedDiscovery(true) : null;

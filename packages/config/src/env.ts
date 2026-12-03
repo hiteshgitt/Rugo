@@ -29,6 +29,14 @@ const schema = z
     GOOGLE_MAPS_API_KEY: z.string().min(20).optional(),
     /** Tavily web search (free tier) for the app's shopping list prices. Off without it. */
     TAVILY_API_KEY: z.string().min(10).optional(),
+    /**
+     * Header holding the caller's real IP, set by the proxy in front (e.g. `cf-connecting-ip` behind Cloudflare). Sign-in
+     * rate limits use it. Set it only when every request comes through that proxy: anyone else could fake it.
+     */
+    CLIENT_IP_HEADER: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional(),
   })
   .superRefine((env, ctx) => {
     if (env.VOICE_TEST_ENABLED && !env.GEMINI_API_KEY) {

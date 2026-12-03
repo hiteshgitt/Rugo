@@ -295,7 +295,10 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
           end();
         }
       };
-      ws.onclose = end;
+      ws.onclose = (e) => {
+        if (e.code === 1008) show('Note', 'You are already on a call with Rugo. End that one first.', true);
+        end();
+      };
       ws.onerror = () => show('Note', 'The connection failed.', true);
     } catch (error) {
       show('Note', error instanceof Error ? error.message : 'Something went wrong', true);
@@ -303,5 +306,19 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     }
   }
 
-  return { lines, draft, places, reviews, asked, prices, basket, stays, status, levels, level, call, hangUp: () => cleanup.current() };
+  return {
+    lines,
+    draft,
+    places,
+    reviews,
+    asked,
+    prices,
+    basket,
+    stays,
+    status,
+    levels,
+    level,
+    call,
+    hangUp: () => cleanup.current(),
+  };
 }
