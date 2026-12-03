@@ -42,6 +42,10 @@ export const GROCERY_STORES = [
   'dmart.in',
 ];
 
+/** Price trackers and review sites: they are not where you buy, and their prices are often old. */
+const NOT_SELLERS = ['pricehistory.app', 'mysmartprice.com', 'gadgets360.com', 'smartprix.com', 'pricebefore.com',
+  '91mobiles.com', 'pricee.com', 'buyhatke.com', 'keepa.com', 'youtube.com', 'reddit.com', 'quora.com'];
+
 const domain = (s: string) =>
   s
     .toLowerCase()
@@ -68,20 +72,85 @@ ${lists
   .join('\n\n')}
 
 Reply with JSON only, no other text:
-{"offers":[{"item":0,"source":0,"title":"product name and size as written in that result","price_inr":123,"match":"same","note":"offer or delivery detail, or empty"}]}
-Rules: "match" is "same" when brand, variant and size match the item, "similar" for the same kind of product in
-another brand or size (the title must then say the size). Skip anything else. Only a selling price written in that
-numbered result: no MRP, no EMI, no price per kg or litre, no prices you know from elsewhere. At most one offer per
-result. If none, reply {"offers":[]}.`;
+{"offers":[{"item":0,"source":0,"title":"product name and pack size as written in that result","price_inr":123,"match":"same","note":"offer or delivery detail, or empty"}]}
+Rules:
+- "same": the result clearly shows the same brand, the same product and the same pack size as the item (1 L is
+  not 500 ml, 1 kg is not a pack of 2 or 5 kg). If the size is not shown, it is not "same".
+- "similar": the same product in another size or pack, or the same type of product from another brand in the same
+  size (e.g. another toned milk 1 L). Never a different type of product (flavoured milk is not milk, rock salt is
+  not iodised salt, pomace oil is not sunflower oil).
+- Each result is one product page: its product is the one in its address and title. The page text also shows
+  ads ("AD"), "similar products" and other items with their own prices: ignore those. Use only the price shown
+  for the page's own product, and skip the result if you cannot tell which price that is.
+- Skip anything else.
+- Only a selling price written in that numbered result for that pack: no MRP, no EMI, no price per kg or litre,
+  no prices you know from elsewhere. At most one offer per result. If none, reply {"offers":[]}.`;
+
+/** The reply's shape, enforced by Gemini. */
+const OFFERS_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    offers: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          item: { type: 'INTEGER' },
+          source: { type: 'INTEGER' },
+          title: { type: 'STRING' },
+          price_inr: { type: 'NUMBER' },
+          match: { type: 'STRING', enum: ['same', 'similar'] },
+          note: { type: 'STRING' },
+        },
+        required: ['item', 'source', 'title', 'price_inr', 'match'],
+      },
+    },
+  },
+  required: ['offers'],
+};
+
+/** `{"offers":[...]}`, or a bare list of offers, possibly with text around it. */
+export function parseOffers(text: string): { offers?: unknown[] } {
+  const attempt = (raw: string): unknown => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  };
+  const value =
+    attempt(text.trim()) ??
+    attempt(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) ??
+    attempt(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+  if (Array.isArray(value)) return { offers: value };
+  if (value && typeof value === 'object' && Array.isArray((value as { offers?: unknown }).offers))
+    return { offers: (value as { offers: unknown[] }).offers };
+  return {};
+}
+
+/**
+ * "Same" prices far from the others are usually a multi-pack or a wrong page: with three or more, drop those under
+ * half or over 1.6 times the median. Similar ones are kept, as they are shown as similar with their size.
+ */
+export function withoutOutliers(offers: WebOffer[]): WebOffer[] {
+  const same = offers.filter((o) => o.match === 'same').map((o) => o.priceInr).sort((a, b) => a - b);
+  if (same.length < 3) return offers;
+  const median = same[Math.floor(same.length / 2)] ?? 0;
+  return offers.filter((o) => o.match !== 'same' || (o.priceInr >= median / 2 && o.priceInr <= median * 1.6));
+}
 
 export function createWebPrices({
   apiKey,
   searchKey,
   model = 'gemini-3.5-flash-lite',
+  fallbackModel = 'gemini-flash-lite-latest',
+  retryDelayMs = 1500,
   fetch: fetchFn = fetch,
 }: {
   /** Gemini, for reading the results. */
   apiKey: string;
+  fallbackModel?: string;
+  retryDelayMs?: number;
   /** Tavily. Without it, online prices are off. */
   searchKey?: string | undefined;
   model?: string;
@@ -110,6 +179,7 @@ export function createWebPrices({
     if (!searched.ok) throw new Error(`Search returned ${searched.status}`);
     const hits = (((await searched.json()) as { results?: Partial<SearchHit>[] }).results ?? [])
       .filter((h): h is SearchHit => typeof h.url === 'string' && h.url.startsWith('https://') && !!h.content)
+      .filter((h) => !NOT_SELLERS.some((d) => domain(h.url) === d || domain(h.url).endsWith(`.${d}`)))
       .map((h) => ({ url: h.url, title: String(h.title ?? '').slice(0, 200), content: h.content.slice(0, 1200) }))
       .slice(0, 10);
     return { query, hits };
@@ -119,29 +189,32 @@ export function createWebPrices({
   const read = async (lists: { item: string; hits: SearchHit[] }[], signal?: AbortSignal): Promise<WebOffer[][]> => {
     const found: WebOffer[][] = lists.map(() => []);
     if (!lists.some((l) => l.hits.length)) return found;
-    const response = await fetchFn(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        ...(signal ? { signal } : {}),
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: PROMPT(lists) }] }],
-          generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-        }),
-      },
-    );
+    // The free tier is sometimes busy (503) or briefly limited (429): try again, then the other free model.
+    let response: Response | null = null;
+    for (const [n, m] of [model, model, fallbackModel].entries()) {
+      if (n) await new Promise((r) => setTimeout(r, retryDelayMs));
+      response = await fetchFn(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+        {
+          method: 'POST',
+          ...(signal ? { signal } : {}),
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: PROMPT(lists) }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OFFERS_SCHEMA },
+          }),
+        },
+      );
+      if (response.status !== 503 && response.status !== 429) break;
+    }
+    if (!response) throw new Error('Gemini did not answer');
     if (!response.ok) throw new Error(`Gemini returned ${response.status}`);
     const body = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
     let parsed: {
       offers?: { item?: unknown; source?: unknown; title?: unknown; price_inr?: unknown; note?: unknown; match?: unknown }[];
     } = {};
-    try {
-      parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as typeof parsed;
-    } catch {
-      parsed = {};
-    }
+    parsed = parseOffers(text) as typeof parsed;
     const used = new Set<string>();
     for (const o of Array.isArray(parsed.offers) ? parsed.offers : []) {
       const i = Number(o.item ?? 0);
@@ -162,7 +235,7 @@ export function createWebPrices({
         match: o.match === 'similar' ? 'similar' : 'same',
       });
     }
-    return found.map((offers) => offers.sort((a, b) => a.priceInr - b.priceInr).slice(0, 8));
+    return found.map((offers) => withoutOutliers(offers).sort((a, b) => a.priceInr - b.priceInr).slice(0, 8));
   };
 
   /** One item. `grocery` searches quick-commerce and grocery stores only. */

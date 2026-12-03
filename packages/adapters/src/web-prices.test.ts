@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWebPrices, pageShowsPrice, WebSearchUnavailable } from './web-prices';
+import { createWebPrices, pageShowsPrice, parseOffers, WebSearchUnavailable, withoutOutliers } from './web-prices';
 
 const results = [
   {
@@ -97,6 +97,22 @@ describe('online prices', () => {
     expect(searches).toHaveLength(2);
     expect(JSON.parse(searches[0]?.body ?? '{}')).toMatchObject({ include_domains: expect.arrayContaining(['blinkit.com']) });
     expect(sent.filter((x) => x.url.includes('generativelanguage'))).toHaveLength(1);
+  });
+
+  it('reads offers whether the model wraps them or not', () => {
+    expect(parseOffers('{"offers":[{"source":1}]}')).toEqual({ offers: [{ source: 1 }] });
+    expect(parseOffers('[\n {"item":0,"source":2}\n]')).toEqual({ offers: [{ item: 0, source: 2 }] });
+    expect(parseOffers('Here: {"offers":[]} done')).toEqual({ offers: [] });
+    expect(parseOffers('no idea')).toEqual({});
+  });
+
+  it('drops exact-match prices far from the others, usually multi-packs', () => {
+    const o = (priceInr: number, match: 'same' | 'similar' = 'same') =>
+      ({ seller: 's', title: 't', priceInr, url: 'https://x', note: null, match }) as const;
+    expect(withoutOutliers([o(30), o(28), o(31), o(280), o(12), o(90, 'similar')]).map((x) => x.priceInr)).toEqual([
+      30, 28, 31, 90,
+    ]);
+    expect(withoutOutliers([o(30), o(280)])).toHaveLength(2);
   });
 
   it('finds a price on a page only as a whole number', () => {
