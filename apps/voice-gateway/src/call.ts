@@ -7,7 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import type { PriceComparison } from './prices';
+import { WebSearchUnavailable, type BasketComparison, type PriceComparison, type StaysFound } from '@rugo/core';
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
@@ -27,11 +27,15 @@ export interface CallDeps {
    */
   appCustomer?: { id: string };
   /** Google Places search. Without it the model is told search is unavailable. */
-  searchPlaces?(query: string): Promise<PlaceResult[]>;
+  searchPlaces?(query: string, nearMe: boolean): Promise<PlaceResult[]>;
   /** Google's review summary and recent reviews for a place shown on this call. */
   placeReviews?(placeId: string): Promise<PlaceReviews>;
   /** Online prices and shop quotes for an item, near this caller. */
-  comparePrices?(item: string): Promise<PriceComparison>;
+  comparePrices?(item: string, kind: 'product' | 'grocery' | 'service'): Promise<PriceComparison>;
+  /** A grocery list priced across quick-commerce and grocery stores and Rugo's price book. */
+  compareBasket?(items: { item: string; qty: number }[]): Promise<BasketComparison>;
+  /** Hotels in a place within a budget a night, from booking sites. */
+  findStays?(place: string, maxInr: number): Promise<StaysFound>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -78,6 +82,8 @@ export class Call {
   private lastResults: PlaceResult[] = [];
   private reviewLookups = 0;
   private priceLookups = 0;
+  private basketLookups = 0;
+  private stayLookups = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -275,9 +281,28 @@ export class Call {
           response: { result: ok ? 'recorded' : 'refused: invalid details' },
         });
       } else if (call.name === 'search_places') {
-        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
+        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query, call.args.near_me === true) });
       } else if (call.name === 'compare_prices') {
-        responses.push({ id: call.id, name: call.name, response: await this.comparePrices(call.args.item) });
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.comparePrices(
+            call.args.item,
+            call.args.kind === 'grocery' || call.args.grocery === true
+              ? 'grocery'
+              : call.args.kind === 'service'
+                ? 'service'
+                : 'product',
+          ),
+        });
+      } else if (call.name === 'find_stays') {
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.findStays(call.args.place, call.args.max_price_inr),
+        });
+      } else if (call.name === 'compare_basket') {
+        responses.push({ id: call.id, name: call.name, response: await this.compareBasket(call.args.items) });
       } else if (call.name === 'place_reviews') {
         responses.push({ id: call.id, name: call.name, response: await this.reviews(call.args.shop) });
       } else if (call.name === 'ask_shop') {
@@ -361,14 +386,82 @@ export class Call {
     };
   }
 
-  private async comparePrices(item: unknown): Promise<Record<string, unknown>> {
+  private async findStays(place: unknown, max: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.findStays) return { result: 'hotel prices are not available on this call' };
+    if (typeof place !== 'string' || place.trim().length < 2) return { result: 'refused: say which town' };
+    const budget = typeof max === 'number' && max >= 300 ? Math.min(max, 100_000) : 5_000;
+    if (this.stayLookups >= 3) return { result: 'hotel price limit reached for this call' };
+    this.stayLookups += 1;
+    let found: StaysFound;
+    try {
+      found = await this.d.findStays(place.trim().slice(0, 80), budget);
+    } catch (error) {
+      return {
+        result:
+          error instanceof WebSearchUnavailable
+            ? 'online price search is not switched on yet: do not quote hotel prices'
+            : 'hotel prices could not be checked right now',
+      };
+    }
+    this.d.client.event({ type: 'stays', place: place.trim().slice(0, 80), maxInr: budget, ...found });
+    return {
+      budgetPerNight: budget,
+      hotelsWithTheirOwnPrice: found.stays
+        .filter((s) => s.kind === 'hotel')
+        .map((s) => ({ hotel: s.name, priceInr: s.priceInr, site: s.seller })),
+      startingPricesOnBookingSites: found.stays
+        .filter((s) => s.kind === 'from')
+        .map((s) => ({ what: s.name, from: s.priceInr, site: s.seller })),
+    };
+  }
+
+  private async compareBasket(items: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.compareBasket) return { result: 'list comparison is not available on this call' };
+    const list = (Array.isArray(items) ? items : []).flatMap((i: unknown) => {
+      const entry = typeof i === 'string' ? { item: i } : (i as { item?: unknown; qty?: unknown } | null);
+      return typeof entry?.item === 'string'
+        ? [{ item: entry.item, qty: typeof entry.qty === 'number' && entry.qty > 0 ? entry.qty : 1 }]
+        : [];
+    });
+    if (list.length < 2) return { result: 'refused: give at least two items' };
+    if (this.basketLookups >= 2) return { result: 'list limit reached for this call' };
+    this.basketLookups += 1;
+    let found: BasketComparison;
+    try {
+      found = await this.d.compareBasket(list.slice(0, 15));
+    } catch {
+      return { result: 'prices could not be checked right now' };
+    }
+    this.d.client.event({ type: 'basket', ...found });
+    const [top] = found.stores;
+    return {
+      online:
+        found.online_status === 'unavailable'
+          ? 'online price search is not switched on yet: do not quote online prices'
+          : found.online_status === 'failed'
+            ? 'online search failed this time'
+            : 'ok',
+      cheapestTotalBuyingEachItemWhereCheapest: found.cheapestTotal,
+      storesWithMostItems: found.stores.slice(0, 3).map((s) => ({ store: s.seller, itemsFound: s.found, total: s.total })),
+      itemsPriced: found.items.length - found.missing.length,
+      itemsAsked: found.items.length,
+      notFound: found.missing,
+      similarNotExact: found.items.filter((i) => i.cheapest?.match === 'similar').map((i) => i.cheapest?.title),
+      bestSingleStore: top ? `${top.seller}: ${top.found} of ${found.items.length} items for ₹${top.total}` : 'none',
+    };
+  }
+
+  private async comparePrices(
+    item: unknown,
+    kind: 'product' | 'grocery' | 'service' = 'product',
+  ): Promise<Record<string, unknown>> {
     if (!this.d.comparePrices) return { result: 'price comparison is not available on this call' };
     if (typeof item !== 'string' || item.trim().length < 2) return { result: 'refused: say what to price' };
     if (this.priceLookups >= 3) return { result: 'price limit reached for this call' };
     this.priceLookups += 1;
     let found: PriceComparison;
     try {
-      found = await this.d.comparePrices(item.trim().slice(0, 160));
+      found = await this.d.comparePrices(item.trim().slice(0, 160), kind);
     } catch {
       return { result: 'prices could not be checked right now' };
     }
@@ -380,9 +473,20 @@ export class Call {
           ? 'online price search is not switched on yet: do not quote online prices'
           : found.online_status === 'failed'
             ? 'online search failed this time'
-            : found.online.map((o) => ({ seller: o.seller, priceInr: o.priceInr, note: o.note })),
+            : found.online.map((o) => ({
+                seller: o.seller,
+                product: o.title,
+                priceInr: o.priceInr,
+                match: o.match,
+                note: o.note,
+              })),
       quotesFromShopsNearby: found.shops.length
-        ? found.shops.map((s) => ({ shop: s.seller, priceInr: s.priceInr, date: s.when }))
+        ? found.shops.map((s) => ({
+            shop: s.seller,
+            priceInr: s.priceInr,
+            date: s.when,
+            from: { shop: 'the shop told Rugo', listed: "the shop's own price list", bill: "a customer's bill" }[s.from],
+          }))
         : 'none yet',
     };
   }
@@ -405,14 +509,14 @@ export class Call {
     };
   }
 
-  private async searchPlaces(query: unknown): Promise<Record<string, unknown>> {
+  private async searchPlaces(query: unknown, nearMe = false): Promise<Record<string, unknown>> {
     if (!this.d.searchPlaces) return { result: "search is not available; Rugo's team will find options" };
     if (typeof query !== 'string' || !query.trim()) return { result: 'refused: give what and where' };
     if (this.searches >= MAX_SEARCHES) return { result: 'search limit reached for this call' };
     this.searches += 1;
     let results: PlaceResult[];
     try {
-      results = await this.d.searchPlaces(query.trim().slice(0, 200));
+      results = await this.d.searchPlaces(query.trim().slice(0, 200), nearMe);
     } catch {
       return { result: "search failed; try once more or say Rugo's team will find options" };
     }
@@ -429,6 +533,7 @@ export class Call {
         reviews: r.ratingCount,
         openNow: r.openNow,
         area: r.address,
+        km: r.distanceKm ?? undefined,
       })),
     };
   }

@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
-import type { PriceComparison } from './prices';
+import type { BasketComparison, PriceComparison, StaysFound } from '@rugo/core';
 import { Call, type CallDeps } from './call';
 
 /**
@@ -24,10 +24,20 @@ export interface GatewayOptions {
   exotelSecret?: string | undefined;
   maxCalls: number;
   /** Google Places search, when a Maps key is configured. */
-  searchPlaces?: (query: string, near?: { lat: number; lng: number } | null) => Promise<PlaceResult[]>;
+  searchPlaces?: (
+    query: string,
+    near?: { lat: number; lng: number } | null,
+    nearOnly?: boolean,
+  ) => Promise<PlaceResult[]>;
   placeReviews?: CallDeps['placeReviews'];
   /** Price comparison for an item near a PIN code. */
-  comparePrices?: (item: string, pinCode: string | null) => Promise<PriceComparison>;
+  comparePrices?: (
+    item: string,
+    pinCode: string | null,
+    kind?: 'product' | 'grocery' | 'service',
+  ) => Promise<PriceComparison>;
+  compareBasket?: (items: { item: string; qty: number }[], pinCode: string | null) => Promise<BasketComparison>;
+  findStays?: (place: string, maxInr: number) => Promise<StaysFound>;
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -128,20 +138,32 @@ export function createGateway(o: GatewayOptions): Server {
       ...(o.placeReviews ? { placeReviews: o.placeReviews } : {}),
       ...(o.comparePrices
         ? {
-            comparePrices: (item: string) =>
+            comparePrices: (item: string, kind: 'product' | 'grocery' | 'service') =>
               o.comparePrices!(
                 item,
+                ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,
+                kind,
+              ),
+          }
+        : {}),
+      ...(o.findStays ? { findStays: o.findStays } : {}),
+      ...(o.compareBasket
+        ? {
+            compareBasket: (items: { item: string; qty: number }[]) =>
+              o.compareBasket!(
+                items,
                 ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,
               ),
           }
         : {}),
       ...(o.searchPlaces
         ? {
-            searchPlaces: (q: string) => {
+            searchPlaces: (q: string, nearMe: boolean) => {
               const p = ticket.kind === 'customer' ? ticket.place : null;
               return o.searchPlaces!(
                 q,
                 p?.lat !== undefined && p.lng !== undefined ? { lat: p.lat, lng: p.lng } : null,
+                nearMe,
               );
             },
           }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWebPrices, pageShowsPrice, WebSearchUnavailable } from './web-prices';
+import { createWebPrices, pageShowsPrice, parseOffers, WebSearchUnavailable, withoutOutliers } from './web-prices';
 
 const results = [
   {
@@ -39,8 +39,9 @@ describe('online prices', () => {
         priceInr: 33990,
         url: 'https://www.amazon.in/voltas-ac',
         note: 'Free delivery',
+        match: 'same',
       },
-      { seller: 'croma.com', title: 'Voltas 1.5 Ton', priceInr: 36490, url: 'https://www.croma.com/voltas', note: null },
+      { seller: 'croma.com', title: 'Voltas 1.5 Ton', priceInr: 36490, url: 'https://www.croma.com/voltas', note: null, match: 'same' },
     ]);
     expect(found.searches).toEqual(['Voltas 1.5 ton AC price in India buy online']);
     // The insecure result never reaches the model.
@@ -58,11 +59,96 @@ describe('online prices', () => {
     expect(empty.sent).toHaveLength(1);
   });
 
+  it('compares a grocery list with one search per item on grocery stores and one read for all', async () => {
+    const sent: { url: string; body: string }[] = [];
+    const pages: Record<string, object[]> = {
+      'Amul Taaza milk 1 L price': [
+        { url: 'https://blinkit.com/prn/amul-taaza', title: 'Amul Taaza Toned Milk 1 L', content: '₹68 in 10 minutes' },
+        { url: 'https://www.zeptonow.com/pn/amul', title: 'Amul Taaza 1 L', content: 'Price ₹67' },
+      ],
+      'Aashirvaad atta 5 kg price': [
+        { url: 'https://www.bigbasket.com/pd/1', title: 'Aashirvaad Atta 10 kg', content: '₹455' },
+      ],
+    };
+    const fn = (async (url: string, init: RequestInit) => {
+      sent.push({ url, body: String(init.body) });
+      if (url.includes('tavily')) {
+        const { query } = JSON.parse(String(init.body)) as { query: string };
+        return new Response(JSON.stringify({ results: pages[query] ?? [] }));
+      }
+      const reply = `{"offers":[{"item":0,"source":0,"title":"Amul Taaza 1 L","price_inr":68,"match":"same"},
+        {"item":0,"source":1,"title":"Amul Taaza 1 L","price_inr":67,"match":"same"},
+        {"item":1,"source":0,"title":"Aashirvaad Atta 10 kg","price_inr":455,"match":"similar"},
+        {"item":1,"source":0,"title":"made up","price_inr":199,"match":"same"}]}`;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }));
+    }) as unknown as typeof fetch;
+    const found = await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fn }).basket([
+      'Amul Taaza milk 1 L',
+      'Aashirvaad atta 5 kg',
+    ]);
+    expect(found.map((f) => f.offers.map((o) => [o.seller, o.priceInr, o.match]))).toEqual([
+      [
+        ['zeptonow.com', 67, 'same'],
+        ['blinkit.com', 68, 'same'],
+      ],
+      [['bigbasket.com', 455, 'similar']],
+    ]);
+    const searches = sent.filter((x) => x.url.includes('tavily'));
+    expect(searches).toHaveLength(2);
+    expect(JSON.parse(searches[0]?.body ?? '{}')).toMatchObject({ include_domains: expect.arrayContaining(['blinkit.com']) });
+    expect(sent.filter((x) => x.url.includes('generativelanguage'))).toHaveLength(1);
+  });
+
+  it('lists stays in budget from pages about the town only, never a number repeated beside many hotels', async () => {
+    const pages = [
+      { url: 'https://www.goibibo.com/hotels/hotels-in-tuljapur', title: 'Hotels in Tuljapur', content: 'Parmeshwar Lodge ₹1,208 per night. Deals start at ₹1116. Sai Residency ₹2,400. 121 reviews' },
+      { url: 'https://www.makemytrip.com/hotels/latur-hotels.html', title: 'Hotels in Latur', content: 'Latur Inn ₹900' },
+    ];
+    const reply = JSON.stringify({
+      stays: [
+        { source: 0, kind: 'hotel', name: 'Parmeshwar Lodge', price_inr: 1208 },
+        { source: 0, kind: 'from', name: 'Hotels in Tuljapur', price_inr: 1116 },
+        { source: 0, kind: 'hotel', name: 'Sai Residency', price_inr: 2400 },
+        { source: 1, kind: 'hotel', name: 'Latur Inn', price_inr: 900 },
+        ...['A', 'B', 'C'].map((n) => ({ source: 0, kind: 'hotel', name: n, price_inr: 121 })),
+      ],
+    });
+    const fn = (async (url: string) =>
+      url.includes('tavily')
+        ? new Response(JSON.stringify({ results: pages }))
+        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))) as unknown as typeof fetch;
+    const found = await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fn }).stays('Tuljapur', 1500);
+    expect(found.stays.map((x) => [x.kind, x.name, x.priceInr, x.seller])).toEqual([
+      ['from', 'Hotels in Tuljapur', 1116, 'goibibo.com'],
+      ['hotel', 'Parmeshwar Lodge', 1208, 'goibibo.com'],
+    ]);
+  });
+
+  it('reads offers whether the model wraps them or not', () => {
+    expect(parseOffers('{"offers":[{"source":1}]}')).toEqual({ offers: [{ source: 1 }] });
+    expect(parseOffers('[\n {"item":0,"source":2}\n]')).toEqual({ offers: [{ item: 0, source: 2 }] });
+    expect(parseOffers('Here: {"offers":[]} done')).toEqual({ offers: [] });
+    expect(parseOffers('no idea')).toEqual({});
+  });
+
+  it('drops exact-match prices far from the others, usually multi-packs', () => {
+    const o = (priceInr: number, match: 'same' | 'similar' = 'same') =>
+      ({ seller: 's', title: 't', priceInr, url: 'https://x', note: null, match }) as const;
+    expect(withoutOutliers([o(30), o(28), o(31), o(280), o(12), o(90, 'similar')]).map((x) => x.priceInr)).toEqual([
+      30, 28, 31, 90,
+    ]);
+    expect(withoutOutliers([o(30), o(280)])).toHaveLength(2);
+  });
+
   it('finds a price on a page only as a whole number', () => {
     expect(pageShowsPrice('Now ₹33,990.00', 33990)).toBe(true);
     expect(pageShowsPrice('Rs. 1,23,450 only', 123450)).toBe(true);
     expect(pageShowsPrice('₹133990', 33990)).toBe(false);
     expect(pageShowsPrice('₹33,9901', 33990)).toBe(false);
     expect(pageShowsPrice('was 2.33990', 33990)).toBe(false);
+    expect(pageShowsPrice('Tata salt ₹28.50', 28.5)).toBe(true);
+    expect(pageShowsPrice('Tata salt ₹28.5', 28.5)).toBe(true);
+    expect(pageShowsPrice('Tata salt ₹28.55', 28.5)).toBe(false);
+    expect(pageShowsPrice('₹12.75 off', 12.75)).toBe(true);
   });
 });

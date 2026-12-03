@@ -11,6 +11,17 @@ export interface PlaceResult {
   address: string | null;
   phone: string | null;
   mapsUrl: string | null;
+  /** Straight-line distance from the caller, when their position is known. */
+  distanceKm?: number | null;
+}
+
+/** Kilometres between two points (haversine), to one decimal. */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return Math.round(12_742 * Math.asin(Math.sqrt(h)) * 10) / 10;
 }
 
 const FIELDS = [
@@ -22,6 +33,7 @@ const FIELDS = [
   'places.shortFormattedAddress',
   'places.nationalPhoneNumber',
   'places.googleMapsUri',
+  'places.location',
 ].join(',');
 
 interface ApiPlace {
@@ -33,33 +45,51 @@ interface ApiPlace {
   shortFormattedAddress?: string;
   nationalPhoneNumber?: string;
   googleMapsUri?: string;
+  location?: { latitude?: number; longitude?: number };
 }
 
 export function createPlacesSearch({ apiKey, fetch: fetchFn = fetch }: { apiKey: string; fetch?: typeof fetch }) {
   if (!apiKey) throw new Error('GOOGLE_MAPS_API_KEY is required');
-  /** `near`: rough caller position; results are ranked around it (3 km bias). */
-  return async (
+  /**
+   * `near`: rough caller position. Results are ranked around it (3 km bias); with `nearOnly` ("near me") they must
+   * be within about 5 km, widening to the bias if nothing is that close.
+   */
+  const search = async (
     query: string,
-    signal?: AbortSignal,
-    near?: { lat: number; lng: number } | null,
-  ): Promise<PlaceResult[]> => {
+    signal: AbortSignal | undefined,
+    near: { lat: number; lng: number } | null | undefined,
+    restrict: boolean,
+  ): Promise<ApiPlace[]> => {
+    const where = !near
+      ? {}
+      : restrict
+        ? {
+            locationRestriction: {
+              rectangle: {
+                low: { latitude: near.lat - 0.045, longitude: near.lng - 0.047 },
+                high: { latitude: near.lat + 0.045, longitude: near.lng + 0.047 },
+              },
+            },
+          }
+        : { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 3000 } } };
     const response = await fetchFn('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       ...(signal ? { signal } : {}),
       headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': FIELDS },
-      body: JSON.stringify({
-        textQuery: query.slice(0, 200),
-        languageCode: 'en',
-        regionCode: 'IN',
-        maxResultCount: 5,
-        ...(near
-          ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 3000 } } }
-          : {}),
-      }),
+      body: JSON.stringify({ textQuery: query.slice(0, 200), languageCode: 'en', regionCode: 'IN', maxResultCount: 5, ...where }),
     });
     if (!response.ok) throw new Error(`Places returned ${response.status}`);
-    const body = (await response.json()) as { places?: ApiPlace[] };
-    return (body.places ?? [])
+    return ((await response.json()) as { places?: ApiPlace[] }).places ?? [];
+  };
+  return async (
+    query: string,
+    signal?: AbortSignal,
+    near?: { lat: number; lng: number } | null,
+    nearOnly = false,
+  ): Promise<PlaceResult[]> => {
+    let found = await search(query, signal, near, Boolean(near && nearOnly));
+    if (!found.length && near && nearOnly) found = await search(query, signal, near, false);
+    return found
       .filter((p): p is ApiPlace & { id: string } => Boolean(p.id && p.displayName?.text))
       .map((p) => ({
         placeId: p.id,
@@ -70,6 +100,10 @@ export function createPlacesSearch({ apiKey, fetch: fetchFn = fetch }: { apiKey:
         address: p.shortFormattedAddress ?? null,
         phone: p.nationalPhoneNumber ?? null,
         mapsUrl: p.googleMapsUri ?? null,
+        distanceKm:
+          near && p.location?.latitude !== undefined && p.location.longitude !== undefined
+            ? distanceKm(near, { lat: p.location.latitude, lng: p.location.longitude })
+            : null,
       }));
   };
 }

@@ -57,6 +57,24 @@ caller and remembers them.
   With the 3-day cache this stays well inside the free searches. Without the key, or when the month's searches are
   used up, Rugo says it cannot check online prices and offers to ask shops.
 
+## Built: prices from shops and bills (2026-12-03)
+
+Rugo's own local price data, at no running cost:
+
+- **Shop price links** (`shop_links`): staff make a private link for one shop (name, area, PIN code) under Price
+  book. The shop photographs its rate card or types its prices; Gemini (free tier) reads them; the shop checks
+  every line and saves. Prices are kept as `listed` for that PIN code. Only the token's hash is stored; staff can
+  turn a link off. Limits: 60 prices a save, 200 a day per link, 10 reads an hour.
+- **Bill photos** (app, "Share a bill"): the customer photographs a bill from the last 90 days, checks what was
+  read, and shares it. Kept as `bill`: shop, area, PIN code, items, prices and the bill date. The photo is never
+  stored, by the app or the server; anything that looks like a phone number is dropped from names. The customer id
+  is kept with the prices only for limits (120 a day) and their own data export, and is cleared on erasure while
+  the prices stay. Lawyer brief Q30.
+- Comparisons treat shop quotes by phone, shops' own lists and bills as local prices (same first three PIN digits,
+  90 days) and say where each came from; staff can remove any price.
+- Known gaps: the read limit is kept in memory in the web process (one process in the demo); no review queue
+  before shop or bill prices are used, staff remove bad ones after.
+
 ## Next (needs Google Cloud billing on a project)
 
 - Local business search and comparison through **Google Places** (about 35,000 free Nearby Search calls a month in

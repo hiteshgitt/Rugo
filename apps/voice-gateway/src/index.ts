@@ -1,8 +1,7 @@
 import { createPlaceDetails, createPlacesSearch, createWebPrices, openGeminiLive } from '@rugo/adapters';
 import { createLogger, parseGatewayEnv } from '@rugo/config';
-import { createLiveConversations, createPriceService } from '@rugo/core';
+import { createBasketComparer, createLiveConversations, createPriceComparer, createPriceService } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
-import { createPriceComparer } from './prices';
 import { createScriptAudio } from './script-audio';
 import { createGateway } from './server';
 
@@ -13,14 +12,16 @@ const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }
 const uow = createUnitOfWork(db);
 // Online prices: Tavily search + Gemini reading the results, both on free tiers. Without a Tavily key Rugo says it
 // cannot check online prices and offers to ask shops nearby.
-const comparePrices = createPriceComparer(
-  createPriceService(uow),
-  createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY }),
-);
+const priceBook = createPriceService(uow);
+const webPrices = createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY });
+const comparePrices = createPriceComparer(priceBook, webPrices);
+const compareBasket = createBasketComparer(priceBook, webPrices);
 
 const server = createGateway({
   live: createLiveConversations(uow),
   comparePrices,
+  compareBasket,
+  findStays: (place: string, maxInr: number) => webPrices.stays(place, maxInr, AbortSignal.timeout(45_000)),
   open: (mode, handlers, options) =>
     openGeminiLive({
       apiKey: env.GEMINI_API_KEY,
@@ -41,8 +42,8 @@ const server = createGateway({
     : {}),
   ...(env.GOOGLE_MAPS_API_KEY
     ? {
-        searchPlaces: (q: string, near?: { lat: number; lng: number } | null) =>
-          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000), near),
+        searchPlaces: (q: string, near?: { lat: number; lng: number } | null, nearOnly?: boolean) =>
+          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000), near, nearOnly),
       }
     : {}),
   log: (level, message, detail) => log[level](detail ?? {}, message),

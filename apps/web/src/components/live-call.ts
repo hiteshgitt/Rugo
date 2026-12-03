@@ -19,13 +19,45 @@ type GatewayEvent =
   | { type: 'places'; query: string; results: PlaceCard[] }
   | ({ type: 'reviews'; placeId: string; name: string } & PlaceReviewInfo)
   | { type: 'asked'; name: string; question: string }
-  | ({ type: 'prices' } & PriceComparisonInfo);
+  | ({ type: 'prices' } & PriceComparisonInfo)
+  | ({ type: 'basket' } & BasketInfo)
+  | ({ type: 'stays' } & StaysInfo);
+
+/** Hotels within a budget from booking sites, from the gateway. */
+export interface StaysInfo {
+  place: string;
+  maxInr: number;
+  stays: { kind: 'hotel' | 'from'; name: string; priceInr: number; seller: string; url: string; note: string | null }[];
+  checkedAt: string;
+}
+
+/** A grocery list priced across stores, from the gateway. */
+export interface BasketInfo {
+  items: {
+    item: string;
+    qty?: number;
+    cheapest: { seller: string; title: string; priceInr: number; url: string | null; match: 'same' | 'similar' } | null;
+    offers: number;
+  }[];
+  stores: { seller: string; total: number; found: number }[];
+  cheapestTotal: number;
+  missing: string[];
+  online_status: 'ok' | 'unavailable' | 'failed';
+  checkedAt: string;
+}
 
 /** Online prices and shop quotes for one item, from the gateway. */
 export interface PriceComparisonInfo {
   item: string;
-  online: { seller: string; title: string; priceInr: number; url: string; note: string | null }[];
-  shops: { seller: string; priceInr: number; when: string; note: string | null }[];
+  online: {
+    seller: string;
+    title: string;
+    priceInr: number;
+    url: string;
+    note: string | null;
+    match?: 'same' | 'similar';
+  }[];
+  shops: { seller: string; priceInr: number; when: string; note: string | null; from?: 'shop' | 'listed' | 'bill' }[];
   searches: string[];
   online_status: 'ok' | 'cached' | 'unavailable' | 'failed';
 }
@@ -47,6 +79,7 @@ export interface PlaceCard {
   address: string | null;
   phone: string | null;
   mapsUrl: string | null;
+  distanceKm?: number | null;
 }
 
 const MIC_RATE = 16_000;
@@ -80,6 +113,8 @@ export class Player {
     return Math.min(1, Math.sqrt(sum / this.samples.length) * 4);
   }
   play(pcm: ArrayBuffer): void {
+    // A phone may start the audio paused (no tap yet, or after a call or another app): wake it.
+    if (this.context.state !== 'running') void this.context.resume().catch(() => undefined);
     const samples = new Int16Array(pcm);
     const buffer = this.context.createBuffer(1, samples.length, PLAY_RATE);
     const channel = buffer.getChannelData(0);
@@ -153,6 +188,8 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
   const [reviews, setReviews] = useState<Record<string, PlaceReviewInfo>>({});
   const [asked, setAsked] = useState<{ name: string; question: string }[]>([]);
   const [prices, setPrices] = useState<PriceComparisonInfo | null>(null);
+  const [basket, setBasket] = useState<BasketInfo | null>(null);
+  const [stays, setStays] = useState<StaysInfo | null>(null);
   const [status, setStatus] = useState<CallStatus>('idle');
   const cleanup = useRef<() => void>(() => undefined);
   const ids = useRef(0);
@@ -239,6 +276,17 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
             searches: event.searches,
             online_status: event.online_status,
           });
+        else if (event.type === 'stays')
+          setStays({ place: event.place, maxInr: event.maxInr, stays: event.stays, checkedAt: event.checkedAt });
+        else if (event.type === 'basket')
+          setBasket({
+            items: event.items,
+            stores: event.stores,
+            cheapestTotal: event.cheapestTotal,
+            missing: event.missing,
+            online_status: event.online_status,
+            checkedAt: event.checkedAt,
+          });
         else if (event.type === 'busy') show('Note', 'All lines are busy. Try again in a minute.', true);
         else if (event.type === 'state' && event.state === 'ended') {
           show('Note', event.then === 'transfer' ? 'A person at Rugo will take it from here.' : 'Call ended.', true);
@@ -253,5 +301,5 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     }
   }
 
-  return { lines, draft, places, reviews, asked, prices, status, levels, level, call, hangUp: () => cleanup.current() };
+  return { lines, draft, places, reviews, asked, prices, basket, stays, status, levels, level, call, hangUp: () => cleanup.current() };
 }

@@ -1,4 +1,4 @@
-import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
@@ -28,6 +28,13 @@ export default function Talk() {
   // Ask only when the microphone is not already allowed. Android asks every time if "Only this time" was chosen.
   useEffect(() => {
     void (async () => {
+      // Rugo's voice through the loudspeaker, even with the phone on silent, while the microphone is on.
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: true,
+        shouldRouteThroughEarpiece: false,
+        interruptionMode: 'doNotMix',
+      }).catch(() => undefined);
       const current = await getRecordingPermissionsAsync();
       if (current.granted) {
         setMic('granted');
@@ -82,12 +89,11 @@ export default function Talk() {
       allowsInlineMediaPlayback
       mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
       javaScriptEnabled
-      // Call and Directions buttons open the phone's dialler and Maps, not the WebView.
       setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={(request) => {
         if (request.url.startsWith(API_URL)) return true;
-        if (/^(tel:|https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl))/.test(request.url))
-          void Linking.openURL(request.url);
+        // Calls, Maps and store links open in the dialler, Maps or the browser.
+        if (/^(tel:|https:\/\/)/.test(request.url)) void Linking.openURL(request.url);
         return false;
       }}
       style={styles.screen}

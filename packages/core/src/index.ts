@@ -27,3 +27,4 @@ export * from './modules/insights/insights';
 export * from './modules/app-auth/app-auth';
 export * from './modules/customer-app/service';
 export * from './modules/prices/prices';
+export * from './modules/prices/compare';
