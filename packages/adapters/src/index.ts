@@ -22,3 +22,4 @@ export * from './gemini-intake-agent';
 export * from './gemini-speech';
 export * from './gemini-live';
 export * from './places';
+export * from './web-prices';

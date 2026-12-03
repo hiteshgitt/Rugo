@@ -7,6 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
+import type { PriceComparison } from './prices';
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
@@ -29,6 +30,8 @@ export interface CallDeps {
   searchPlaces?(query: string): Promise<PlaceResult[]>;
   /** Google's review summary and recent reviews for a place shown on this call. */
   placeReviews?(placeId: string): Promise<PlaceReviews>;
+  /** Online prices and shop quotes for an item, near this caller. */
+  comparePrices?(item: string): Promise<PriceComparison>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -74,6 +77,7 @@ export class Call {
   /** The last results, so the model can refer to "the first one" or a shop by name. Kept only for the call. */
   private lastResults: PlaceResult[] = [];
   private reviewLookups = 0;
+  private priceLookups = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -272,6 +276,8 @@ export class Call {
         });
       } else if (call.name === 'search_places') {
         responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
+      } else if (call.name === 'compare_prices') {
+        responses.push({ id: call.id, name: call.name, response: await this.comparePrices(call.args.item) });
       } else if (call.name === 'place_reviews') {
         responses.push({ id: call.id, name: call.name, response: await this.reviews(call.args.shop) });
       } else if (call.name === 'ask_shop') {
@@ -352,6 +358,32 @@ export class Call {
       ...(found.reviews.length
         ? { recentReviews: found.reviews.map((r) => ({ rating: r.rating, text: r.text.slice(0, 300) })) }
         : {}),
+    };
+  }
+
+  private async comparePrices(item: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.comparePrices) return { result: 'price comparison is not available on this call' };
+    if (typeof item !== 'string' || item.trim().length < 2) return { result: 'refused: say what to price' };
+    if (this.priceLookups >= 3) return { result: 'price limit reached for this call' };
+    this.priceLookups += 1;
+    let found: PriceComparison;
+    try {
+      found = await this.d.comparePrices(item.trim().slice(0, 160));
+    } catch {
+      return { result: 'prices could not be checked right now' };
+    }
+    this.d.client.event({ type: 'prices', ...found });
+    return {
+      item: found.item,
+      online:
+        found.online_status === 'unavailable'
+          ? 'online price search is not switched on yet: do not quote online prices'
+          : found.online_status === 'failed'
+            ? 'online search failed this time'
+            : found.online.map((o) => ({ seller: o.seller, priceInr: o.priceInr, note: o.note })),
+      quotesFromShopsNearby: found.shops.length
+        ? found.shops.map((s) => ({ shop: s.seller, priceInr: s.priceInr, date: s.when }))
+        : 'none yet',
     };
   }
 

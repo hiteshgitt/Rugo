@@ -1,7 +1,8 @@
-import { createPlaceDetails, createPlacesSearch, openGeminiLive } from '@rugo/adapters';
+import { createPlaceDetails, createPlacesSearch, createWebPrices, openGeminiLive } from '@rugo/adapters';
 import { createLogger, parseGatewayEnv } from '@rugo/config';
-import { createLiveConversations } from '@rugo/core';
+import { createLiveConversations, createPriceService } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
+import { createPriceComparer } from './prices';
 import { createScriptAudio } from './script-audio';
 import { createGateway } from './server';
 
@@ -9,8 +10,17 @@ const env = parseGatewayEnv(process.env);
 const log = createLogger('voice-gateway', env.LOG_LEVEL);
 const { db, pool } = createDatabase(env.DATABASE_URL, (err) => log.error({ err }, 'database pool error'), 4);
 
+const uow = createUnitOfWork(db);
+// Online prices: Tavily search + Gemini reading the results, both on free tiers. Without a Tavily key Rugo says it
+// cannot check online prices and offers to ask shops nearby.
+const comparePrices = createPriceComparer(
+  createPriceService(uow),
+  createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY }),
+);
+
 const server = createGateway({
-  live: createLiveConversations(createUnitOfWork(db)),
+  live: createLiveConversations(uow),
+  comparePrices,
   open: (mode, handlers, options) =>
     openGeminiLive({
       apiKey: env.GEMINI_API_KEY,

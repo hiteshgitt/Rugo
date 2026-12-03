@@ -89,6 +89,8 @@ const gatewaySchema = z.object({
   VOICE_MAX_CALLS: z.coerce.number().int().positive().default(3),
   /** Google Places (New) for local business search during calls. Search is off without it. */
   GOOGLE_MAPS_API_KEY: z.string().min(20).optional(),
+  /** Tavily web search (free: 1,000 searches a month) for online prices. Online prices are off without it. */
+  TAVILY_API_KEY: z.string().min(10).optional(),
   /** Password Exotel sends (user `rugo`) when it opens a call stream. The phone route is off without it. */
   EXOTEL_STREAM_SECRET: z.string().min(24).optional(),
   /** Fixed script lines are voiced once and kept here. Must be writable. */

@@ -118,6 +118,13 @@ export const shopQuestionInput = z.strictObject({
 export const shopAnswerInput = z.strictObject({
   status: z.enum(['answered', 'unreachable']),
   answer: z.string().trim().max(1000).default(''),
+  /** The price the shop quoted, if any: goes into Rugo's price book. */
+  price: z
+    .strictObject({
+      item: z.string().trim().min(2).max(160),
+      rupees: z.coerce.number().min(1).max(10_000_000),
+    })
+    .optional(),
 });
 
 export interface ConversationRepository {

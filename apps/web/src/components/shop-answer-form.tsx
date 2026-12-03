@@ -11,8 +11,12 @@ export function ShopAnswerForm({ id }: { id: string }) {
   const router = useRouter();
   const { run, busy, error } = useAction();
   const [answer, setAnswer] = useState('');
+  const [item, setItem] = useState('');
+  const [price, setPrice] = useState('');
   async function send(status: 'answered' | 'unreachable') {
-    if ((await run('POST', `/shop-questions/${id}/answer`, { status, answer }, z.unknown())) !== null) router.refresh();
+    const quoted = status === 'answered' && item.trim() && Number(price) > 0;
+    const body = { status, answer, ...(quoted ? { price: { item: item.trim(), rupees: Number(price) } } : {}) };
+    if ((await run('POST', `/shop-questions/${id}/answer`, body, z.unknown())) !== null) router.refresh();
   }
   return (
     <div className="mt-2">
@@ -27,6 +31,27 @@ export function ShopAnswerForm({ id }: { id: string }) {
           value={answer}
         />
       </label>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <label>
+          Price quoted for (optional)
+          <input
+            className="mt-1 block"
+            maxLength={160}
+            onChange={(e) => setItem(e.target.value)}
+            placeholder="AC gas refill, 1.5 ton"
+            value={item}
+          />
+        </label>
+        <label>
+          ₹
+          <input
+            className="mt-1 block w-32"
+            inputMode="numeric"
+            onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))}
+            value={price}
+          />
+        </label>
+      </div>
       <div className="mt-2 flex gap-2">
         <button
           className="button"

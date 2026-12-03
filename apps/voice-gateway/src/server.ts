@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
+import type { PriceComparison } from './prices';
 import { Call, type CallDeps } from './call';
 
 /**
@@ -25,6 +26,8 @@ export interface GatewayOptions {
   /** Google Places search, when a Maps key is configured. */
   searchPlaces?: (query: string, near?: { lat: number; lng: number } | null) => Promise<PlaceResult[]>;
   placeReviews?: CallDeps['placeReviews'];
+  /** Price comparison for an item near a PIN code. */
+  comparePrices?: (item: string, pinCode: string | null) => Promise<PriceComparison>;
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -123,6 +126,15 @@ export function createGateway(o: GatewayOptions): Server {
       // App callers signed in with a verified number, so Rugo may use what their own account holds; phone callers never.
       ...(ticket.kind === 'customer' ? { liveContext: appCallerContext(ticket), appCustomer: { id: ticket.id } } : {}),
       ...(o.placeReviews ? { placeReviews: o.placeReviews } : {}),
+      ...(o.comparePrices
+        ? {
+            comparePrices: (item: string) =>
+              o.comparePrices!(
+                item,
+                ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,
+              ),
+          }
+        : {}),
       ...(o.searchPlaces
         ? {
             searchPlaces: (q: string) => {

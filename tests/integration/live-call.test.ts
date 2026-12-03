@@ -1,4 +1,5 @@
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews } from '@rugo/adapters';
+import type { PriceComparison } from '../../apps/voice-gateway/src/prices';
 import { createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';
@@ -33,6 +34,7 @@ function setup(
   consentWaitMs = 60_000,
   searchPlaces?: (q: string) => Promise<PlaceResult[]>,
   placeReviews?: (id: string) => Promise<PlaceReviews>,
+  comparePrices?: (item: string) => Promise<PriceComparison>,
 ) {
   const sessions: Record<'live' | 'transcribe', FakeSession | null> = { live: null, transcribe: null };
   const events: Record<string, unknown>[] = [];
@@ -60,6 +62,7 @@ function setup(
     consentWaitMs,
     ...(searchPlaces ? { searchPlaces } : {}),
     ...(placeReviews ? { placeReviews } : {}),
+    ...(comparePrices ? { comparePrices } : {}),
   });
   const row = async () => {
     const [c] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, sessionRef));
@@ -318,6 +321,32 @@ describe('live calls', () => {
     expect(saved.map((q) => [q.placeId, q.shop, q.question, q.status])).toEqual([
       ['place-1', 'Public Mart', 'Do you deliver rice to Baner today?', 'open'],
     ]);
+  });
+
+  it('compares prices through the gateway at most 3 times a call, never quoting what search did not find', async () => {
+    const compared: string[] = [];
+    const t = setup(60_000, undefined, undefined, async (item: string) => {
+      compared.push(item);
+      return {
+        item,
+        online: [],
+        shops: [{ seller: 'Cool Co', priceInr: 2500, when: '2026-12-01', note: null }],
+        searches: [],
+        online_status: 'unavailable' as const,
+      };
+    });
+    await t.consented();
+    for (let i = 0; i < 4; i += 1)
+      t.model().handlers.onToolCalls?.([{ id: `p${i}`, name: 'compare_prices', args: { item: 'AC gas refill' } }]);
+    await t.call.settled();
+    expect(compared).toHaveLength(3);
+    expect(t.model().toolResponses[0]?.response).toEqual({
+      item: 'AC gas refill',
+      online: 'online price search is not switched on yet: do not quote online prices',
+      quotesFromShopsNearby: [{ shop: 'Cool Co', priceInr: 2500, date: '2026-12-01' }],
+    });
+    expect(t.model().toolResponses.at(-1)?.response).toEqual({ result: 'price limit reached for this call' });
+    expect(t.events.find((e) => e.type === 'prices')).toMatchObject({ item: 'AC gas refill' });
   });
 
   it('tells the model when search is not available', async () => {
