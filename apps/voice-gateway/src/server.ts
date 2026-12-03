@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
-import type { PriceComparison } from './prices';
+import type { BasketComparison, PriceComparison } from './prices';
 import { Call, type CallDeps } from './call';
 
 /**
@@ -27,7 +27,8 @@ export interface GatewayOptions {
   searchPlaces?: (query: string, near?: { lat: number; lng: number } | null) => Promise<PlaceResult[]>;
   placeReviews?: CallDeps['placeReviews'];
   /** Price comparison for an item near a PIN code. */
-  comparePrices?: (item: string, pinCode: string | null) => Promise<PriceComparison>;
+  comparePrices?: (item: string, pinCode: string | null, grocery?: boolean) => Promise<PriceComparison>;
+  compareBasket?: (items: string[], pinCode: string | null) => Promise<BasketComparison>;
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -128,9 +129,19 @@ export function createGateway(o: GatewayOptions): Server {
       ...(o.placeReviews ? { placeReviews: o.placeReviews } : {}),
       ...(o.comparePrices
         ? {
-            comparePrices: (item: string) =>
+            comparePrices: (item: string, grocery: boolean) =>
               o.comparePrices!(
                 item,
+                ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,
+                grocery,
+              ),
+          }
+        : {}),
+      ...(o.compareBasket
+        ? {
+            compareBasket: (items: string[]) =>
+              o.compareBasket!(
+                items,
                 ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,
               ),
           }

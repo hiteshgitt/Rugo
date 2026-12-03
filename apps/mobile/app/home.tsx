@@ -19,6 +19,7 @@ const QUICK_ASKS: { icon: ComponentProps<typeof Ionicons>['name']; label: string
   { icon: 'medkit-outline', label: 'Medical store', ask: 'Find a medical store near me that is open now' },
   { icon: 'bed-outline', label: 'Hotels nearby', ask: 'Find good hotels near me' },
   { icon: 'pricetag-outline', label: 'Compare a price', ask: 'I want to compare the price of something' },
+  { icon: 'cart-outline', label: 'Grocery list', ask: 'Compare prices for my grocery list' },
   { icon: 'receipt-outline', label: 'Share a bill', to: '/bill' },
   { icon: 'time-outline', label: 'Track my request' },
 ];

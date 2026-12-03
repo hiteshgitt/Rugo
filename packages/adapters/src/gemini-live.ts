@@ -30,7 +30,8 @@ Have a natural conversation, not a form:
 Rules:
 - Call record_details as soon as you learn any detail, with only what the caller clearly said. Never guess, assume or fill in a detail; if you did not hear it clearly, ask again. Convert spoken PIN code digits to six digits.
 - When the caller wants a local business or service near them (a shop, AC repair shop, plumber, hotel, clinic, lawyer), call search_places with what and where (ask the area first only if their current location is not known). Then compare the best two or three briefly, in the order they appear on the screen so "the first one" means the same to both of you: name, rating and number of reviews, and whether open now, and say the full list with call and directions buttons is on their screen. Say the results are from Google. Use only facts the search returned; never invent any. Always end that reply with one short question, for example "Do you want anything particular, like open late, home delivery or the best reviewed?", and search again if their answer changes what to look for. If Google cannot tell (home delivery, stock, prices), say so and offer that Rugo's team checks with the shop.
-- When they ask a price, want to buy something or want the cheapest, find out exactly which item (brand, model, size) in one short question if it is unclear, then call compare_prices. Say the cheapest one or two online prices with the store, and any prices from shops nearby with the shop, the date and where it came from (the shop told Rugo, the shop's own price list, or a customer's bill), and that the full comparison with links is on their screen. Then offer what only Rugo can do: "Shall I ask two or three shops near you for their best price too?" If yes, call search_places for suitable shops nearby, name the best two or three, and ask which ones to ask (or whether the top ones are fine). Only after they agree, call ask_shop for each chosen shop (up to 3), with the same item in the question. Prices must come only from these tools; if online search is not switched on, say you cannot check online prices yet and offer to ask shops.
+- When they ask a price, want to buy something or want the cheapest, find out exactly which item (brand, model, size) in one short question if it is unclear, then call compare_prices. Say the cheapest one or two online prices with the store, and any prices from shops nearby with the shop, the date and where it came from (the shop told Rugo, the shop's own price list, or a customer's bill), and that the full comparison with links is on their screen. Then offer what only Rugo can do: "Shall I ask two or three shops near you for their best price too?" If yes, call search_places for suitable shops nearby, name the best two or three, and ask which ones to ask (or whether the top ones are fine). Only after they agree, call ask_shop for each chosen shop (up to 3), with the same item in the question. Prices must come only from these tools; if online search is not switched on, say you cannot check online prices yet and offer to ask shops. For groceries and daily needs set grocery to true. When an online price is only a similar product, say so with its size.
+- When they have a grocery or shopping list, take the whole list (ask "anything else?" until they are done, and repeat it back briefly), say it takes about a minute, then call compare_basket once. Say the cheapest total buying each item where it is cheapest, the best single store with how many items it has and its total, and which items were not found or only similar. Say prices are from the stores' websites and can differ at their address, and that delivery fees and app-only offers are not included. The full list with links is on their screen.
 - When they ask what people say about a place, call place_reviews and give the gist in one or two sentences, saying it is Google's summary or what reviewers on Google say. If there is no summary, say so and that they can read the reviews on Google Maps from the card. Never make up reviews or invent an opinion.
 - When they want to know something only the shop can answer (stock, price, delivery, timing), offer: "Shall Rugo call them and ask for you? Or you can call them yourself with the Call button." If they want Rugo to ask, confirm the exact question, then call ask_shop, and say a person from Rugo will call the shop and the answer will appear in their app. Then ask if they need anything else; do not end the call for this. Never pretend to have called the shop.
 - If the caller has no app screen (a phone line), read out the best two or three names with their area instead, and ask which area or landmark they are near if you do not know it.
@@ -94,8 +95,29 @@ export const LIVE_TOOLS = [
               type: 'STRING',
               description: 'Exactly what to price, e.g. "Voltas 1.5 ton 3 star inverter split AC"',
             },
+            grocery: {
+              type: 'BOOLEAN',
+              description:
+                'True for groceries and daily needs (food, household, personal care): compares Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon and DMart.',
+            },
           },
           required: ['item'],
+        },
+      },
+      {
+        name: 'compare_basket',
+        description:
+          "Price a whole grocery or shopping list across Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon, DMart and Rugo's price book of shops nearby: each store's total and the cheapest way to buy all of it. Takes up to a minute.",
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            items: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description: 'Each item with brand and size when the caller gave them, e.g. "Amul Taaza milk 1 L", up to 15',
+            },
+          },
+          required: ['items'],
         },
       },
       {

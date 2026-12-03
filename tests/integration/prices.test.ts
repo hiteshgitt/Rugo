@@ -4,7 +4,7 @@ import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createPriceComparer } from '../../apps/voice-gateway/src/prices';
+import { createBasketComparer, createPriceComparer } from '../../apps/voice-gateway/src/prices';
 import { appUrl } from '../support/database';
 
 const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
@@ -57,7 +57,7 @@ describe('price comparison', () => {
   it('searches online once, then answers from the price book for three days', async () => {
     const what = item();
     let searches = 0;
-    const web: WebPriceSearch = async () => {
+    const web: WebPriceSearch = Object.assign(async () => {
       searches += 1;
       return {
         offers: ['amazon.in', 'croma.com', 'flipkart.com'].map((seller, i) => ({
@@ -66,11 +66,12 @@ describe('price comparison', () => {
           priceInr: 1000 + i,
           url: `https://example.test/${seller}`,
           note: null,
+          match: 'same' as const,
         })),
         searches: ['q'],
         checkedAt: new Date().toISOString(),
       };
-    };
+    }, { basket: async () => [] });
     const compare = createPriceComparer(prices, web);
     expect((await compare(what, null)).online_status).toBe('ok');
     const again = await compare(what, null);
@@ -141,9 +142,51 @@ describe('price comparison', () => {
   });
 
   it('says online search is unavailable rather than failing', async () => {
-    const compare = createPriceComparer(prices, async () => {
+    const down = async () => {
       throw new WebSearchUnavailable('429');
-    });
+    };
+    const compare = createPriceComparer(prices, Object.assign(down, { basket: down }));
     expect(await compare(item(), null)).toMatchObject({ online: [], online_status: 'unavailable' });
+    const list = await createBasketComparer(prices, Object.assign(down, { basket: down }))([item(), item()], null);
+    expect(list).toMatchObject({ cheapestTotal: 0, stores: [], online_status: 'unavailable' });
+    expect(list.missing).toHaveLength(2);
+  });
+
+  it('prices a grocery list: cheapest item by item, each store\'s total, shops nearby included', async () => {
+    const [milk, atta, salt] = [item(), item(), item()];
+    await createPriceService(uow).recordOnline(salt, [
+      { seller: 'jiomart.com', priceInr: 25, url: 'https://www.jiomart.com/salt', note: null },
+    ]);
+    const asked: string[][] = [];
+    const offer = (seller: string, priceInr: number, match: 'same' | 'similar' = 'same') => ({
+      seller,
+      title: `${seller} product`,
+      priceInr,
+      url: `https://${seller}/p`,
+      note: null,
+      match,
+    });
+    const web = Object.assign(async () => ({ offers: [], searches: [], checkedAt: '' }), {
+      basket: async (items: string[]) => {
+        asked.push(items);
+        return [
+          { offers: [offer('blinkit.com', 68), offer('zeptonow.com', 67.5)], searches: [], checkedAt: '' },
+          { offers: [offer('blinkit.com', 455, 'similar'), offer('bigbasket.com', 289)], searches: [], checkedAt: '' },
+        ];
+      },
+    });
+    const found = await createBasketComparer(prices, web)([milk, atta, salt, milk, ' '], null);
+    // The salt price was already known from the last three days: not searched again; duplicates and blanks dropped.
+    expect(asked).toEqual([[milk, atta]]);
+    expect(found.items.map((i) => [i.cheapest?.seller, i.cheapest?.priceInr])).toEqual([
+      ['zeptonow.com', 67.5],
+      ['bigbasket.com', 289],
+      ['jiomart.com', 25],
+    ]);
+    expect(found.cheapestTotal).toBe(381.5);
+    expect(found.stores[0]).toEqual({ seller: 'blinkit.com', total: 523, found: 2 });
+    expect(found.missing).toEqual([]);
+    // Exact matches found online are kept for the next caller.
+    expect((await createPriceService(uow).known(milk, null)).online).toHaveLength(2);
   });
 });

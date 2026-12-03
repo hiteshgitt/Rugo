@@ -7,7 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import type { PriceComparison } from './prices';
+import type { BasketComparison, PriceComparison } from './prices';
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
@@ -31,7 +31,9 @@ export interface CallDeps {
   /** Google's review summary and recent reviews for a place shown on this call. */
   placeReviews?(placeId: string): Promise<PlaceReviews>;
   /** Online prices and shop quotes for an item, near this caller. */
-  comparePrices?(item: string): Promise<PriceComparison>;
+  comparePrices?(item: string, grocery: boolean): Promise<PriceComparison>;
+  /** A grocery list priced across quick-commerce and grocery stores and Rugo's price book. */
+  compareBasket?(items: string[]): Promise<BasketComparison>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -78,6 +80,7 @@ export class Call {
   private lastResults: PlaceResult[] = [];
   private reviewLookups = 0;
   private priceLookups = 0;
+  private basketLookups = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -277,7 +280,13 @@ export class Call {
       } else if (call.name === 'search_places') {
         responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
       } else if (call.name === 'compare_prices') {
-        responses.push({ id: call.id, name: call.name, response: await this.comparePrices(call.args.item) });
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.comparePrices(call.args.item, call.args.grocery === true),
+        });
+      } else if (call.name === 'compare_basket') {
+        responses.push({ id: call.id, name: call.name, response: await this.compareBasket(call.args.items) });
       } else if (call.name === 'place_reviews') {
         responses.push({ id: call.id, name: call.name, response: await this.reviews(call.args.shop) });
       } else if (call.name === 'ask_shop') {
@@ -361,14 +370,45 @@ export class Call {
     };
   }
 
-  private async comparePrices(item: unknown): Promise<Record<string, unknown>> {
+  private async compareBasket(items: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.compareBasket) return { result: 'list comparison is not available on this call' };
+    const list = Array.isArray(items) ? items.filter((i): i is string => typeof i === 'string') : [];
+    if (list.length < 2) return { result: 'refused: give at least two items' };
+    if (this.basketLookups >= 2) return { result: 'list limit reached for this call' };
+    this.basketLookups += 1;
+    let found: BasketComparison;
+    try {
+      found = await this.d.compareBasket(list.slice(0, 15));
+    } catch {
+      return { result: 'prices could not be checked right now' };
+    }
+    this.d.client.event({ type: 'basket', ...found });
+    const [top] = found.stores;
+    return {
+      online:
+        found.online_status === 'unavailable'
+          ? 'online price search is not switched on yet: do not quote online prices'
+          : found.online_status === 'failed'
+            ? 'online search failed this time'
+            : 'ok',
+      cheapestTotalBuyingEachItemWhereCheapest: found.cheapestTotal,
+      storesWithMostItems: found.stores.slice(0, 3).map((s) => ({ store: s.seller, itemsFound: s.found, total: s.total })),
+      itemsPriced: found.items.length - found.missing.length,
+      itemsAsked: found.items.length,
+      notFound: found.missing,
+      similarNotExact: found.items.filter((i) => i.cheapest?.match === 'similar').map((i) => i.cheapest?.title),
+      bestSingleStore: top ? `${top.seller}: ${top.found} of ${found.items.length} items for ₹${top.total}` : 'none',
+    };
+  }
+
+  private async comparePrices(item: unknown, grocery = false): Promise<Record<string, unknown>> {
     if (!this.d.comparePrices) return { result: 'price comparison is not available on this call' };
     if (typeof item !== 'string' || item.trim().length < 2) return { result: 'refused: say what to price' };
     if (this.priceLookups >= 3) return { result: 'price limit reached for this call' };
     this.priceLookups += 1;
     let found: PriceComparison;
     try {
-      found = await this.d.comparePrices(item.trim().slice(0, 160));
+      found = await this.d.comparePrices(item.trim().slice(0, 160), grocery);
     } catch {
       return { result: 'prices could not be checked right now' };
     }
@@ -380,7 +420,13 @@ export class Call {
           ? 'online price search is not switched on yet: do not quote online prices'
           : found.online_status === 'failed'
             ? 'online search failed this time'
-            : found.online.map((o) => ({ seller: o.seller, priceInr: o.priceInr, note: o.note })),
+            : found.online.map((o) => ({
+                seller: o.seller,
+                product: o.title,
+                priceInr: o.priceInr,
+                match: o.match,
+                note: o.note,
+              })),
       quotesFromShopsNearby: found.shops.length
         ? found.shops.map((s) => ({
             shop: s.seller,

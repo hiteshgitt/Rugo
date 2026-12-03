@@ -16,9 +16,12 @@ export function PriceCard({ info }: { info: PriceComparisonInfo }) {
         <ul className="mt-1 space-y-1">
           {info.online.map((o) => (
             <li key={`${o.seller}${o.priceInr}`} className="flex items-baseline justify-between gap-2 text-sm">
-              <a className="truncate text-[#3A2F8F] underline" href={o.url} rel="noreferrer" target="_blank">
-                {o.seller}
-              </a>
+              <span className="min-w-0 truncate">
+                <a className="text-[#3A2F8F] underline" href={o.url} rel="noreferrer" target="_blank">
+                  {o.seller}
+                </a>
+                {o.match === 'similar' ? <span className="text-xs text-[#6A7180]"> similar: {o.title}</span> : null}
+              </span>
               <span className={o.priceInr === cheapest ? 'font-semibold text-[#2F7D62]' : 'text-[#22252E]'}>
                 {inr(o.priceInr)}
               </span>
