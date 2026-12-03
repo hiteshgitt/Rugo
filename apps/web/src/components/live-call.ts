@@ -227,6 +227,8 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     setReviews({});
     setAsked([]);
     setPrices(null);
+    setBasket(null);
+    setStays(null);
     setStatus('connecting');
     try {
       const pass = await getTicket();

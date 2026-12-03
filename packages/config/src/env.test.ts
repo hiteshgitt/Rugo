@@ -26,6 +26,16 @@ describe('parseEnv', () => {
     expect(() => parseWorkerEnv({ ...valid, SIMULATION_ENABLED: 'true', APP_URL: 'https://rugo.test' })).toThrow(
       /SIMULATION/,
     ));
+  it('needs both Telegram alert values or neither', () => {
+    const token = `123456:${'a'.repeat(35)}`;
+    expect(() => parseWorkerEnv({ ...valid, ALERT_TELEGRAM_BOT_TOKEN: token })).toThrow(/ALERT_TELEGRAM_CHAT_ID/);
+    expect(
+      parseWorkerEnv({ ...valid, ALERT_TELEGRAM_BOT_TOKEN: token, ALERT_TELEGRAM_CHAT_ID: '-100123' }),
+    ).toMatchObject({
+      ALERT_TELEGRAM_CHAT_ID: '-100123',
+    });
+    expect(() => parseWorkerEnv({ ...valid, HEALTHCHECK_PING_URL: 'http://hc.test/x' })).toThrow(/HEALTHCHECK/);
+  });
   it('rejects the example secret in production', () =>
     expect(() =>
       parseEnv({

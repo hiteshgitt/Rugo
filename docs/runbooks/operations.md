@@ -1,6 +1,31 @@
 # Operations runbook
 
-Check **Staff > Operations** at the start and end of support hours. Alerts are shown there and logged; nothing pages you.
+Check **Staff > Operations** at the start and end of support hours. Alerts are shown there and logged, and sent to
+your phone once alerts are set up (below).
+
+## Alerts on your phone (free)
+
+The worker checks health every minute. With Telegram set up it sends each alert once when it starts, again while it
+lasts (urgent every 2 hours, warnings every 12), and once when it clears. A failed background task is sent at most once
+an hour, by name only; details stay in the logs. Messages carry counts, never customer details.
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and keep the token it gives you.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` in a browser and copy
+   `"chat":{"id":...}`. For a team, add the bot to a group and use the group's id (it starts with `-`).
+3. The worker cannot report that it, the database or the server has stopped. For that, create a free check at
+   [healthchecks.io](https://healthchecks.io) (period 1 minute, grace 5 minutes), connect it to Telegram or email, and
+   copy its ping URL. For the website itself, a free [UptimeRobot](https://uptimerobot.com) monitor on the app's address
+   does the same.
+4. On the server, add to `/opt/rugo/app.env` and restart (`./setup.sh <version>`):
+
+   ```
+   ALERT_TELEGRAM_BOT_TOKEN=...
+   ALERT_TELEGRAM_CHAT_ID=...
+   HEALTHCHECK_PING_URL=https://hc-ping.com/...
+   ```
+
+A failed nightly backup is sent to the same chat. Telegram and Healthchecks.io are outside India: they only ever get
+alert text like "2 message(s) queued over 15 minutes".
 
 ## Stop something quickly
 

@@ -10,7 +10,7 @@ Nothing here is signed off. A pilot with real customers must not start until eve
 | Privacy notice, terms, consent wording                            | Drafted in `docs/legal/` (blanks to fill); not reviewed by a lawyer or native speakers                             |
 | Legal review: DPDP, calling, messaging, consumer rules            | Not started                                                                                                        |
 | Hosting in India, managed encrypted backups, restore tested there | Plan drafted in `hosting-plan.md` (Google Cloud Mumbai proposed); not chosen or set up                             |
-| Monitoring that reaches a person                                  | Logs and console only                                                                                              |
+| Monitoring that reaches a person                                  | Built: Telegram alerts, dead-man's switch, failed-backup alert. Needs the bot and checks set up (`operations.md`)  |
 | 10–15 concierge attempts with recorded costs                      | 0 done                                                                                                             |
 | 10 interviews, provider conversations                             | Founder to confirm                                                                                                 |
 | Support hours and daily limit                                     | Limit provisionally 10 a day; hours not set                                                                        |
