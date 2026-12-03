@@ -76,6 +76,12 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   recommending **insurance** (IRDAI web aggregator or corporate agent registration, or a licensed partner?),
   investments and loans, and medical or legal matters? Until then the assistant gives general information only and
   points to a licensed professional. Any consumer-protection or e-commerce rules for showing and ranking businesses?
+- **Q29** Asking a business for a customer: Rugo staff call a shop found on Google Maps to ask the customer's
+  question (stock, delivery, availability) and pass the answer back, without sharing the customer's details. Any
+  issue with calling businesses this way, or with saying "calling from Rugo for a customer"? Later the AI itself may
+  place these calls: what disclosure does TRAI require for automated or AI calls to businesses, and must they come
+  from a registered 140/160-series number? Is relaying Google's "Summarized with Gemini" review summaries, with
+  Google's disclosure, a problem under consumer-protection rules on reviews?
 
 ## Where drafts and software differ
 

@@ -1,4 +1,4 @@
-import type { LiveHandlers, LiveSession, PlaceResult } from '@rugo/adapters';
+import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews } from '@rugo/adapters';
 import { createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';
@@ -29,7 +29,11 @@ class FakeSession implements LiveSession {
   }
 }
 
-function setup(consentWaitMs = 60_000, searchPlaces?: (q: string) => Promise<PlaceResult[]>) {
+function setup(
+  consentWaitMs = 60_000,
+  searchPlaces?: (q: string) => Promise<PlaceResult[]>,
+  placeReviews?: (id: string) => Promise<PlaceReviews>,
+) {
   const sessions: Record<'live' | 'transcribe', FakeSession | null> = { live: null, transcribe: null };
   const events: Record<string, unknown>[] = [];
   const played: string[] = [];
@@ -55,6 +59,7 @@ function setup(consentWaitMs = 60_000, searchPlaces?: (q: string) => Promise<Pla
     log: () => undefined,
     consentWaitMs,
     ...(searchPlaces ? { searchPlaces } : {}),
+    ...(placeReviews ? { placeReviews } : {}),
   });
   const row = async () => {
     const [c] = await db.select().from(schema.conversations).where(eq(schema.conversations.sessionRef, sessionRef));
@@ -254,6 +259,65 @@ describe('live calls', () => {
     expect(t.model().toolResponses.at(-1)?.response).toEqual({ result: 'search limit reached for this call' });
     expect(t.events.find((e) => e.type === 'places')).toMatchObject({ query: 'grocery near Baner Pune' });
     expect((await t.row()).draft).toEqual({ placeIds: ['place-1', 'place-2'] });
+  });
+
+  it('gives reviews and takes questions only for places found on the call', async () => {
+    const shop = (n: number, name: string): PlaceResult => ({
+      placeId: `place-${n}`,
+      name,
+      rating: 4.6,
+      ratingCount: 300,
+      openNow: true,
+      address: 'Baner, Pune',
+      phone: null,
+      mapsUrl: null,
+    });
+    const looked: string[] = [];
+    const t = setup(
+      60_000,
+      async () => [shop(1, 'Public Mart'), shop(2, 'Shivanjali Super Market')],
+      async (id) => {
+        looked.push(id);
+        return {
+          summary: { text: 'People like the fresh stock.', disclosure: 'Summarized with Gemini', flagUrl: null },
+          reviews: [],
+          reviewsUrl: 'https://maps.google.com/?cid=2',
+        };
+      },
+    );
+    await t.consented();
+    const tool = (name: string, args: Record<string, unknown>) =>
+      t.model().handlers.onToolCalls?.([{ id: randomUUID(), name, args }]);
+    tool('ask_shop', { shop: 'Public Mart', question: 'Do you deliver?' });
+    tool('search_places', { query: 'kirana near Baner' });
+    tool('place_reviews', { shop: 'second' });
+    tool('place_reviews', { shop: 'Nowhere Stores' });
+    tool('ask_shop', { shop: 'public mart', question: 'Do you deliver rice to Baner today?' });
+    tool('ask_shop', { shop: '1', question: 'x' });
+    await t.call.settled();
+    const replies = t.model().toolResponses.map((r) => r.response);
+    expect(String(replies[0]?.result)).toContain('not one of the places found');
+    expect(looked).toEqual(['place-2']);
+    expect(replies[2]).toMatchObject({
+      source: 'Google',
+      name: 'Shivanjali Super Market',
+      googleSummary: 'People like the fresh stock.',
+    });
+    expect(String(replies[3]?.result)).toContain('not one of the places found');
+    expect(String(replies[4]?.result)).toContain("Rugo's team will call Public Mart");
+    expect(String(replies[5]?.result)).toContain('short, clear question');
+    expect(t.events.find((e) => e.type === 'reviews')).toMatchObject({
+      placeId: 'place-2',
+      name: 'Shivanjali Super Market',
+    });
+    expect(t.events.find((e) => e.type === 'asked')).toMatchObject({ name: 'Public Mart' });
+    const saved = await db
+      .select()
+      .from(schema.shopQuestions)
+      .where(eq(schema.shopQuestions.conversationId, (await t.row()).id));
+    expect(saved.map((q) => [q.placeId, q.shop, q.question, q.status])).toEqual([
+      ['place-1', 'Public Mart', 'Do you deliver rice to Baner today?', 'open'],
+    ]);
   });
 
   it('tells the model when search is not available', async () => {

@@ -22,7 +22,7 @@ export default function Talk() {
   /** A quick ask from the home screen, e.g. "Kirana near me". */
   const { ask } = useLocalSearchParams<{ ask?: string }>();
   const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
-  // Looked up once when the screen opens; the call never waits for it.
+  // Looked up when the screen opens and again after each call starts, so "talk again" uses where they are then.
   const place = useRef<Promise<Place | null>>(Promise.resolve(null));
 
   // Ask only when the microphone is not already allowed. Android asks every time if "Only this time" was chosen.
@@ -46,7 +46,8 @@ export default function Talk() {
     let reply: object;
     try {
       // Wait briefly for the area lookup; never hold the call up for it.
-      const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
+      const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 5_000))]);
+      place.current = currentPlace();
       reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined);
     } catch (e) {
       reply = { error: e instanceof ApiError ? e.message : 'Could not start the call' };

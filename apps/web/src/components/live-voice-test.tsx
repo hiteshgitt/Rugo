@@ -17,7 +17,7 @@ async function staffTicket(): Promise<Ticket> {
 }
 
 export function LiveVoiceTest() {
-  const { lines, draft, places, status, call, hangUp } = useLiveCall(staffTicket);
+  const { lines, draft, places, reviews, asked, status, call, hangUp } = useLiveCall(staffTicket);
   const [phone, setPhone] = useState(true);
   return (
     <section aria-label="Live test call">
@@ -59,7 +59,7 @@ export function LiveVoiceTest() {
             ))}
         </dl>
       )}
-      {places ? <PlaceCards query={places.query} results={places.results} /> : null}
+      {places ? <PlaceCards query={places.query} results={places.results} reviews={reviews} asked={asked} /> : null}
       <ol aria-live="polite" className="space-y-2">
         {lines.map((line) => (
           <li key={line.id} className={line.who === 'Note' ? 'text-sm opacity-70' : line.final ? '' : 'opacity-70'}>

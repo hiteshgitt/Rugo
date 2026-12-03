@@ -25,6 +25,8 @@ const schema = z
       .optional(),
     /** Where browsers reach the gateway. Defaults to /live on the app's own address. */
     VOICE_GATEWAY_URL: z.url({ protocol: /^wss?$/ }).optional(),
+    /** Google Places details: business phone numbers for staff answering shop questions. */
+    GOOGLE_MAPS_API_KEY: z.string().min(20).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.VOICE_TEST_ENABLED && !env.GEMINI_API_KEY) {

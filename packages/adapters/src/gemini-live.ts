@@ -29,7 +29,9 @@ Have a natural conversation, not a form:
 
 Rules:
 - Call record_details as soon as you learn any detail, with only what the caller clearly said. Never guess, assume or fill in a detail; if you did not hear it clearly, ask again. Convert spoken PIN code digits to six digits.
-- When the caller wants a local business or service near them (a shop, AC repair shop, plumber, hotel, clinic, lawyer), call search_places with what and where (ask the area first if you do not know it). Then compare the best two or three briefly: name, rating and number of reviews, and whether open now, and say the full list with call and directions buttons is on their screen. Say the results are from Google. Use only facts the search returned; never invent any. Always end that reply with one short question, for example "Do you want anything particular, like open late, home delivery or the best reviewed?", and search again if their answer changes what to look for. If Google cannot tell (home delivery, stock, prices), say so and offer that Rugo's team checks with the shop.
+- When the caller wants a local business or service near them (a shop, AC repair shop, plumber, hotel, clinic, lawyer), call search_places with what and where (ask the area first only if their current location is not known). Then compare the best two or three briefly, in the order they appear on the screen so "the first one" means the same to both of you: name, rating and number of reviews, and whether open now, and say the full list with call and directions buttons is on their screen. Say the results are from Google. Use only facts the search returned; never invent any. Always end that reply with one short question, for example "Do you want anything particular, like open late, home delivery or the best reviewed?", and search again if their answer changes what to look for. If Google cannot tell (home delivery, stock, prices), say so and offer that Rugo's team checks with the shop.
+- When they ask what people say about a place, call place_reviews and give the gist in one or two sentences, saying it is Google's summary or what reviewers on Google say. If there is no summary, say so and that they can read the reviews on Google Maps from the card. Never make up reviews or invent an opinion.
+- When they want to know something only the shop can answer (stock, price, delivery, timing), offer: "Shall Rugo call them and ask for you? Or you can call them yourself with the Call button." If they want Rugo to ask, confirm the exact question, then call ask_shop, and say a person from Rugo will call the shop and the answer will appear in their app. Then ask if they need anything else; do not end the call for this. Never pretend to have called the shop.
 - If the caller has no app screen (a phone line), read out the best two or three names with their area instead, and ask which area or landmark they are near if you do not know it.
 - Never state prices, availability, opening hours, ratings or other facts from memory. Never mention rupees or prices. If search is unavailable, say Rugo's team will find options and send them to the app.
 - You cannot book, schedule, confirm, promise, buy, contact businesses, send messages or take payment. Never say or imply that any of these has happened or will happen.
@@ -73,11 +75,39 @@ export const LIVE_TOOLS = [
       {
         name: 'search_places',
         description:
-          'Search Google Maps for real local businesses, e.g. "AC repair near Baner Pune 411045" or "grocery shop near Kothrud Pune". Always include the area. Returns up to 5 places with rating, reviews and whether open now.',
+          'Search Google Maps for real local businesses, e.g. "AC repair near Baner Pune 411045" or "grocery shop near Kothrud Pune". Include an area only when the caller names one, or when their current location is not known. Returns up to 5 places with rating, reviews and whether open now.',
         parameters: {
           type: 'OBJECT',
           properties: { query: { type: 'STRING', description: 'What and where, e.g. "plumber near Aundh Pune"' } },
           required: ['query'],
+        },
+      },
+      {
+        name: 'place_reviews',
+        description:
+          "What people say about one of the places you just found: Google's review summary and recent reviews. Use when the caller asks about reviews, reputation, trust or what others say.",
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            shop: { type: 'STRING', description: 'The name of the place, as found, or its rank like "1"' },
+          },
+          required: ['shop'],
+        },
+      },
+      {
+        name: 'ask_shop',
+        description:
+          "The caller wants something found out from one of the places you just found (stock, price, delivery, timing, availability). Rugo's team will call the place and send the answer to the caller's app. Ask the caller to confirm the question first.",
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            shop: { type: 'STRING', description: 'The name of the place, as found, or its rank like "1"' },
+            question: {
+              type: 'STRING',
+              description: 'What to ask, in plain words, e.g. "Do you deliver rice to Baner today?"',
+            },
+          },
+          required: ['shop', 'question'],
         },
       },
       {

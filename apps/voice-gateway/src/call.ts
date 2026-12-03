@@ -7,7 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import type { LiveHandlers, LiveSession, PlaceResult, ToolCall } from '@rugo/adapters';
+import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
 export interface CallDeps {
@@ -27,6 +27,8 @@ export interface CallDeps {
   appCustomer?: { id: string };
   /** Google Places search. Without it the model is told search is unavailable. */
   searchPlaces?(query: string): Promise<PlaceResult[]>;
+  /** Google's review summary and recent reviews for a place shown on this call. */
+  placeReviews?(placeId: string): Promise<PlaceReviews>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -69,6 +71,9 @@ export class Call {
   private speakingUntil = 0;
   private searches = 0;
   private shownPlaces: string[] = [];
+  /** The last results, so the model can refer to "the first one" or a shop by name. Kept only for the call. */
+  private lastResults: PlaceResult[] = [];
+  private reviewLookups = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -267,6 +272,14 @@ export class Call {
         });
       } else if (call.name === 'search_places') {
         responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
+      } else if (call.name === 'place_reviews') {
+        responses.push({ id: call.id, name: call.name, response: await this.reviews(call.args.shop) });
+      } else if (call.name === 'ask_shop') {
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.askShop(call.args.shop, call.args.question),
+        });
       } else if (call.name === 'hand_to_person') {
         const reason = (LIVE_HANDOFF_REASONS as readonly string[]).includes(String(call.args.reason))
           ? (call.args.reason as HandoffReason)
@@ -290,6 +303,76 @@ export class Call {
    * Runs a Places search for the model. The caller's screen gets the cards; the model gets only the facts it may
    * repeat. Only place IDs are kept (Google's terms), in the conversation draft.
    */
+  /** A place from the last results, by rank ("1", "first") or by name. */
+  private shownPlace(shop: unknown): PlaceResult | null {
+    if (typeof shop !== 'string' || !shop.trim()) return null;
+    const words = ['first', 'second', 'third', 'fourth', 'fifth'];
+    const key = shop.trim().toLowerCase();
+    const rank = /^\d$/.test(key) ? Number(key) : words.indexOf(key.split(' ')[0] ?? '') + 1;
+    if (rank >= 1 && rank <= this.lastResults.length) return this.lastResults[rank - 1] ?? null;
+    const plain = (t: string) =>
+      t
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
+    const wanted = plain(shop);
+    return (
+      this.lastResults.find((p) => plain(p.name) === wanted) ??
+      this.lastResults.find((p) => plain(p.name).includes(wanted) || wanted.includes(plain(p.name))) ??
+      null
+    );
+  }
+
+  private async reviews(shop: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.placeReviews) return { result: 'reviews are not available' };
+    const place = this.shownPlace(shop);
+    if (!place) return { result: 'not one of the places found on this call; search first' };
+    if (this.reviewLookups >= MAX_SEARCHES) return { result: 'review limit reached for this call' };
+    this.reviewLookups += 1;
+    let found: PlaceReviews;
+    try {
+      found = await this.d.placeReviews(place.placeId);
+    } catch {
+      return { result: 'reviews could not be loaded' };
+    }
+    this.d.client.event({ type: 'reviews', placeId: place.placeId, name: place.name, ...found });
+    if (!found.summary && !found.reviews.length)
+      return {
+        source: 'Google',
+        result: 'Google has no review summary for this place. Only its rating and number of reviews are known.',
+        rating: place.rating,
+        reviews: place.ratingCount,
+      };
+    return {
+      source: 'Google',
+      name: place.name,
+      rating: place.rating,
+      reviewCount: place.ratingCount,
+      ...(found.summary ? { googleSummary: found.summary.text } : {}),
+      ...(found.reviews.length
+        ? { recentReviews: found.reviews.map((r) => ({ rating: r.rating, text: r.text.slice(0, 300) })) }
+        : {}),
+    };
+  }
+
+  private async askShop(shop: unknown, question: unknown): Promise<Record<string, unknown>> {
+    const place = this.shownPlace(shop);
+    if (!place) return { result: 'not one of the places found on this call; search first' };
+    const saved = await this.d.live.askShop(this.d.ctx, this.id, place.placeId, { shop: place.name, question });
+    if (saved.ok) {
+      this.d.client.event({ type: 'asked', name: place.name, question: String(question) });
+      return { result: `noted: Rugo's team will call ${place.name} and the answer will appear in the caller's app` };
+    }
+    return {
+      result:
+        saved.reason === 'limit'
+          ? 'only 3 questions to businesses per call'
+          : saved.reason === 'invalid'
+            ? 'refused: give a short, clear question'
+            : 'not possible on this call',
+    };
+  }
+
   private async searchPlaces(query: unknown): Promise<Record<string, unknown>> {
     if (!this.d.searchPlaces) return { result: "search is not available; Rugo's team will find options" };
     if (typeof query !== 'string' || !query.trim()) return { result: 'refused: give what and where' };
@@ -302,6 +385,7 @@ export class Call {
       return { result: "search failed; try once more or say Rugo's team will find options" };
     }
     this.d.client.event({ type: 'places', query, results });
+    if (results.length) this.lastResults = results;
     this.shownPlaces = [...new Set([...this.shownPlaces, ...results.map((r) => r.placeId)])].slice(0, 10);
     if (this.shownPlaces.length) await this.d.live.updateDraft(this.d.ctx, this.id, { placeIds: this.shownPlaces });
     return {

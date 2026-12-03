@@ -741,6 +741,36 @@ export const conversationTurns = pgTable(
   (t) => [index('conversation_turns_conversation').on(t.conversationId, t.seq)],
 );
 
+/**
+ * A caller's question for a business Rugo showed them ("do they deliver?"). Staff call the business and answer.
+ * Only Google's place ID is kept from Places; the shop name is as said on the call.
+ */
+export const shopQuestions = pgTable(
+  'shop_questions',
+  {
+    id: id(),
+    conversationId: ref('conversation_id', () => conversations.id),
+    placeId: text('place_id').notNull(),
+    shop: text('shop').notNull(),
+    question: text('question').notNull(),
+    status: text('status').notNull().default('open'),
+    answer: text('answer'),
+    answeredBy: uuid('answered_by').references(() => staffUsers.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    answeredAt: ts('answered_at'),
+  },
+  (t) => [
+    index('shop_questions_conversation').on(t.conversationId),
+    index('shop_questions_open').on(t.status, t.createdAt),
+    check('shop_questions_status', sql`${t.status} in ('open','answered','unreachable')`),
+    check(
+      'shop_questions_lengths',
+      sql`length(${t.question}) <= 300 and length(${t.shop}) <= 120 and length(coalesce(${t.answer}, '')) <= 1000`,
+    ),
+    check('shop_questions_answered', sql`${t.status} = 'open' or ${t.answeredAt} is not null`),
+  ],
+);
+
 export const channelEvents = pgTable(
   'channel_events',
   {

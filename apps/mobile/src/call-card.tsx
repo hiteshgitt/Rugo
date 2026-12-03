@@ -39,6 +39,20 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
           ))}
         </View>
       ) : null}
+      {call.questions?.map((q) => (
+        <View key={q.id} style={{ gap: 2 }}>
+          <Text style={[styles.muted, { color: theme.inkSoft }]}>
+            Asked {q.shop}: {q.question}
+          </Text>
+          <Text style={{ color: q.status === 'answered' ? theme.success : theme.muted, fontSize: 14 }}>
+            {q.status === 'open'
+              ? 'Rugo is calling them. The answer will appear here.'
+              : q.status === 'answered'
+                ? q.answer
+                : 'We could not reach them.'}
+          </Text>
+        </View>
+      ))}
       <Text style={styles.muted}>
         {linked
           ? 'Tap to see its status.'

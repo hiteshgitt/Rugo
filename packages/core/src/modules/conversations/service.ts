@@ -9,6 +9,7 @@ import { normalizeIndianMobile } from '../identity/phone';
 import {
   agentOutput,
   channelEvent,
+  shopAnswerInput,
   type ChannelProvider,
   type Conversation,
   type HandoffReason,
@@ -279,6 +280,43 @@ export function createConversationService(
             throw new AppError('CONFLICT', 'Already linked to another request');
           await repos.conversations.update(id, { requestId });
           await audit(repos, ctx, 'conversation.linked', id, { serviceRequestId: requestId });
+          return { id };
+        },
+      );
+    },
+
+    /** Questions callers asked Rugo to put to a business, open ones first. */
+    shopQuestions(ctx: RequestContext, filter: { open?: boolean; conversationId?: string } = {}) {
+      assertCan(ctx.actor, 'request:read');
+      return uow.run((repos) =>
+        repos.conversations.shopQuestions({
+          ...(filter.open ? { open: true } : {}),
+          ...(filter.conversationId ? { conversationIds: [filter.conversationId] } : {}),
+        }),
+      );
+    },
+
+    /** Staff called the business: records what they said (or that nobody answered) for the caller's app. */
+    async answerShopQuestion(ctx: RequestContext, id: string, input: unknown, key: string | null) {
+      assertCan(ctx.actor, 'request:write');
+      const parsed = shopAnswerInput.safeParse(input);
+      if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Give the answer, or mark the business unreachable');
+      const { status, answer } = parsed.data;
+      if (status === 'answered' && answer.length < 2)
+        throw new AppError('VALIDATION_FAILED', 'Write what the business said');
+      return runIdempotent(
+        uow,
+        { scope: `shop_question.answer:${ctx.actor.id}:${id}`, key, request: parsed.data },
+        async (repos) => {
+          const q = await repos.conversations.lockShopQuestion(id);
+          if (!q) throw new AppError('NOT_FOUND', 'Question not found');
+          if (q.status !== 'open') throw new AppError('CONFLICT', 'This question was already answered');
+          await repos.conversations.answerShopQuestion(id, {
+            status,
+            answer: answer || null,
+            answeredBy: ctx.actor.id,
+          });
+          await audit(repos, ctx, 'conversation.shop_question_answered', q.conversationId, { status });
           return { id };
         },
       );

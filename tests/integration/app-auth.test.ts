@@ -262,6 +262,84 @@ describe('customer app sign-in', () => {
     expect(list[0]?.noted).toEqual({ locality: 'Baner', issue: 'not_cooling' });
   });
 
+  it("puts a caller's question to a business through staff, and shows the answer in their app", async () => {
+    const phone = newNumber();
+    const { data } = await signIn(phone);
+    const other = await signIn(newNumber());
+    const { conversations, customerApp } = container();
+    const [operator] = await db
+      .insert(schema.staffUsers)
+      .values({ name: 'op', email: `${randomUUID()}@example.test`, role: 'operator' })
+      .returning();
+    const staff = {
+      actor: { type: 'staff' as const, id: operator?.id ?? '', role: 'operator' as const },
+      requestId: 'x',
+    };
+    const ask = async (customerId: string, shop: string) =>
+      uow.run(async (repos) => {
+        const c = await repos.conversations.start({
+          channel: 'phone',
+          provider: 'app',
+          sessionRef: `${customerId}.${randomUUID()}`,
+        });
+        await repos.conversations.update(c.id, { consent: 'given', caller: phone });
+        return repos.conversations.addShopQuestion({
+          conversationId: c.id,
+          placeId: `place-${randomUUID()}`,
+          shop,
+          question: 'Do you deliver rice to Baner today?',
+        });
+      });
+    const q = await ask(data.customerId, 'Public Mart');
+    const theirs = await ask(other.data.customerId, 'Other Shop');
+    const mine = { actor: { type: 'customer' as const, id: data.customerId }, requestId: 'x' };
+
+    expect((await customerApp.myCalls(mine))[0]?.questions).toEqual([
+      { id: q.id, shop: 'Public Mart', question: 'Do you deliver rice to Baner today?', status: 'open', answer: null },
+    ]);
+    expect(await customerApp.myUpdates(mine)).toEqual([]);
+    expect((await conversations.shopQuestions(staff, { open: true })).map((x) => x.id)).toEqual(
+      expect.arrayContaining([q.id, theirs.id]),
+    );
+
+    await expect(
+      conversations.answerShopQuestion(staff, q.id, { status: 'answered', answer: '' }, null),
+    ).rejects.toThrow('Write what the business said');
+    await conversations.answerShopQuestion(
+      staff,
+      q.id,
+      { status: 'answered', answer: 'Yes, free delivery before 7 pm.' },
+      randomUUID(),
+    );
+    await expect(
+      conversations.answerShopQuestion(staff, q.id, { status: 'unreachable' }, randomUUID()),
+    ).rejects.toThrow('already answered');
+    await expect(
+      conversations.answerShopQuestion(
+        { actor: { type: 'customer', id: data.customerId }, requestId: 'x' },
+        theirs.id,
+        { status: 'unreachable' },
+        null,
+      ),
+    ).rejects.toThrow();
+
+    const [update] = await customerApp.myUpdates(mine);
+    expect(update).toMatchObject({
+      id: q.id,
+      requestId: null,
+      kind: 'good',
+      title: 'Public Mart answered',
+      detail: 'You asked: Do you deliver rice to Baner today?\nYes, free delivery before 7 pm.',
+    });
+    expect(
+      (await customerApp.myUpdates({ ...mine, actor: { type: 'customer', id: other.data.customerId } })).length,
+    ).toBe(0);
+    const exported = JSON.stringify(
+      (await body<unknown>(await exportMine(post({}, { authorization: `Bearer ${data.token}` })))).data,
+    );
+    expect(exported).toContain('free delivery before 7 pm');
+  });
+
   it('lets a customer download their data at once, and keeps a record of it', async () => {
     const phone = newNumber();
     const { data } = await signIn(phone);

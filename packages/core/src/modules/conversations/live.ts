@@ -4,7 +4,7 @@ import type { Repositories, UnitOfWork } from '../../shared/ports';
 import { hasConsent, PROFILE_PURPOSE } from '../consent/consent';
 import { isOn } from '../controls/controls';
 import { normalizeIndianMobile } from '../identity/phone';
-import { draftFields, type Conversation, type HandoffReason } from './model';
+import { draftFields, shopQuestionInput, type Conversation, type HandoffReason } from './model';
 import { asksForHuman, asksForSecret, consentAnswer, isUnsafeReply, mentionsDanger, redactSecrets } from './safety';
 import { SCRIPT } from './service';
 
@@ -178,6 +178,38 @@ export function createLiveConversations(uow: UnitOfWork) {
         const parsed = draftFields.safeParse(fields);
         if (!c || c.consent !== 'given' || !parsed.success) return { ok: false };
         await repos.conversations.update(id, { draft: { ...c.draft, ...parsed.data } });
+        return { ok: true };
+      });
+    },
+
+    /**
+     * The caller asks Rugo to find something out from a business it showed them. Staff call the business and the
+     * answer reaches the caller's app. Needs consent to keep what they say; at most 3 a call.
+     */
+    askShop(
+      ctx: RequestContext,
+      id: string,
+      placeId: string,
+      input: unknown,
+    ): Promise<{ ok: true } | { ok: false; reason: 'invalid' | 'limit' | 'not_active' }> {
+      return uow.run(async (repos) => {
+        const c = await lockActive(repos, id);
+        if (!c || c.consent !== 'given') return { ok: false, reason: 'not_active' };
+        const parsed = shopQuestionInput.safeParse(input);
+        if (!parsed.success || !placeId || placeId.length > 300) return { ok: false, reason: 'invalid' };
+        if ((await repos.conversations.shopQuestions({ conversationIds: [id] })).length >= 3)
+          return { ok: false, reason: 'limit' };
+        const q = await repos.conversations.addShopQuestion({
+          conversationId: id,
+          placeId,
+          shop: redactSecrets(parsed.data.shop),
+          question: redactSecrets(parsed.data.question),
+        });
+        await audit(repos, ctx, 'conversation.shop_question', id);
+        await repos.outbox.add({
+          topic: 'shop_question.created',
+          payload: { shopQuestionId: q.id, conversationId: id },
+        });
         return { ok: true };
       });
     },

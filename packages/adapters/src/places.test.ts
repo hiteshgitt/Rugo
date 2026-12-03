@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlacesSearch } from './places';
+import { createPlaceDetails, createPlacesSearch } from './places';
 
 const respond = (body: unknown, status = 200) => {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -57,5 +57,38 @@ describe('Google Places search', () => {
   it('returns nothing when nothing is found and fails on an API error', async () => {
     expect(await respond({}).search('x')).toEqual([]);
     await expect(respond({}, 403).search('x')).rejects.toThrow('403');
+  });
+});
+
+describe('Google Place Details', () => {
+  it("maps Google's review summary with its disclosure, and refuses odd place IDs", async () => {
+    const calls: string[] = [];
+    const details = createPlaceDetails({
+      apiKey: 'test-key-test-key-0000',
+      fetch: (async (url: string) => {
+        calls.push(url);
+        return new Response(
+          JSON.stringify({
+            reviewSummary: {
+              text: { text: 'Guests praise the staff.' },
+              disclosureText: { text: 'Summarized with Gemini' },
+              flagContentUri: 'https://www.google.com/local/content/rap/report?x',
+              reviewsUri: 'https://www.google.com/maps/place/x',
+            },
+          }),
+        );
+      }) as unknown as typeof fetch,
+    });
+    expect(await details.reviews('ChIJabc-123')).toEqual({
+      summary: {
+        text: 'Guests praise the staff.',
+        disclosure: 'Summarized with Gemini',
+        flagUrl: 'https://www.google.com/local/content/rap/report?x',
+      },
+      reviews: [],
+      reviewsUrl: 'https://www.google.com/maps/place/x',
+    });
+    expect(calls[0]).toBe('https://places.googleapis.com/v1/places/ChIJabc-123?languageCode=en');
+    await expect(details.reviews('../secrets')).rejects.toThrow('Bad place ID');
   });
 });

@@ -59,7 +59,11 @@ export default function Updates() {
           return (
             <Pressable
               accessibilityRole="link"
-              onPress={() => router.push({ pathname: '/requests/[id]', params: { id: item.requestId } })}
+              onPress={() =>
+                item.requestId
+                  ? router.push({ pathname: '/requests/[id]', params: { id: item.requestId } })
+                  : router.push('/requests')
+              }
               style={{ marginBottom: 10 }}
             >
               <View style={[styles.card, { flexDirection: 'row', gap: 12, alignItems: 'flex-start' }]}>

@@ -136,16 +136,19 @@ export function createCustomerAppService(uow: UnitOfWork) {
       const id = ownId(ctx);
       return uow.run(async (repos) => {
         const since = Date.now() - 30 * 24 * 60 * 60_000;
-        return (await repos.conversations.listAppCalls(id))
-          .filter((c) => c.startedAt.getTime() >= since)
-          .map((c) => ({
-            id: c.id,
-            startedAt: c.startedAt,
-            state: c.state,
-            handedOver: c.handoffReason !== null,
-            noted: c.draft,
-            requestId: c.requestId,
-          }));
+        const calls = (await repos.conversations.listAppCalls(id)).filter((c) => c.startedAt.getTime() >= since);
+        const questions = await repos.conversations.shopQuestions({ conversationIds: calls.map((c) => c.id) });
+        return calls.map((c) => ({
+          id: c.id,
+          startedAt: c.startedAt,
+          state: c.state,
+          handedOver: c.handoffReason !== null,
+          noted: c.draft,
+          requestId: c.requestId,
+          questions: questions
+            .filter((q) => q.conversationId === c.id)
+            .map((q) => ({ id: q.id, shop: q.shop, question: q.question, status: q.status, answer: q.answer })),
+        }));
       });
     },
 
@@ -186,7 +189,7 @@ export function createCustomerAppService(uow: UnitOfWork) {
       return uow.run(async (repos) => {
         const updates: {
           id: string;
-          requestId: string;
+          requestId: string | null;
           reference: string;
           kind: string;
           title: string;
@@ -215,6 +218,20 @@ export function createCustomerAppService(uow: UnitOfWork) {
               at: event.occurredAt,
             });
           }
+        }
+        const calls = await repos.conversations.listAppCalls(id);
+        for (const q of await repos.conversations.shopQuestions({ conversationIds: calls.map((c) => c.id) })) {
+          if (q.status === 'open') continue;
+          updates.push({
+            id: q.id,
+            requestId: null,
+            reference: q.shop,
+            kind: q.status === 'answered' ? 'good' : 'closed',
+            title: q.status === 'answered' ? `${q.shop} answered` : `We could not reach ${q.shop}`,
+            detail:
+              q.status === 'answered' ? `You asked: ${q.question}\n${q.answer ?? ''}` : `You asked: ${q.question}`,
+            at: q.answeredAt ?? q.createdAt,
+          });
         }
         return updates.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 50);
       });

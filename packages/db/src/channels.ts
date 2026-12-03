@@ -7,6 +7,7 @@ import type {
   MessageRepository,
   MessageState,
   MessageTemplate,
+  ShopQuestion,
   Turn,
 } from '@rugo/core';
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from 'drizzle-orm';
@@ -30,6 +31,11 @@ const toConversation = (row: typeof c.$inferSelect): Conversation => ({
   requestId: row.requestId,
   version: row.version,
   startedAt: row.startedAt,
+});
+
+const toShopQuestion = (row: typeof s.shopQuestions.$inferSelect): ShopQuestion => ({
+  ...row,
+  status: row.status as ShopQuestion['status'],
 });
 
 export function conversationRepository(tx: Tx): ConversationRepository {
@@ -69,6 +75,34 @@ export function conversationRepository(tx: Tx): ConversationRepository {
           .orderBy(desc(c.startedAt))
           .limit(20)
       ).map(toConversation),
+    addShopQuestion: async (q) => toShopQuestion(one(await tx.insert(s.shopQuestions).values(q).returning())),
+    async shopQuestions({ conversationIds, open }) {
+      if (conversationIds && !conversationIds.length) return [];
+      const q = s.shopQuestions;
+      return (
+        await tx
+          .select()
+          .from(q)
+          .where(
+            and(
+              conversationIds ? inArray(q.conversationId, conversationIds) : undefined,
+              open ? eq(q.status, 'open') : undefined,
+            ),
+          )
+          .orderBy(desc(q.createdAt))
+          .limit(200)
+      ).map(toShopQuestion);
+    },
+    async lockShopQuestion(id) {
+      const [row] = await tx.select().from(s.shopQuestions).where(eq(s.shopQuestions.id, id)).for('update');
+      return row ? toShopQuestion(row) : null;
+    },
+    async answerShopQuestion(id, a) {
+      await tx
+        .update(s.shopQuestions)
+        .set({ ...a, answeredAt: new Date() })
+        .where(eq(s.shopQuestions.id, id));
+    },
     update: async (id, change) =>
       toConversation(
         one(
@@ -99,6 +133,7 @@ export function conversationRepository(tx: Tx): ConversationRepository {
         .from(c)
         .where(and(isNotNull(c.endedAt), lt(c.endedAt, date)));
       await tx.delete(s.conversationTurns).where(inArray(s.conversationTurns.conversationId, old));
+      await tx.delete(s.shopQuestions).where(inArray(s.shopQuestions.conversationId, old));
       const rows = await tx
         .update(c)
         .set({ caller: null, draft: {} })

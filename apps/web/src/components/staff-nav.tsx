@@ -11,6 +11,9 @@ export function StaffNav({ name, role }: { name: string; role: string }) {
         <Link className="underline" href="/staff/conversations">
           Conversations
         </Link>
+        <Link className="underline" href="/staff/shop-questions">
+          Shop questions
+        </Link>
         <Link className="underline" href="/staff/businesses">
           Providers
         </Link>

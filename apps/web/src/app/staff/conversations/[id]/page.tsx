@@ -23,6 +23,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       throw error;
     });
   const write = can(ctx.actor, 'request:write');
+  const questions = await container().conversations.shopQuestions(ctx, { conversationId: c.id });
   return (
     <>
       <StaffNav name={session.name} role={session.actor.role} />
@@ -47,11 +48,29 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[12rem_1fr]">
           {Object.entries(c.draft).map(([k, v]) => (
             <div className="contents" key={k}>
-              <dt className="font-medium">{humanise(k.replace(/([A-Z])/g, '_$1'))}</dt>
-              <dd className="break-words">{v}</dd>
+              <dt className="font-medium">
+                {k === 'placeIds' ? 'Businesses shown' : humanise(k.replace(/([A-Z])/g, '_$1'))}
+              </dt>
+              <dd className="break-words">{Array.isArray(v) ? `${v.length} from Google Maps` : String(v)}</dd>
             </div>
           ))}
         </dl>
+      )}
+      {questions.length > 0 && (
+        <>
+          <h2 className="mt-6 mb-2 text-xl font-semibold">Questions for businesses</h2>
+          <ul>
+            {questions.map((q) => (
+              <li className="mb-1" key={q.id}>
+                {q.shop}: {q.question} <span className="badge">{humanise(q.status)}</span>
+                {q.answer ? ` ${q.answer}` : ''}
+              </li>
+            ))}
+          </ul>
+          <Link className="underline" href="/staff/shop-questions">
+            Answer open questions
+          </Link>
+        </>
       )}
       {c.requestId ? (
         <Link className="mt-4 inline-block underline" href={`/staff/requests/${c.requestId}`}>

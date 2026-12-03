@@ -31,7 +31,7 @@ const SHOWN = ['customerName', 'applianceType', 'issue', 'locality', 'pinCode', 
 
 /** The customer's Talk to Rugo screen inside the app: the orb follows whoever is speaking. */
 export function AppTalk() {
-  const { lines, draft, places, status, levels, level, call, hangUp } = useLiveCall(appTicket);
+  const { lines, draft, places, reviews, asked, status, levels, level, call, hangUp } = useLiveCall(appTicket);
   const [speaker, setSpeaker] = useState<'caller' | 'rugo' | null>(null);
   const started = useRef(false);
 
@@ -98,7 +98,7 @@ export function AppTalk() {
           ))}
         </div>
       ) : null}
-      {places ? <PlaceCards query={places.query} results={places.results} /> : null}
+      {places ? <PlaceCards query={places.query} results={places.results} reviews={reviews} asked={asked} /> : null}
       {/* Room so the fixed call bar never covers the last card. */}
       <div className="h-44 shrink-0" />
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center bg-[linear-gradient(180deg,rgba(221,228,221,0)_0%,#DDE4DD_40%)] pb-6 pt-8">

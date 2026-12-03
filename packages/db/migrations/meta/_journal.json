@@ -71,6 +71,13 @@
       "when": 1795773746742,
       "tag": "0009_customer_app_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796250693588,
+      "tag": "0010_shop_questions",
+      "breakpoints": true
     }
   ]
 }
