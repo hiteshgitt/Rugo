@@ -49,7 +49,7 @@ export function PlaceCards({
                   rel="noreferrer"
                   target="_blank"
                 >
-                  Directions
+                  Photos & directions
                 </a>
               ) : null}
             </div>

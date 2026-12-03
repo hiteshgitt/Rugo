@@ -7,7 +7,7 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import type { BasketComparison, PriceComparison } from './prices';
+import { WebSearchUnavailable, type BasketComparison, type PriceComparison, type StaysFound } from '@rugo/core';
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
@@ -33,7 +33,9 @@ export interface CallDeps {
   /** Online prices and shop quotes for an item, near this caller. */
   comparePrices?(item: string, grocery: boolean): Promise<PriceComparison>;
   /** A grocery list priced across quick-commerce and grocery stores and Rugo's price book. */
-  compareBasket?(items: string[]): Promise<BasketComparison>;
+  compareBasket?(items: { item: string; qty: number }[]): Promise<BasketComparison>;
+  /** Hotels in a place within a budget a night, from booking sites. */
+  findStays?(place: string, maxInr: number): Promise<StaysFound>;
   /** 24 kHz PCM for a fixed script line, spoken word for word. */
   scriptAudio(text: string): Promise<Buffer | null>;
   client: {
@@ -81,6 +83,7 @@ export class Call {
   private reviewLookups = 0;
   private priceLookups = 0;
   private basketLookups = 0;
+  private stayLookups = 0;
 
   constructor(private readonly d: CallDeps) {}
 
@@ -285,6 +288,12 @@ export class Call {
           name: call.name,
           response: await this.comparePrices(call.args.item, call.args.grocery === true),
         });
+      } else if (call.name === 'find_stays') {
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.findStays(call.args.place, call.args.max_price_inr),
+        });
       } else if (call.name === 'compare_basket') {
         responses.push({ id: call.id, name: call.name, response: await this.compareBasket(call.args.items) });
       } else if (call.name === 'place_reviews') {
@@ -370,9 +379,43 @@ export class Call {
     };
   }
 
+  private async findStays(place: unknown, max: unknown): Promise<Record<string, unknown>> {
+    if (!this.d.findStays) return { result: 'hotel prices are not available on this call' };
+    if (typeof place !== 'string' || place.trim().length < 2) return { result: 'refused: say which town' };
+    const budget = typeof max === 'number' && max >= 300 ? Math.min(max, 100_000) : 5_000;
+    if (this.stayLookups >= 3) return { result: 'hotel price limit reached for this call' };
+    this.stayLookups += 1;
+    let found: StaysFound;
+    try {
+      found = await this.d.findStays(place.trim().slice(0, 80), budget);
+    } catch (error) {
+      return {
+        result:
+          error instanceof WebSearchUnavailable
+            ? 'online price search is not switched on yet: do not quote hotel prices'
+            : 'hotel prices could not be checked right now',
+      };
+    }
+    this.d.client.event({ type: 'stays', place: place.trim().slice(0, 80), maxInr: budget, ...found });
+    return {
+      budgetPerNight: budget,
+      hotelsWithTheirOwnPrice: found.stays
+        .filter((s) => s.kind === 'hotel')
+        .map((s) => ({ hotel: s.name, priceInr: s.priceInr, site: s.seller })),
+      startingPricesOnBookingSites: found.stays
+        .filter((s) => s.kind === 'from')
+        .map((s) => ({ what: s.name, from: s.priceInr, site: s.seller })),
+    };
+  }
+
   private async compareBasket(items: unknown): Promise<Record<string, unknown>> {
     if (!this.d.compareBasket) return { result: 'list comparison is not available on this call' };
-    const list = Array.isArray(items) ? items.filter((i): i is string => typeof i === 'string') : [];
+    const list = (Array.isArray(items) ? items : []).flatMap((i: unknown) => {
+      const entry = typeof i === 'string' ? { item: i } : (i as { item?: unknown; qty?: unknown } | null);
+      return typeof entry?.item === 'string'
+        ? [{ item: entry.item, qty: typeof entry.qty === 'number' && entry.qty > 0 ? entry.qty : 1 }]
+        : [];
+    });
     if (list.length < 2) return { result: 'refused: give at least two items' };
     if (this.basketLookups >= 2) return { result: 'list limit reached for this call' };
     this.basketLookups += 1;

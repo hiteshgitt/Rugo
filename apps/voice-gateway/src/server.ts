@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
-import type { BasketComparison, PriceComparison } from './prices';
+import type { BasketComparison, PriceComparison, StaysFound } from '@rugo/core';
 import { Call, type CallDeps } from './call';
 
 /**
@@ -28,7 +28,8 @@ export interface GatewayOptions {
   placeReviews?: CallDeps['placeReviews'];
   /** Price comparison for an item near a PIN code. */
   comparePrices?: (item: string, pinCode: string | null, grocery?: boolean) => Promise<PriceComparison>;
-  compareBasket?: (items: string[], pinCode: string | null) => Promise<BasketComparison>;
+  compareBasket?: (items: { item: string; qty: number }[], pinCode: string | null) => Promise<BasketComparison>;
+  findStays?: (place: string, maxInr: number) => Promise<StaysFound>;
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -137,9 +138,10 @@ export function createGateway(o: GatewayOptions): Server {
               ),
           }
         : {}),
+      ...(o.findStays ? { findStays: o.findStays } : {}),
       ...(o.compareBasket
         ? {
-            compareBasket: (items: string[]) =>
+            compareBasket: (items: { item: string; qty: number }[]) =>
               o.compareBasket!(
                 items,
                 ticket.kind === 'customer' ? (ticket.place?.pinCode ?? ticket.pinCode ?? null) : null,

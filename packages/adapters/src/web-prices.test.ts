@@ -99,6 +99,31 @@ describe('online prices', () => {
     expect(sent.filter((x) => x.url.includes('generativelanguage'))).toHaveLength(1);
   });
 
+  it('lists stays in budget from pages about the town only, never a number repeated beside many hotels', async () => {
+    const pages = [
+      { url: 'https://www.goibibo.com/hotels/hotels-in-tuljapur', title: 'Hotels in Tuljapur', content: 'Parmeshwar Lodge ₹1,208 per night. Deals start at ₹1116. Sai Residency ₹2,400. 121 reviews' },
+      { url: 'https://www.makemytrip.com/hotels/latur-hotels.html', title: 'Hotels in Latur', content: 'Latur Inn ₹900' },
+    ];
+    const reply = JSON.stringify({
+      stays: [
+        { source: 0, kind: 'hotel', name: 'Parmeshwar Lodge', price_inr: 1208 },
+        { source: 0, kind: 'from', name: 'Hotels in Tuljapur', price_inr: 1116 },
+        { source: 0, kind: 'hotel', name: 'Sai Residency', price_inr: 2400 },
+        { source: 1, kind: 'hotel', name: 'Latur Inn', price_inr: 900 },
+        ...['A', 'B', 'C'].map((n) => ({ source: 0, kind: 'hotel', name: n, price_inr: 121 })),
+      ],
+    });
+    const fn = (async (url: string) =>
+      url.includes('tavily')
+        ? new Response(JSON.stringify({ results: pages }))
+        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))) as unknown as typeof fetch;
+    const found = await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fn }).stays('Tuljapur', 1500);
+    expect(found.stays.map((x) => [x.kind, x.name, x.priceInr, x.seller])).toEqual([
+      ['from', 'Hotels in Tuljapur', 1116, 'goibibo.com'],
+      ['hotel', 'Parmeshwar Lodge', 1208, 'goibibo.com'],
+    ]);
+  });
+
   it('reads offers whether the model wraps them or not', () => {
     expect(parseOffers('{"offers":[{"source":1}]}')).toEqual({ offers: [{ source: 1 }] });
     expect(parseOffers('[\n {"item":0,"source":2}\n]')).toEqual({ offers: [{ item: 0, source: 2 }] });

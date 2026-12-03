@@ -1,5 +1,5 @@
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews } from '@rugo/adapters';
-import type { PriceComparison } from '../../apps/voice-gateway/src/prices';
+import type { PriceComparison } from '@rugo/core';
 import { createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';

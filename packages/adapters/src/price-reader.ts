@@ -13,7 +13,7 @@ export interface ReadPrices {
 
 export type PriceSource =
   | { text: string }
-  | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string } };
+  | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } };
 
 /** The free tier is busy or used up: try again later. */
 export class ReaderBusy extends Error {}
@@ -47,10 +47,10 @@ export function createPriceReader({
   fetch?: typeof fetch;
 }) {
   if (!apiKey) throw new Error('GEMINI_API_KEY is required');
-  return async (kind: 'bill' | 'list', source: PriceSource, signal?: AbortSignal): Promise<ReadPrices> => {
+  const ask = async (prompt: string, source: PriceSource, signal?: AbortSignal): Promise<string> => {
     const part =
       'text' in source
-        ? { text: `${PROMPT(kind)}\n\nThe text:\n${source.text.slice(0, 6000)}` }
+        ? { text: `${prompt}\n\nThe text:\n${source.text.slice(0, 6000)}` }
         : { inline_data: { mime_type: source.image.mimeType, data: source.image.base64 } };
     const response = await fetchFn(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -59,7 +59,7 @@ export function createPriceReader({
         ...(signal ? { signal } : {}),
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: 'text' in source ? [part] : [{ text: PROMPT(kind) }, part] }],
+          contents: [{ role: 'user', parts: 'text' in source ? [part] : [{ text: prompt }, part] }],
           generationConfig: { temperature: 0, responseMimeType: 'application/json' },
         }),
       },
@@ -67,7 +67,10 @@ export function createPriceReader({
     if (response.status === 429 || response.status === 503) throw new ReaderBusy(`status ${response.status}`);
     if (!response.ok) throw new Error(`Gemini returned ${response.status}`);
     const body = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+    return (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+  };
+  const read = async (kind: 'bill' | 'list', source: PriceSource, signal?: AbortSignal): Promise<ReadPrices> => {
+    const text = await ask(PROMPT(kind), source, signal);
     let parsed: { shop?: unknown; area?: unknown; date?: unknown; items?: { item?: unknown; price_inr?: unknown }[] };
     try {
       parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as typeof parsed;
@@ -86,5 +89,37 @@ export function createPriceReader({
     const date = typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? parsed.date : null;
     return { shop: clean(parsed.shop, 120), area: clean(parsed.area, 80), date, items };
   };
+  /** A shopping list (handwritten, printed, a screenshot or typed): what to buy and how many. No prices. */
+  read.shoppingList = async (source: PriceSource, signal?: AbortSignal): Promise<ShoppingList> => {
+    const text = await ask(LIST_PROMPT, source, signal);
+    let parsed: { items?: { item?: unknown; qty?: unknown }[] } = {};
+    try {
+      parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as typeof parsed;
+    } catch {
+      parsed = {};
+    }
+    const items: ShoppingList['items'] = [];
+    for (const i of Array.isArray(parsed.items) ? parsed.items : []) {
+      const name = clean(i.item, 120);
+      if (!name || name.length < 2) continue;
+      const qty = Math.min(99, Math.max(1, Math.round(Number(i.qty) || 1)));
+      items.push({ item: name, qty });
+      if (items.length === 30) break;
+    }
+    return { items };
+  };
+  return read;
 }
+
+export interface ShoppingList {
+  items: { item: string; qty: number }[];
+}
+
+const LIST_PROMPT = `This is a shopping or grocery list from India (handwritten, printed, a screenshot or typed; it
+may be in English, Hindi or Marathi). List each thing to buy, in English, with brand and size when written, and how
+many packs. Reply with JSON only:
+{"items":[{"item":"Amul Taaza milk 1 L","qty":2}]}
+Rules: at most 30 items; qty is the number of packs (1 if not written; "2 kg sugar" is item "sugar 2 kg", qty 1).
+Skip prices, totals, names, phone numbers and anything that is not a thing to buy. If it is not a list, reply
+{"items":[]}.`;
 export type PriceReader = ReturnType<typeof createPriceReader>;

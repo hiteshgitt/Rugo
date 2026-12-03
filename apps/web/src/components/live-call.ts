@@ -20,12 +20,22 @@ type GatewayEvent =
   | ({ type: 'reviews'; placeId: string; name: string } & PlaceReviewInfo)
   | { type: 'asked'; name: string; question: string }
   | ({ type: 'prices' } & PriceComparisonInfo)
-  | ({ type: 'basket' } & BasketInfo);
+  | ({ type: 'basket' } & BasketInfo)
+  | ({ type: 'stays' } & StaysInfo);
+
+/** Hotels within a budget from booking sites, from the gateway. */
+export interface StaysInfo {
+  place: string;
+  maxInr: number;
+  stays: { kind: 'hotel' | 'from'; name: string; priceInr: number; seller: string; url: string; note: string | null }[];
+  checkedAt: string;
+}
 
 /** A grocery list priced across stores, from the gateway. */
 export interface BasketInfo {
   items: {
     item: string;
+    qty?: number;
     cheapest: { seller: string; title: string; priceInr: number; url: string | null; match: 'same' | 'similar' } | null;
     offers: number;
   }[];
@@ -178,6 +188,7 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
   const [asked, setAsked] = useState<{ name: string; question: string }[]>([]);
   const [prices, setPrices] = useState<PriceComparisonInfo | null>(null);
   const [basket, setBasket] = useState<BasketInfo | null>(null);
+  const [stays, setStays] = useState<StaysInfo | null>(null);
   const [status, setStatus] = useState<CallStatus>('idle');
   const cleanup = useRef<() => void>(() => undefined);
   const ids = useRef(0);
@@ -264,6 +275,8 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
             searches: event.searches,
             online_status: event.online_status,
           });
+        else if (event.type === 'stays')
+          setStays({ place: event.place, maxInr: event.maxInr, stays: event.stays, checkedAt: event.checkedAt });
         else if (event.type === 'basket')
           setBasket({
             items: event.items,
@@ -287,5 +300,5 @@ export function useLiveCall(getTicket: () => Promise<Ticket>) {
     }
   }
 
-  return { lines, draft, places, reviews, asked, prices, basket, status, levels, level, call, hangUp: () => cleanup.current() };
+  return { lines, draft, places, reviews, asked, prices, basket, stays, status, levels, level, call, hangUp: () => cleanup.current() };
 }

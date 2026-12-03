@@ -5,24 +5,10 @@
  * a seller, a price or a link. Groceries search the quick-commerce and grocery stores only, and a whole list is
  * read in one Gemini call.
  */
-export interface WebOffer {
-  seller: string;
-  title: string;
-  priceInr: number;
-  url: string;
-  note: string | null;
-  /** `similar`: another size or variant of the same kind of product; the title says which. */
-  match: 'same' | 'similar';
-}
-export interface WebPrices {
-  offers: WebOffer[];
-  /** What was searched, shown with the results. */
-  searches: string[];
-  checkedAt: string;
-}
+import { WebSearchUnavailable, type WebOffer, type WebPrices } from '@rugo/core';
 
-/** No search key, or the free monthly searches are used up: Rugo says it cannot check online prices. */
-export class WebSearchUnavailable extends Error {}
+export { WebSearchUnavailable };
+export type { WebOffer, WebPrices };
 
 interface SearchHit {
   url: string;
@@ -41,6 +27,33 @@ export const GROCERY_STORES = [
   'amazon.in',
   'dmart.in',
 ];
+
+/** Hotel booking sites in India. */
+export const STAY_SITES = [
+  'makemytrip.com',
+  'goibibo.com',
+  'booking.com',
+  'agoda.com',
+  'oyorooms.com',
+  'cleartrip.com',
+  'yatra.com',
+  'tripadvisor.in',
+  'treebo.com',
+  'fabhotels.com',
+];
+
+const STAYS_PROMPT = (place: string, max: number, hits: SearchHit[]) => `Hotels and stays in ${place}, India, at most
+Rs ${max} a night. Below are web search results, numbered. Use only what they say.
+${hits.map((h, j) => `[${j}] ${h.url}\n${h.title}\n${h.content}`).join('\n\n')}
+
+Reply with JSON only: {"stays":[{"source":0,"kind":"hotel","name":"hotel name as written","price_inr":999,"note":"rating, area or what is included, or empty"}]}
+Rules:
+- Only results about ${place} itself; skip results about other towns.
+- kind "hotel": a named hotel with a price for one night written right next to its own name.
+- kind "from": the result gives only a starting price for stays in ${place} ("stays start at Rs 1116"); name is
+  then a short description such as "Budget hotels near the bus stand".
+- No prices you know from elsewhere, no taxes or discounts on their own, no counts of reviews or ratings.
+- Include prices above the budget too; they are filtered later. If none, reply {"stays":[]}.`;
 
 /** Price trackers and review sites: they are not where you buy, and their prices are often old. */
 const NOT_SELLERS = ['pricehistory.app', 'mysmartprice.com', 'gadgets360.com', 'smartprix.com', 'pricebefore.com',
@@ -185,10 +198,8 @@ export function createWebPrices({
     return { query, hits };
   };
 
-  /** One Gemini call reads the results for every item; only prices written on the result's page survive. */
-  const read = async (lists: { item: string; hits: SearchHit[] }[], signal?: AbortSignal): Promise<WebOffer[][]> => {
-    const found: WebOffer[][] = lists.map(() => []);
-    if (!lists.some((l) => l.hits.length)) return found;
+  /** Gemini (free tier) with a fixed reply shape. */
+  const gemini = async (prompt: string, schema: object, signal?: AbortSignal): Promise<string> => {
     // The free tier is sometimes busy (503) or briefly limited (429): try again, then the other free model.
     let response: Response | null = null;
     for (const [n, m] of [model, model, fallbackModel].entries()) {
@@ -200,8 +211,8 @@ export function createWebPrices({
           ...(signal ? { signal } : {}),
           headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: PROMPT(lists) }] }],
-            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OFFERS_SCHEMA },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
           }),
         },
       );
@@ -210,7 +221,14 @@ export function createWebPrices({
     if (!response) throw new Error('Gemini did not answer');
     if (!response.ok) throw new Error(`Gemini returned ${response.status}`);
     const body = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+    return (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+  };
+
+  /** One Gemini call reads the results for every item; only prices written on the result's page survive. */
+  const read = async (lists: { item: string; hits: SearchHit[] }[], signal?: AbortSignal): Promise<WebOffer[][]> => {
+    const found: WebOffer[][] = lists.map(() => []);
+    if (!lists.some((l) => l.hits.length)) return found;
+    const text = await gemini(PROMPT(lists), OFFERS_SCHEMA, signal);
     let parsed: {
       offers?: { item?: unknown; source?: unknown; title?: unknown; price_inr?: unknown; note?: unknown; match?: unknown }[];
     } = {};
@@ -266,6 +284,104 @@ export function createWebPrices({
     const checkedAt = new Date().toISOString();
     return items.map((_, i) => ({ offers: offers[i] ?? [], searches: [searched[i]?.query ?? ''], checkedAt }));
   };
+  /** Hotels in a place priced on booking sites, at most `maxInr` a night, cheapest first. */
+  prices.stays = async (place: string, maxInr: number, signal?: AbortSignal): Promise<WebStays> => {
+    if (!searchKey) throw new WebSearchUnavailable('no search key');
+    const query = `hotels in ${place.slice(0, 80)} under Rs ${Math.round(maxInr)} per night`;
+    const searched = await fetchFn('https://api.tavily.com/search', {
+      method: 'POST',
+      ...(signal ? { signal } : {}),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${searchKey}` },
+      body: JSON.stringify({ query, search_depth: 'basic', max_results: 10, include_domains: STAY_SITES }),
+    });
+    if ([401, 403, 429, 432, 433].includes(searched.status))
+      throw new WebSearchUnavailable(`search status ${searched.status}`);
+    if (!searched.ok) throw new Error(`Search returned ${searched.status}`);
+    const hits = (((await searched.json()) as { results?: Partial<SearchHit>[] }).results ?? [])
+      .filter((h): h is SearchHit => typeof h.url === 'string' && h.url.startsWith('https://') && !!h.content)
+      .map((h) => ({ url: h.url, title: String(h.title ?? '').slice(0, 200), content: h.content.slice(0, 2500) }));
+    const done = (stays: WebStay[]): WebStays => ({ stays, searches: [query], checkedAt: new Date().toISOString() });
+    if (!hits.length) return done([]);
+    const text = await gemini(STAYS_PROMPT(place, maxInr, hits), STAYS_SCHEMA, signal);
+    const parsed = (() => {
+      try {
+        const v = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { stays?: unknown };
+        return Array.isArray(v.stays)
+          ? (v.stays as { source?: unknown; kind?: unknown; name?: unknown; price_inr?: unknown; note?: unknown }[])
+          : [];
+      } catch {
+        return [];
+      }
+    })();
+    // The same price beside three or more hotels in one result is not their price (a review count, a banner).
+    const repeated = new Set<string>();
+    const counts = new Map<string, number>();
+    for (const o of parsed) {
+      const k = `${String(o.source)}:${String(o.price_inr)}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+      if ((counts.get(k) ?? 0) >= 3) repeated.add(k);
+    }
+    const town = place.toLowerCase().split(/[ ,]+/)[0] ?? '';
+    const seen = new Map<string, WebStay>();
+    for (const o of parsed) {
+      if (repeated.has(`${String(o.source)}:${String(o.price_inr)}`)) continue;
+      const hit = hits[Number(o.source)];
+      // Only pages about this town.
+      if (hit && town && !`${hit.url} ${hit.title}`.toLowerCase().includes(town)) continue;
+      const name = typeof o.name === 'string' ? o.name.trim().slice(0, 120) : '';
+      const price = typeof o.price_inr === 'number' ? o.price_inr : Number(String(o.price_inr).replace(/[^\d.]/g, ''));
+      if (!hit || name.length < 2 || !Number.isFinite(price) || price < 200 || price > maxInr) continue;
+      const rounded = Math.round(price);
+      if (!pageShowsPrice(`${hit.title}\n${hit.content}`, rounded)) continue;
+      const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const stay: WebStay = {
+        kind: o.kind === 'hotel' ? 'hotel' : 'from',
+        name,
+        priceInr: rounded,
+        seller: domain(hit.url),
+        url: hit.url,
+        note: typeof o.note === 'string' && o.note.trim() ? o.note.trim().slice(0, 100) : null,
+      };
+      if (!seen.has(key) || (seen.get(key)?.priceInr ?? Infinity) > rounded) seen.set(key, stay);
+    }
+    return done([...seen.values()].sort((a, b) => a.priceInr - b.priceInr).slice(0, 10));
+  };
   return prices;
 }
-export type WebPriceSearch = ReturnType<typeof createWebPrices>;
+
+export interface WebStay {
+  /** `hotel`: that hotel's own price a night. `from`: a booking site's starting price for stays in the town. */
+  kind: 'hotel' | 'from';
+  name: string;
+  priceInr: number;
+  seller: string;
+  url: string;
+  note: string | null;
+}
+export interface WebStays {
+  stays: WebStay[];
+  searches: string[];
+  checkedAt: string;
+}
+
+const STAYS_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    stays: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          source: { type: 'INTEGER' },
+          kind: { type: 'STRING', enum: ['hotel', 'from'] },
+          name: { type: 'STRING' },
+          price_inr: { type: 'NUMBER' },
+          note: { type: 'STRING' },
+        },
+        required: ['source', 'kind', 'name', 'price_inr'],
+      },
+    },
+  },
+  required: ['stays'],
+};
+

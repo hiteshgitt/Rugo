@@ -50,7 +50,7 @@ export interface ShopLink {
 export interface PriceReaderPort {
   (
     kind: 'bill' | 'list',
-    source: { text: string } | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string } },
+    source: { text: string } | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } },
     signal?: AbortSignal,
   ): Promise<{ shop: string | null; area: string | null; date: string | null; items: { item: string; priceInr: number }[] }>;
 }
@@ -115,7 +115,7 @@ export const readPricesInput = z.union([
   z.strictObject({ text: z.string().trim().min(3).max(6000) }),
   z.strictObject({
     image: z.strictObject({
-      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
       base64: z.string().regex(/^[A-Za-z0-9+/=]+$/).max(2_000_000),
     }),
   }),

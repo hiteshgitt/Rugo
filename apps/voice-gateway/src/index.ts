@@ -1,8 +1,7 @@
 import { createPlaceDetails, createPlacesSearch, createWebPrices, openGeminiLive } from '@rugo/adapters';
 import { createLogger, parseGatewayEnv } from '@rugo/config';
-import { createLiveConversations, createPriceService } from '@rugo/core';
+import { createBasketComparer, createLiveConversations, createPriceComparer, createPriceService } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
-import { createBasketComparer, createPriceComparer } from './prices';
 import { createScriptAudio } from './script-audio';
 import { createGateway } from './server';
 
@@ -22,6 +21,7 @@ const server = createGateway({
   live: createLiveConversations(uow),
   comparePrices,
   compareBasket,
+  findStays: (place: string, maxInr: number) => webPrices.stays(place, maxInr, AbortSignal.timeout(45_000)),
   open: (mode, handlers, options) =>
     openGeminiLive({
       apiKey: env.GEMINI_API_KEY,

@@ -1,10 +1,16 @@
-import { WebSearchUnavailable, type WebPriceSearch } from '@rugo/adapters';
-import { createConversationService, createPriceService } from '@rugo/core';
+import {
+  createBasketComparer,
+  createConversationService,
+  createPriceComparer,
+  createPriceService,
+  createShoppingLists,
+  WebSearchUnavailable,
+  type WebPriceSearch,
+} from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createBasketComparer, createPriceComparer } from '../../apps/voice-gateway/src/prices';
 import { appUrl } from '../support/database';
 
 const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
@@ -175,7 +181,7 @@ describe('price comparison', () => {
         ];
       },
     });
-    const found = await createBasketComparer(prices, web)([milk, atta, salt, milk, ' '], null);
+    const found = await createBasketComparer(prices, web)([milk, atta, { item: salt, qty: 2 }, milk, ' '], null);
     // The salt price was already known from the last three days: not searched again; duplicates and blanks dropped.
     expect(asked).toEqual([[milk, atta]]);
     expect(found.items.map((i) => [i.cheapest?.seller, i.cheapest?.priceInr])).toEqual([
@@ -183,10 +189,30 @@ describe('price comparison', () => {
       ['bigbasket.com', 289],
       ['jiomart.com', 25],
     ]);
-    expect(found.cheapestTotal).toBe(381.5);
-    expect(found.stores[0]).toEqual({ seller: 'blinkit.com', total: 523, found: 2 });
+    // Milk twice in the list and two packs of salt: 2 × 67.5 + 289 + 2 × 25.
+    expect(found.items.map((i) => i.qty)).toEqual([2, 1, 2]);
+    expect(found.cheapestTotal).toBe(474);
+    expect(found.stores[0]).toEqual({ seller: 'blinkit.com', total: 591, found: 2 });
     expect(found.missing).toEqual([]);
     // Exact matches found online are kept for the next caller.
     expect((await createPriceService(uow).known(milk, null)).online).toHaveLength(2);
+  });
+
+  it("prices the app's shopping list for customers only, within hourly limits", async () => {
+    const reader = vi.fn(async () => ({ items: [{ item: 'Tata salt 1 kg', qty: 2 }] }));
+    const lists = createShoppingLists(createBasketComparer(prices, null), reader);
+    const customer = { actor: { type: 'customer' as const, id: randomUUID() }, requestId: 'x' };
+    expect(await lists.read(customer, { text: 'tata salt x2' })).toEqual({ items: [{ item: 'Tata salt 1 kg', qty: 2 }] });
+    const what = item();
+    const result = await lists.compare(customer, { items: [{ item: what, qty: 3 }], pinCode: '411045' });
+    expect(result.items).toEqual([{ item: what, qty: 3, cheapest: null, offers: 0 }]);
+    expect(result.online_status).toBe('unavailable');
+    for (let i = 0; i < 4; i += 1) await lists.compare(customer, { items: [{ item: what, qty: 1 }] });
+    await expect(lists.compare(customer, { items: [{ item: what, qty: 1 }] })).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+    await expect(lists.compare(customer, { items: [] })).rejects.toThrow();
+    const staff = { actor: { type: 'staff' as const, id: randomUUID(), role: 'operator' as const }, requestId: 'x' };
+    await expect(lists.read(staff, { text: 'x y z' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

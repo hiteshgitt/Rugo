@@ -5,6 +5,7 @@ import { FIELD_NAMES, useLiveCall, type Ticket } from './live-call';
 import { PlaceCards } from './place-cards';
 import { BasketCard } from './basket-card';
 import { PriceCard } from './price-card';
+import { StaysCard } from './stays-card';
 
 /** Staff browser test: a ticket from the staff session. */
 async function staffTicket(): Promise<Ticket> {
@@ -19,7 +20,7 @@ async function staffTicket(): Promise<Ticket> {
 }
 
 export function LiveVoiceTest() {
-  const { lines, draft, places, reviews, asked, prices, basket, status, call, hangUp } = useLiveCall(staffTicket);
+  const { lines, draft, places, reviews, asked, prices, basket, stays, status, call, hangUp } = useLiveCall(staffTicket);
   const [phone, setPhone] = useState(true);
   return (
     <section aria-label="Live test call">
@@ -63,6 +64,7 @@ export function LiveVoiceTest() {
       )}
       {prices ? <PriceCard info={prices} /> : null}
       {basket ? <BasketCard info={basket} /> : null}
+      {stays ? <StaysCard info={stays} /> : null}
       {places ? <PlaceCards query={places.query} results={places.results} reviews={reviews} asked={asked} /> : null}
       <ol aria-live="polite" className="space-y-2">
         {lines.map((line) => (

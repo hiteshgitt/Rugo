@@ -139,6 +139,24 @@ export interface ReadBill {
   items: { item: string; priceInr: number }[];
 }
 
+/** A shopping list priced across stores (same shape as on a call). */
+export interface ListComparison {
+  items: {
+    item: string;
+    qty: number;
+    cheapest: { seller: string; title: string; priceInr: number; url: string | null; match: 'same' | 'similar' } | null;
+    offers: number;
+  }[];
+  stores: { seller: string; total: number; found: number }[];
+  cheapestTotal: number;
+  missing: string[];
+  online_status: 'ok' | 'unavailable' | 'failed';
+  checkedAt: string;
+}
+export type ListSource =
+  | { text: string }
+  | { image: { mimeType: 'image/jpeg' | 'application/pdf'; base64: string } };
+
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
@@ -185,6 +203,13 @@ export const api = {
     date?: string;
     items: { item: string; priceInr: number }[];
   }) => call<{ added: number }>('/bills', { method: 'POST', body: JSON.stringify(bill) }),
+  readList: (source: ListSource) =>
+    call<{ items: { item: string; qty: number }[] }>('/lists/read', { method: 'POST', body: JSON.stringify(source) }),
+  compareList: (items: { item: string; qty: number }[], pinCode?: string) =>
+    call<ListComparison>('/lists/compare', {
+      method: 'POST',
+      body: JSON.stringify({ items, ...(pinCode ? { pinCode } : {}) }),
+    }),
   request: (id: string) => call<RequestDetail>(`/requests/${id}`),
   options: (id: string) => call<Options>(`/requests/${id}/options`),
   approve: (id: string, quote: QuoteOption, idempotencyKey: string) =>

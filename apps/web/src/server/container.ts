@@ -4,6 +4,7 @@ import {
   createGeminiSpeech,
   createPlaceDetails,
   createPriceReader,
+  createWebPrices,
   createScriptedAgent,
   createSignedChannel,
   createSimulatedChannel,
@@ -22,7 +23,9 @@ import {
   createDiscoveryService,
   createFulfilmentService,
   createRequestService,
+  createBasketComparer,
   createPriceService,
+  createShoppingLists,
 } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
@@ -67,14 +70,21 @@ function build() {
   });
   // Google Places details (contact numbers for staff calling a business). Off without a key.
   const placeDetails = env.GOOGLE_MAPS_API_KEY ? createPlaceDetails({ apiKey: env.GOOGLE_MAPS_API_KEY }) : null;
+  // Shopping lists in the app: read with Gemini, priced with Tavily + Gemini (free tiers), as on calls.
+  const priceBook = createPriceService(uow);
+  const reader = env.GEMINI_API_KEY ? createPriceReader({ apiKey: env.GEMINI_API_KEY }) : null;
+  const shoppingLists = createShoppingLists(
+    createBasketComparer(
+      priceBook,
+      env.GEMINI_API_KEY ? createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY }) : null,
+    ),
+    reader ? reader.shoppingList : null,
+  );
   return {
+    shoppingLists,
     placeDetails,
     // Reading bills and price lists uses the gateway's Gemini key (free tier); off without it.
-    prices: createPriceService(
-      uow,
-      undefined,
-      env.GEMINI_API_KEY ? createPriceReader({ apiKey: env.GEMINI_API_KEY }) : null,
-    ),
+    prices: createPriceService(uow, undefined, reader),
     simulated,
     voiceTest,
     appAuth,

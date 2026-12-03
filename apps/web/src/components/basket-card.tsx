@@ -47,6 +47,7 @@ export function BasketCard({ info }: { info: BasketInfo }) {
         {info.items.map((i) => (
           <li key={i.item} className="flex items-baseline justify-between gap-2 text-sm">
             <span className="min-w-0 truncate">
+              {(i.qty ?? 1) > 1 ? `${i.qty} × ` : ''}
               {i.item}
               {i.cheapest ? (
                 <span className="text-xs text-[#6A7180]">
@@ -62,7 +63,9 @@ export function BasketCard({ info }: { info: BasketInfo }) {
                 </span>
               ) : null}
             </span>
-            <span className="text-[#22252E]">{i.cheapest ? inr(i.cheapest.priceInr) : 'not found'}</span>
+            <span className="text-[#22252E]">
+              {i.cheapest ? inr(i.cheapest.priceInr * (i.qty ?? 1)) : 'not found'}
+            </span>
           </li>
         ))}
       </ul>
