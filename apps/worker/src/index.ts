@@ -1,6 +1,7 @@
 import { createLogger, parseWorkerEnv } from '@rugo/config';
-import { createSimulatedMessages } from '@rugo/adapters';
+import { createPing, createSimulatedMessages, createTelegramAlerts } from '@rugo/adapters';
 import {
+  createAlertNotifier,
   createConversationService,
   createInsightService,
   createMessagingService,
@@ -30,6 +31,17 @@ const provider = env.SIMULATION_ENABLED ? createSimulatedMessages(true, randomUU
 const messaging = createMessagingService(uow, provider, env.APP_URL);
 const conversations = createConversationService(uow, null);
 const insights = createInsightService(uow);
+// Alerts reach a person through a Telegram bot when configured; otherwise logs only.
+const notifier =
+  env.ALERT_TELEGRAM_BOT_TOKEN && env.ALERT_TELEGRAM_CHAT_ID
+    ? createAlertNotifier(
+        createTelegramAlerts({ botToken: env.ALERT_TELEGRAM_BOT_TOKEN, chatId: env.ALERT_TELEGRAM_CHAT_ID }),
+        { place: new URL(env.APP_URL).hostname },
+      )
+    : null;
+const ping = env.HEALTHCHECK_PING_URL ? createPing(env.HEALTHCHECK_PING_URL) : null;
+const tell = (what: string, send: () => Promise<unknown>) =>
+  send().catch((err: unknown) => log.error({ err }, `could not send ${what}`));
 
 const POLL_MS = 1_000;
 const PURGE_MS = 60 * 60 * 1_000;
@@ -52,6 +64,7 @@ async function loop(name: string, everyMs: number, task: () => Promise<void>): P
       await task();
     } catch (err) {
       log.error({ err }, `${name} failed`);
+      if (notifier) await tell('failure alert', () => notifier.failed(name));
     }
     await sleep(everyMs);
   }
@@ -78,8 +91,10 @@ const loops = Promise.all([
   loop('heartbeat', 30_000, () => insights.heartbeat('worker')),
   loop('alert check', 60_000, async () => {
     const { alerts } = await insights.health({ actor: { type: 'system', id: 'worker' }, requestId: randomUUID() });
-    // Logs only. Paging a person needs a monitoring vendor.
     for (const alert of alerts) log.warn({ alert: alert.key, severity: alert.severity }, alert.text);
+    if (notifier) await tell('alerts', () => notifier.check(alerts));
+    // Only after a health check worked: a silent switch means the worker, database or server is down.
+    if (ping) await tell('health ping', ping);
   }),
   loop('transcript purge', PURGE_MS, async () => {
     const count = await conversations.purge(new Date());

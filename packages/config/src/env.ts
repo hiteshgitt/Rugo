@@ -54,8 +54,26 @@ const workerSchema = z
     DATABASE_URL: postgresUrl,
     APP_URL: z.url({ protocol: /^https?$/ }),
     SIMULATION_ENABLED: z.stringbool().default(false),
+    /** Telegram bot that sends alerts to a person (free). Logs only without both. */
+    ALERT_TELEGRAM_BOT_TOKEN: z
+      .string()
+      .regex(/^\d+:[\w-]{30,}$/)
+      .optional(),
+    ALERT_TELEGRAM_CHAT_ID: z
+      .string()
+      .regex(/^-?\d{1,20}$/)
+      .optional(),
+    /** Dead-man's switch pinged every minute (e.g. Healthchecks.io); it alerts when the worker or server stops. */
+    HEALTHCHECK_PING_URL: z.url({ protocol: /^https$/ }).optional(),
   })
   .superRefine((env, ctx) => {
+    if (Boolean(env.ALERT_TELEGRAM_BOT_TOKEN) !== Boolean(env.ALERT_TELEGRAM_CHAT_ID)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ALERT_TELEGRAM_CHAT_ID'],
+        message: 'set both Telegram values or neither',
+      });
+    }
     if (env.SIMULATION_ENABLED && !['localhost', '127.0.0.1'].includes(new URL(env.APP_URL).hostname)) {
       ctx.addIssue({ code: 'custom', path: ['SIMULATION_ENABLED'], message: 'is only allowed on localhost' });
     }
