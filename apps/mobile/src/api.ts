@@ -131,6 +131,14 @@ export interface Update {
   at: string;
 }
 
+/** What Rugo read from a bill, for the customer to check before anything is saved. */
+export interface ReadBill {
+  shop: string | null;
+  area: string | null;
+  date: string | null;
+  items: { item: string; priceInr: number }[];
+}
+
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
@@ -168,6 +176,15 @@ export const api = {
   exportData: () => call<Record<string, unknown>>('/privacy/export', { method: 'POST', body: '{}' }),
   requestErasure: () =>
     call<{ id: string; alreadyRequested: boolean }>('/privacy/erasure', { method: 'POST', body: '{}' }),
+  readBill: (image: { mimeType: 'image/jpeg'; base64: string }) =>
+    call<ReadBill>('/bills/read', { method: 'POST', body: JSON.stringify({ image }) }),
+  addBill: (bill: {
+    shop: string;
+    area?: string;
+    pinCode: string;
+    date?: string;
+    items: { item: string; priceInr: number }[];
+  }) => call<{ added: number }>('/bills', { method: 'POST', body: JSON.stringify(bill) }),
   request: (id: string) => call<RequestDetail>(`/requests/${id}`),
   options: (id: string) => call<Options>(`/requests/${id}/options`),
   approve: (id: string, quote: QuoteOption, idempotencyKey: string) =>

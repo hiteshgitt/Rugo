@@ -40,7 +40,7 @@ function assertSameOrigin(request: Request): void {
   }
 }
 
-async function readText(request: Request): Promise<string> {
+async function readText(request: Request, maxBytes = MAX_BODY_BYTES): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = request.body?.getReader();
@@ -48,7 +48,7 @@ async function readText(request: Request): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new AppError('PAYLOAD_TOO_LARGE', 'Request body is too large');
     }
@@ -57,11 +57,12 @@ async function readText(request: Request): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+/** `maxBytes`: only routes that take a photo raise the 64 KB limit. */
+export async function readJson<T>(request: Request, schema: z.ZodType<T>, maxBytes?: number): Promise<T> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
     throw new AppError('UNSUPPORTED_MEDIA_TYPE', 'Send application/json');
   }
-  const raw = await readText(request);
+  const raw = await readText(request, maxBytes);
   let body: unknown;
   try {
     body = JSON.parse(raw);

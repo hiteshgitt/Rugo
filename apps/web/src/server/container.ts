@@ -3,6 +3,7 @@ import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
   createPlaceDetails,
+  createPriceReader,
   createScriptedAgent,
   createSignedChannel,
   createSimulatedChannel,
@@ -68,7 +69,12 @@ function build() {
   const placeDetails = env.GOOGLE_MAPS_API_KEY ? createPlaceDetails({ apiKey: env.GOOGLE_MAPS_API_KEY }) : null;
   return {
     placeDetails,
-    prices: createPriceService(uow),
+    // Reading bills and price lists uses the gateway's Gemini key (free tier); off without it.
+    prices: createPriceService(
+      uow,
+      undefined,
+      env.GEMINI_API_KEY ? createPriceReader({ apiKey: env.GEMINI_API_KEY }) : null,
+    ),
     simulated,
     voiceTest,
     appAuth,

@@ -330,7 +330,7 @@ describe('live calls', () => {
       return {
         item,
         online: [],
-        shops: [{ seller: 'Cool Co', priceInr: 2500, when: '2026-12-01', note: null }],
+        shops: [{ seller: 'Cool Co', priceInr: 2500, when: '2026-12-01', note: null, from: 'shop' as const }],
         searches: [],
         online_status: 'unavailable' as const,
       };
@@ -343,7 +343,7 @@ describe('live calls', () => {
     expect(t.model().toolResponses[0]?.response).toEqual({
       item: 'AC gas refill',
       online: 'online price search is not switched on yet: do not quote online prices',
-      quotesFromShopsNearby: [{ shop: 'Cool Co', priceInr: 2500, date: '2026-12-01' }],
+      quotesFromShopsNearby: [{ shop: 'Cool Co', priceInr: 2500, date: '2026-12-01', from: 'the shop told Rugo' }],
     });
     expect(t.model().toolResponses.at(-1)?.response).toEqual({ result: 'price limit reached for this call' });
     expect(t.events.find((e) => e.type === 'prices')).toMatchObject({ item: 'AC gas refill' });

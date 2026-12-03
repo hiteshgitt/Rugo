@@ -33,14 +33,18 @@ export function PriceCard({ info }: { info: PriceComparisonInfo }) {
         </p>
       )}
       <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#6A7180]">
-        Shops near you, quoted to Rugo
+        Shops near you
       </h3>
       {info.shops.length ? (
         <ul className="mt-1 space-y-1">
           {info.shops.map((s) => (
             <li key={`${s.seller}${s.when}${s.priceInr}`} className="flex items-baseline justify-between gap-2 text-sm">
               <span className="truncate">
-                {s.seller} <span className="text-xs text-[#6A7180]">{s.when}</span>
+                {s.seller}{' '}
+                <span className="text-xs text-[#6A7180]">
+                  {s.from === 'listed' ? 'their price list' : s.from === 'bill' ? 'a customer’s bill' : 'told Rugo'},{' '}
+                  {s.when}
+                </span>
               </span>
               <span className={s.priceInr === cheapest ? 'font-semibold text-[#2F7D62]' : 'text-[#22252E]'}>
                 {inr(s.priceInr)}

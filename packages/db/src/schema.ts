@@ -775,6 +775,27 @@ export const shopQuestions = pgTable(
  * Rugo's own price book: every price it learns, from a shop that staff called or from an online store found by
  * search. It lets Rugo say what something usually costs near the caller, which no web search can.
  */
+/** Private links shops use to send Rugo their prices. Only the token's hash is kept. */
+export const shopLinks = pgTable(
+  'shop_links',
+  {
+    id: id(),
+    shop: text('shop').notNull(),
+    area: text('area'),
+    pinCode: text('pin_code').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    createdBy: uuid('created_by').references(() => staffUsers.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    revokedAt: ts('revoked_at'),
+    lastUsedAt: ts('last_used_at'),
+  },
+  (t) => [
+    uniqueIndex('shop_links_token').on(t.tokenHash),
+    check('shop_links_lengths', sql`length(${t.shop}) <= 120 and length(coalesce(${t.area}, '')) <= 80`),
+    check('shop_links_pin', sql`${t.pinCode} ~ '^[1-9][0-9]{5}$'`),
+  ],
+);
+
 export const priceQuotes = pgTable(
   'price_quotes',
   {
@@ -790,10 +811,14 @@ export const priceQuotes = pgTable(
     note: text('note'),
     recordedBy: uuid('recorded_by').references(() => staffUsers.id, { onDelete: 'set null' }),
     observedAt: ts('observed_at').notNull().defaultNow(),
+    shopLinkId: uuid('shop_link_id').references(() => shopLinks.id, { onDelete: 'set null' }),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('price_quotes_observed').on(t.observedAt),
-    check('price_quotes_source', sql`${t.source} in ('shop','online')`),
+    index('price_quotes_shop_link').on(t.shopLinkId, t.observedAt),
+    index('price_quotes_customer').on(t.customerId, t.observedAt),
+    check('price_quotes_source', sql`${t.source} in ('shop','online','listed','bill')`),
     check('price_quotes_price', sql`${t.pricePaise} between 100 and 1000000000`),
     check(
       'price_quotes_lengths',

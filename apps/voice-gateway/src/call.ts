@@ -382,7 +382,12 @@ export class Call {
             ? 'online search failed this time'
             : found.online.map((o) => ({ seller: o.seller, priceInr: o.priceInr, note: o.note })),
       quotesFromShopsNearby: found.shops.length
-        ? found.shops.map((s) => ({ shop: s.seller, priceInr: s.priceInr, date: s.when }))
+        ? found.shops.map((s) => ({
+            shop: s.seller,
+            priceInr: s.priceInr,
+            date: s.when,
+            from: { shop: 'the shop told Rugo', listed: "the shop's own price list", bill: "a customer's bill" }[s.from],
+          }))
         : 'none yet',
     };
   }

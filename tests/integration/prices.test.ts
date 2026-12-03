@@ -2,7 +2,8 @@ import { WebSearchUnavailable, type WebPriceSearch } from '@rugo/adapters';
 import { createConversationService, createPriceService } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createPriceComparer } from '../../apps/voice-gateway/src/prices';
 import { appUrl } from '../support/database';
 
@@ -46,7 +47,7 @@ describe('price comparison', () => {
     const compare = createPriceComparer(prices, null);
     const near = await compare(what, '411057');
     expect(near.shops).toEqual([
-      { seller: 'Cool Co', priceInr: 2500, when: expect.any(String), note: 'Rs 2,500 including visit' },
+      { seller: 'Cool Co', priceInr: 2500, when: expect.any(String), note: 'Rs 2,500 including visit', from: 'shop' },
     ]);
     expect(near.online_status).toBe('unavailable');
     expect((await compare(what, '400001')).shops).toEqual([]);
@@ -76,6 +77,67 @@ describe('price comparison', () => {
     expect(again.online_status).toBe('cached');
     expect(again.online.map((o) => o.priceInr)).toEqual([1000, 1001, 1002]);
     expect(searches).toBe(1);
+  });
+
+  it("adds a shop's own price list through its private link, and only while the link is on", async () => {
+    const [op] = await db
+      .insert(schema.staffUsers)
+      .values({ name: 'op', email: `${randomUUID()}@example.test`, role: 'operator' })
+      .returning();
+    const staff = { actor: { type: 'staff' as const, id: op?.id ?? '', role: 'operator' as const }, requestId: 'x' };
+    const read = vi.fn(async () => ({ shop: null, area: null, date: null, items: [{ item: 'x', priceInr: 5 }] }));
+    const service = createPriceService(uow, undefined, read);
+    const what = item();
+    const { link, token } = await service.createShopLink(staff, { shop: 'Sai Kirana', area: 'Baner', pinCode: '411045' });
+    expect(await service.shopForLink(token)).toEqual({ shop: 'Sai Kirana', area: 'Baner' });
+    expect((await service.readShopList(token, { text: 'milk 68' })).items).toHaveLength(1);
+    expect(read).toHaveBeenCalledWith('list', { text: 'milk 68' }, expect.anything());
+    await expect(service.readShopList('nope', { text: 'milk 68' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await service.addShopList(token, { items: [{ item: what, priceInr: 68.5 }] }, 'r')).toEqual({ added: 1 });
+
+    const near = await createPriceComparer(service, null)(what, '411057');
+    expect(near.shops).toEqual([
+      { seller: 'Sai Kirana', priceInr: 69, when: expect.any(String), note: "Shop's own price list, Baner", from: 'listed' },
+    ]);
+    expect((await service.shopLinks(staff)).find((l) => l.id === link.id)?.lastUsedAt).toBeInstanceOf(Date);
+
+    await service.revokeShopLink(staff, link.id);
+    expect(await service.shopForLink(token)).toBeNull();
+    await expect(service.addShopList(token, { items: [{ item: what, priceInr: 1 }] }, 'r')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const customer = { actor: { type: 'customer' as const, id: randomUUID() }, requestId: 'x' };
+    await expect(service.createShopLink(customer, { shop: 'x', pinCode: '411045' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it("adds prices from a customer's bill, keeps them after the customer is erased, and limits how many", async () => {
+    const [c] = await db.insert(schema.customers).values({ preferredLanguage: 'en' }).returning();
+    const customer = { actor: { type: 'customer' as const, id: c?.id ?? '' }, requestId: 'x' };
+    const service = createPriceService(uow);
+    const what = item();
+    const today = new Date().toISOString().slice(0, 10);
+    const bill = { shop: 'Fresh Mart', area: 'Aundh', pinCode: '411007', date: today, items: [{ item: what, priceInr: 120 }] };
+    expect(await service.addBill(customer, bill)).toEqual({ added: 1 });
+    expect((await createPriceComparer(service, null)(what, '411045')).shops[0]).toMatchObject({
+      seller: 'Fresh Mart',
+      from: 'bill',
+      note: "From a customer's bill, Aundh",
+    });
+    await expect(service.addBill(customer, { ...bill, date: '2020-01-01' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    const many = Array.from({ length: 40 }, (_, i) => ({ item: `${what} ${i}`, priceInr: 10 }));
+    await service.addBill(customer, { ...bill, items: many });
+    await service.addBill(customer, { ...bill, items: many });
+    await expect(service.addBill(customer, { ...bill, items: many })).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    await expect(service.readBill(customer, { text: 'x y z' })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+
+    await uow.run((repos) => repos.privacy.erase(c?.id ?? ''));
+    const kept = await db.select().from(schema.priceQuotes).where(eq(schema.priceQuotes.item, what));
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.customerId).toBeNull();
   });
 
   it('says online search is unavailable rather than failing', async () => {

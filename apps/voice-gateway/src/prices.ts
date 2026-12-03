@@ -5,8 +5,8 @@ import { rupees, type PriceService } from '@rugo/core';
 export interface PriceComparison {
   item: string;
   online: { seller: string; title: string; priceInr: number; url: string; note: string | null }[];
-  /** Prices shops near the caller quoted to Rugo's team, newest first. */
-  shops: { seller: string; priceInr: number; when: string; note: string | null }[];
+  /** Prices from shops near the caller, newest first: told Rugo by phone, the shop's own list, or a customer's bill. */
+  shops: { seller: string; priceInr: number; when: string; note: string | null; from: 'shop' | 'listed' | 'bill' }[];
   /** Web searches behind the online prices, shown with them. */
   searches: string[];
   online_status: 'ok' | 'cached' | 'unavailable' | 'failed';
@@ -24,6 +24,7 @@ export function createPriceComparer(prices: PriceService, web: WebPriceSearch | 
       priceInr: rupees(q.pricePaise),
       when: q.observedAt.toISOString().slice(0, 10),
       note: q.note,
+      from: q.source === 'online' ? 'shop' : q.source,
     }));
     const cached = new Map<string, (typeof known.online)[number]>();
     for (const q of known.online) if (!cached.has(q.seller)) cached.set(q.seller, q);

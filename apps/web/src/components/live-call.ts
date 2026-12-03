@@ -25,7 +25,7 @@ type GatewayEvent =
 export interface PriceComparisonInfo {
   item: string;
   online: { seller: string; title: string; priceInr: number; url: string; note: string | null }[];
-  shops: { seller: string; priceInr: number; when: string; note: string | null }[];
+  shops: { seller: string; priceInr: number; when: string; note: string | null; from?: 'shop' | 'listed' | 'bill' }[];
   searches: string[];
   online_status: 'ok' | 'cached' | 'unavailable' | 'failed';
 }

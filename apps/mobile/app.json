@@ -30,6 +30,14 @@
       "expo-asset",
       "expo-font",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Rugo uses the camera only when you photograph a bill to share its prices.",
+          "photosPermission": "Rugo opens a photo only when you choose a bill to share its prices.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Rugo uses your area and PIN code to confirm where the AC visit is. Your exact location is not shared."

@@ -82,6 +82,14 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   place these calls: what disclosure does TRAI require for automated or AI calls to businesses, and must they come
   from a registered 140/160-series number? Is relaying Google's "Summarized with Gemini" review summaries, with
   Google's disclosure, a problem under consumer-protection rules on reviews?
+- **Q30** Price book from shops and bills: shops send their own prices through a private link, and customers share
+  photos of shop bills; Rugo keeps only shop, area, PIN code, item, price and date (no customer name, number or
+  photo) and tells other callers "Sai Kirana, Baner: ₹68, from a customer's bill, 30 Nov". (a) Can Rugo name a shop
+  with a price taken from a customer's bill without the shop's consent, and what if the shop objects? (b) The photo
+  is read by Google Gemini on the **free tier**, where Google may use the content to improve its products and
+  people may review it; customers are told and asked to cover their name and number. Is that enough under the DPDP
+  Act, or must bill reading use the paid tier (no training use)? (c) Any rule on comparing a named shop's price
+  with others (comparative advertising, Legal Metrology MRP rules)?
 
 ## Where drafts and software differ
 

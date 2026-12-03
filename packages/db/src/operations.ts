@@ -126,6 +126,16 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
           .where(inArray(s.conversationTurns.conversationId, talks))
           .orderBy(asc(s.conversationTurns.seq)),
         shopQuestions: await tx.select().from(s.shopQuestions).where(inArray(s.shopQuestions.conversationId, talks)),
+        sharedBillPrices: await tx
+          .select({
+            item: s.priceQuotes.item,
+            pricePaise: s.priceQuotes.pricePaise,
+            seller: s.priceQuotes.seller,
+            pinCode: s.priceQuotes.pinCode,
+            observedAt: s.priceQuotes.observedAt,
+          })
+          .from(s.priceQuotes)
+          .where(eq(s.priceQuotes.customerId, customerId)),
       };
     },
     async blockers(customerId) {
@@ -172,6 +182,8 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
           .where(inArray(s.conversations.id, talks));
       }
       await tx.delete(s.messages).where(eq(s.messages.customerId, customerId));
+      // Prices from their bills stay in the price book, no longer linked to them.
+      await tx.update(s.priceQuotes).set({ customerId: null }).where(eq(s.priceQuotes.customerId, customerId));
       await tx.delete(s.operatorNotes).where(inArray(s.operatorNotes.requestId, requests));
       await tx.delete(s.feedback).where(inArray(s.feedback.requestId, requests));
       await tx.delete(s.statusLinks).where(inArray(s.statusLinks.requestId, requests));

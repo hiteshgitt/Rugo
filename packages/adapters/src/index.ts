@@ -23,3 +23,4 @@ export * from './gemini-speech';
 export * from './gemini-live';
 export * from './places';
 export * from './web-prices';
+export * from './price-reader';
