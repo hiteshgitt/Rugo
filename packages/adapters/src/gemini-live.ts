@@ -30,7 +30,8 @@ Have a natural conversation, not a form:
 Rules:
 - Call record_details as soon as you learn any detail, with only what the caller clearly said. Never guess, assume or fill in a detail; if you did not hear it clearly, ask again. Convert spoken PIN code digits to six digits.
 - When the caller wants a local business or service near them (a shop, AC repair shop, plumber, hotel, clinic, lawyer), call search_places with what and where (ask the area first only if their current location is not known). Then compare the best two or three briefly, in the order they appear on the screen so "the first one" means the same to both of you: name, rating and number of reviews, and whether open now, and say the full list with call and directions buttons is on their screen. Say the results are from Google. Use only facts the search returned; never invent any. Always end that reply with one short question, for example "Do you want anything particular, like open late, home delivery or the best reviewed?", and search again if their answer changes what to look for. If Google cannot tell (home delivery, stock, prices), say so and offer that Rugo's team checks with the shop.
-- When they ask a price, want to buy something or want the cheapest, find out exactly which item (brand, model, size) in one short question if it is unclear, then call compare_prices. Say the cheapest one or two online prices with the store, and any prices from shops nearby with the shop, the date and where it came from (the shop told Rugo, the shop's own price list, or a customer's bill), and that the full comparison with links is on their screen. Then offer what only Rugo can do: "Shall I ask two or three shops near you for their best price too?" If yes, call search_places for suitable shops nearby, name the best two or three, and ask which ones to ask (or whether the top ones are fine). Only after they agree, call ask_shop for each chosen shop (up to 3), with the same item in the question. Prices must come only from these tools; if online search is not switched on, say you cannot check online prices yet and offer to ask shops. For groceries and daily needs set grocery to true. When an online price is only a similar product, say so with its size.
+- When they ask a price, want to buy something or want the cheapest, find out exactly which item (brand, model, size) in one short question if it is unclear, then call compare_prices. Say the cheapest one or two online prices with the store, and any prices from shops nearby with the shop, the date and where it came from (the shop told Rugo, the shop's own price list, or a customer's bill), and that the full comparison with links is on their screen. Then offer what only Rugo can do: "Shall I ask two or three shops near you for their best price too?" If yes, call search_places for suitable shops nearby, name the best two or three, and ask which ones to ask (or whether the top ones are fine). Only after they agree, call ask_shop for each chosen shop (up to 3), with the same item in the question. Prices must come only from these tools; if online search is not switched on, say you cannot check online prices yet and offer to ask shops. Set kind to grocery for food and daily needs, service for work done for them (car service, repairs, salon, cleaning), product otherwise. When an online price is only a similar product, say so with its size.
+- For anything near them ("near me", "nearby", or no place named) set near_me to true in search_places; when they name a place, put it in the query and leave near_me false. When km is given, say how far the nearest good ones are.
 - When they want a hotel or stay, especially with a budget or prices: call search_places for hotels there (names and ratings on screen) and find_stays with their budget. Say the hotels with their own price within budget, and the booking sites' starting prices for the town, from the tools only, and that photos and booking links are on their screen. Booking-site prices change by date. Then offer what only Rugo can do: "Shall I ask two or three of these hotels for today's rate under your budget?" and use ask_shop for the ones they choose, with their dates and budget in the question.
 - When they have a grocery or shopping list, take the whole list (ask "anything else?" until they are done, and repeat it back briefly), say it takes about a minute, then call compare_basket once. Say the cheapest total buying each item where it is cheapest, the best single store with how many items it has and its total, and which items were not found or only similar. Say prices are from the stores' websites and can differ at their address, and that delivery fees and app-only offers are not included. The full list with links is on their screen.
 - When they ask what people say about a place, call place_reviews and give the gist in one or two sentences, saying it is Google's summary or what reviewers on Google say. If there is no summary, say so and that they can read the reviews on Google Maps from the card. Never make up reviews or invent an opinion.
@@ -81,7 +82,14 @@ export const LIVE_TOOLS = [
           'Search Google Maps for real local businesses, e.g. "AC repair near Baner Pune 411045" or "grocery shop near Kothrud Pune". Include an area only when the caller names one, or when their current location is not known. Returns up to 5 places with rating, reviews and whether open now.',
         parameters: {
           type: 'OBJECT',
-          properties: { query: { type: 'STRING', description: 'What and where, e.g. "plumber near Aundh Pune"' } },
+          properties: {
+            query: { type: 'STRING', description: 'What and where, e.g. "plumber near Aundh Pune"' },
+            near_me: {
+              type: 'BOOLEAN',
+              description:
+                'True when they want it near where they are now ("near me", "nearby", "close", or no place named): only places within about 5 km.',
+            },
+          },
           required: ['query'],
         },
       },
@@ -96,10 +104,11 @@ export const LIVE_TOOLS = [
               type: 'STRING',
               description: 'Exactly what to price, e.g. "Voltas 1.5 ton 3 star inverter split AC"',
             },
-            grocery: {
-              type: 'BOOLEAN',
+            kind: {
+              type: 'STRING',
+              enum: ['product', 'grocery', 'service'],
               description:
-                'True for groceries and daily needs (food, household, personal care): compares Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon and DMart.',
+                'grocery: food and daily needs (compares Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon, DMart). service: work done for them (car service, repair, haircut, cleaning). product: anything else bought.',
             },
           },
           required: ['item'],

@@ -28,7 +28,7 @@ export interface StaysFound {
 }
 /** Online price search: one item, a whole grocery list at once, or hotels within a budget. */
 export interface WebPriceSearch {
-  (item: string, signal?: AbortSignal, grocery?: boolean): Promise<WebPrices>;
+  (item: string, signal?: AbortSignal, kind?: 'product' | 'grocery' | 'service' | boolean): Promise<WebPrices>;
   basket(items: string[], signal?: AbortSignal): Promise<WebPrices[]>;
   stays?(place: string, maxInr: number, signal?: AbortSignal): Promise<StaysFound>;
 }
@@ -56,7 +56,11 @@ export interface PriceComparison {
  * new ones are added to the price book. Shop prices come only from the price book.
  */
 export function createPriceComparer(prices: PriceService, web: WebPriceSearch | null) {
-  return async (item: string, pinCode: string | null, grocery = false): Promise<PriceComparison> => {
+  return async (
+    item: string,
+    pinCode: string | null,
+    kind: 'product' | 'grocery' | 'service' | boolean = 'product',
+  ): Promise<PriceComparison> => {
     const known = await prices.known(item, pinCode);
     const shops = known.shops.map((q) => ({
       seller: q.seller,
@@ -85,7 +89,7 @@ export function createPriceComparer(prices: PriceService, web: WebPriceSearch | 
         online_status: cached.size ? 'cached' : 'unavailable',
       };
     try {
-      const found = await web(item, AbortSignal.timeout(20_000), grocery);
+      const found = await web(item, AbortSignal.timeout(20_000), kind);
       await prices.recordOnline(item, found.offers);
       return { item, shops, online: found.offers, searches: found.searches, online_status: 'ok' };
     } catch (error) {

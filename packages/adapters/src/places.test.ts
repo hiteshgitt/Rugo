@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlaceDetails, createPlacesSearch } from './places';
+import { createPlaceDetails, createPlacesSearch, distanceKm } from './places';
 
 const respond = (body: unknown, status = 200) => {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -37,6 +37,7 @@ describe('Google Places search', () => {
         address: 'Baner, Pune',
         phone: '020 1234 5678',
         mapsUrl: 'https://maps.google.com/?cid=1',
+        distanceKm: null,
       },
     ]);
     const headers = calls[0]?.init.headers as Record<string, string>;
@@ -52,6 +53,24 @@ describe('Google Places search', () => {
       circle: { center: { latitude: 18.56, longitude: 73.79 }, radius: 3000 },
     });
     expect(JSON.parse(String(calls[1]?.init.body)).locationBias).toBeUndefined();
+  });
+
+  it('keeps "near me" within about 5 km, widening only when nothing is that close, with distances', async () => {
+    const calls: string[] = [];
+    let n = 0;
+    const fn = (async (_url: string, init: RequestInit) => {
+      calls.push(String(init.body));
+      n += 1;
+      const places = n === 1 ? [] : [{ id: 'p', displayName: { text: 'Sai' }, location: { latitude: 18.57, longitude: 73.79 } }];
+      return new Response(JSON.stringify({ places }));
+    }) as unknown as typeof fetch;
+    const found = await createPlacesSearch({ apiKey: 'k', fetch: fn })('kirana', undefined, { lat: 18.56, lng: 73.79 }, true);
+    const low = JSON.parse(calls[0] ?? '{}').locationRestriction.rectangle.low;
+    expect(low.latitude).toBeCloseTo(18.515, 6);
+    expect(low.longitude).toBeCloseTo(73.743, 6);
+    expect(JSON.parse(calls[1] ?? '{}').locationBias).toBeDefined();
+    expect(found[0]?.distanceKm).toBe(1.1);
+    expect(distanceKm({ lat: 18.52, lng: 73.86 }, { lat: 18.75, lng: 73.4 })).toBe(54.8);
   });
 
   it('returns nothing when nothing is found and fails on an API error', async () => {

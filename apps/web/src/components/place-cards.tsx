@@ -24,7 +24,12 @@ export function PlaceCards({
               {p.ratingCount !== null ? ` (${p.ratingCount.toLocaleString('en-IN')})` : ''}
               {p.openNow === null ? '' : p.openNow ? ' · Open now' : ' · Closed'}
             </p>
-            {p.address ? <p className="text-sm text-[#6A7180]">{p.address}</p> : null}
+            {p.address || typeof p.distanceKm === 'number' ? (
+              <p className="text-sm text-[#6A7180]">
+                {typeof p.distanceKm === 'number' ? `${p.distanceKm} km · ` : ''}
+                {p.address}
+              </p>
+            ) : null}
             {reviews[p.placeId] ? <ReviewPanel info={reviews[p.placeId]!} /> : null}
             {asked
               .filter((a) => a.name === p.name)

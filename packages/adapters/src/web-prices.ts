@@ -10,6 +10,8 @@ import { WebSearchUnavailable, type WebOffer, type WebPrices } from '@rugo/core'
 export { WebSearchUnavailable };
 export type { WebOffer, WebPrices };
 
+export type PriceKind = 'product' | 'grocery' | 'service';
+
 interface SearchHit {
   url: string;
   title: string;
@@ -56,8 +58,16 @@ Rules:
 - Include prices above the budget too; they are filtered later. If none, reply {"stays":[]}.`;
 
 /** Price trackers and review sites: they are not where you buy, and their prices are often old. */
-const NOT_SELLERS = ['pricehistory.app', 'mysmartprice.com', 'gadgets360.com', 'smartprix.com', 'pricebefore.com',
-  '91mobiles.com', 'pricee.com', 'buyhatke.com', 'keepa.com', 'youtube.com', 'reddit.com', 'quora.com'];
+const NOT_SELLERS = ['mysmartprice.com', 'gadgets360.com', 'smartprix.com', '91mobiles.com', 'buyhatke.com',
+  'keepa.com', 'youtube.com', 'reddit.com', 'quora.com', 'instagram.com', 'facebook.com', 'x.com', 'indiamart.com',
+  'tradeindia.com', 'grabon.in', 'cashkaro.com', 'desidime.com', 'pinterest.com', 'wikipedia.org', 'medium.com',
+  'indiatimes.com', 'moneycontrol.com', 'ndtv.com', 'news18.com', 'livemint.com', 'hindustantimes.com', 'financialexpress.com'];
+/** Coupon, deal, cashback and price-tracking sites, by name. */
+const NOT_SELLER_WORDS = /coupon|deal|cashback|pricehistory|pricebefore|pricee|compare|offerz|savings/;
+const isSeller = (url: string) => {
+  const d = domain(url);
+  return !NOT_SELLER_WORDS.test(d) && !NOT_SELLERS.some((n) => d === n || d.endsWith(`.${n}`));
+};
 
 const domain = (s: string) =>
   s
@@ -171,9 +181,10 @@ export function createWebPrices({
 }) {
   if (!apiKey) throw new Error('GEMINI_API_KEY is required');
 
-  const search = async (item: string, grocery: boolean, signal?: AbortSignal) => {
+  const search = async (item: string, kind: PriceKind, signal?: AbortSignal) => {
     if (!searchKey) throw new WebSearchUnavailable('no search key');
-    const query = grocery ? `${item.slice(0, 160)} price` : `${item.slice(0, 160)} price in India buy online`;
+    const grocery = kind === 'grocery';
+    const query = `${item.slice(0, 160)} ${{ grocery: 'price', service: 'price', product: 'price in India buy online' }[kind]}`;
     const searched = await fetchFn('https://api.tavily.com/search', {
       method: 'POST',
       ...(signal ? { signal } : {}),
@@ -192,7 +203,7 @@ export function createWebPrices({
     if (!searched.ok) throw new Error(`Search returned ${searched.status}`);
     const hits = (((await searched.json()) as { results?: Partial<SearchHit>[] }).results ?? [])
       .filter((h): h is SearchHit => typeof h.url === 'string' && h.url.startsWith('https://') && !!h.content)
-      .filter((h) => !NOT_SELLERS.some((d) => domain(h.url) === d || domain(h.url).endsWith(`.${d}`)))
+      .filter((h) => isSeller(h.url))
       .map((h) => ({ url: h.url, title: String(h.title ?? '').slice(0, 200), content: h.content.slice(0, 1200) }))
       .slice(0, 10);
     return { query, hits };
@@ -256,9 +267,9 @@ export function createWebPrices({
     return found.map((offers) => withoutOutliers(offers).sort((a, b) => a.priceInr - b.priceInr).slice(0, 8));
   };
 
-  /** One item. `grocery` searches quick-commerce and grocery stores only. */
-  const prices = async (item: string, signal?: AbortSignal, grocery = false): Promise<WebPrices> => {
-    const { query, hits } = await search(item, grocery, signal);
+  /** One item. Groceries search quick-commerce and grocery stores only; services search without "buy online". */
+  const prices = async (item: string, signal?: AbortSignal, kind: PriceKind | boolean = 'product'): Promise<WebPrices> => {
+    const { query, hits } = await search(item, kind === true ? 'grocery' : kind === false ? 'product' : kind, signal);
     const [offers = []] = await read([{ item, hits }], signal);
     return { offers, searches: [query], checkedAt: new Date().toISOString() };
   };
@@ -269,7 +280,7 @@ export function createWebPrices({
       searched.push(
         ...(await Promise.all(
           items.slice(k, k + 4).map((item) =>
-            search(item, true, signal).catch((e: unknown) => {
+            search(item, 'grocery', signal).catch((e: unknown) => {
               if (e instanceof WebSearchUnavailable) throw e;
               return { query: item, hits: [] as SearchHit[] };
             }),

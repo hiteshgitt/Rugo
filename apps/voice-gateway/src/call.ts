@@ -27,11 +27,11 @@ export interface CallDeps {
    */
   appCustomer?: { id: string };
   /** Google Places search. Without it the model is told search is unavailable. */
-  searchPlaces?(query: string): Promise<PlaceResult[]>;
+  searchPlaces?(query: string, nearMe: boolean): Promise<PlaceResult[]>;
   /** Google's review summary and recent reviews for a place shown on this call. */
   placeReviews?(placeId: string): Promise<PlaceReviews>;
   /** Online prices and shop quotes for an item, near this caller. */
-  comparePrices?(item: string, grocery: boolean): Promise<PriceComparison>;
+  comparePrices?(item: string, kind: 'product' | 'grocery' | 'service'): Promise<PriceComparison>;
   /** A grocery list priced across quick-commerce and grocery stores and Rugo's price book. */
   compareBasket?(items: { item: string; qty: number }[]): Promise<BasketComparison>;
   /** Hotels in a place within a budget a night, from booking sites. */
@@ -281,12 +281,19 @@ export class Call {
           response: { result: ok ? 'recorded' : 'refused: invalid details' },
         });
       } else if (call.name === 'search_places') {
-        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query) });
+        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query, call.args.near_me === true) });
       } else if (call.name === 'compare_prices') {
         responses.push({
           id: call.id,
           name: call.name,
-          response: await this.comparePrices(call.args.item, call.args.grocery === true),
+          response: await this.comparePrices(
+            call.args.item,
+            call.args.kind === 'grocery' || call.args.grocery === true
+              ? 'grocery'
+              : call.args.kind === 'service'
+                ? 'service'
+                : 'product',
+          ),
         });
       } else if (call.name === 'find_stays') {
         responses.push({
@@ -444,14 +451,17 @@ export class Call {
     };
   }
 
-  private async comparePrices(item: unknown, grocery = false): Promise<Record<string, unknown>> {
+  private async comparePrices(
+    item: unknown,
+    kind: 'product' | 'grocery' | 'service' = 'product',
+  ): Promise<Record<string, unknown>> {
     if (!this.d.comparePrices) return { result: 'price comparison is not available on this call' };
     if (typeof item !== 'string' || item.trim().length < 2) return { result: 'refused: say what to price' };
     if (this.priceLookups >= 3) return { result: 'price limit reached for this call' };
     this.priceLookups += 1;
     let found: PriceComparison;
     try {
-      found = await this.d.comparePrices(item.trim().slice(0, 160), grocery);
+      found = await this.d.comparePrices(item.trim().slice(0, 160), kind);
     } catch {
       return { result: 'prices could not be checked right now' };
     }
@@ -499,14 +509,14 @@ export class Call {
     };
   }
 
-  private async searchPlaces(query: unknown): Promise<Record<string, unknown>> {
+  private async searchPlaces(query: unknown, nearMe = false): Promise<Record<string, unknown>> {
     if (!this.d.searchPlaces) return { result: "search is not available; Rugo's team will find options" };
     if (typeof query !== 'string' || !query.trim()) return { result: 'refused: give what and where' };
     if (this.searches >= MAX_SEARCHES) return { result: 'search limit reached for this call' };
     this.searches += 1;
     let results: PlaceResult[];
     try {
-      results = await this.d.searchPlaces(query.trim().slice(0, 200));
+      results = await this.d.searchPlaces(query.trim().slice(0, 200), nearMe);
     } catch {
       return { result: "search failed; try once more or say Rugo's team will find options" };
     }
@@ -523,6 +533,7 @@ export class Call {
         reviews: r.ratingCount,
         openNow: r.openNow,
         area: r.address,
+        km: r.distanceKm ?? undefined,
       })),
     };
   }

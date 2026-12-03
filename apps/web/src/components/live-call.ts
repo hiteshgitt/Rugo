@@ -79,6 +79,7 @@ export interface PlaceCard {
   address: string | null;
   phone: string | null;
   mapsUrl: string | null;
+  distanceKm?: number | null;
 }
 
 const MIC_RATE = 16_000;

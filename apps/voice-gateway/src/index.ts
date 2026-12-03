@@ -42,8 +42,8 @@ const server = createGateway({
     : {}),
   ...(env.GOOGLE_MAPS_API_KEY
     ? {
-        searchPlaces: (q: string, near?: { lat: number; lng: number } | null) =>
-          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000), near),
+        searchPlaces: (q: string, near?: { lat: number; lng: number } | null, nearOnly?: boolean) =>
+          createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY ?? '' })(q, AbortSignal.timeout(8_000), near, nearOnly),
       }
     : {}),
   log: (level, message, detail) => log[level](detail ?? {}, message),
