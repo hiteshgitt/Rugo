@@ -21,9 +21,10 @@ export class ReaderBusy extends Error {}
 const PROMPT = (kind: 'bill' | 'list') => `This is ${
   kind === 'bill' ? "a shop's bill or receipt from India" : "an Indian shop's price list or rate card"
 }.
-List what is sold and the price of ONE unit in rupees. Reply with JSON only:
+List what is sold and its price in rupees exactly as written for the item as sold (the pack, piece or service),
+never worked out per kg, per litre or per piece. Reply with JSON only:
 {"shop":"shop name or empty","area":"locality/area of the shop or empty","date":"YYYY-MM-DD or empty","items":[{"item":"name with brand and size, e.g. Amul Taaza milk 1 L","price_inr":12.5}]}
-Rules: at most 40 items. Use the unit price (rate), not the line total. Skip taxes, discounts, totals, delivery
+Rules: at most 40 items. On a bill use the rate for one of the item, not the line total for several. Skip taxes, discounts, totals, delivery
 and anything you cannot read clearly. Never copy a customer's name, phone number, address or any ID. If this is
 not a ${kind === 'bill' ? 'bill' : 'price list'}, reply {"shop":"","area":"","date":"","items":[]}.`;
 
