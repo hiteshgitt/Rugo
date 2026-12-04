@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { api, ApiError, type ListComparison, type ListSource } from '../src/api';
+import { useI18n } from '../src/i18n';
 import { currentPlace } from '../src/place';
 import { theme } from '../src/theme';
 import { Button, Card, ErrorText, Muted, styles } from '../src/ui';
@@ -27,6 +28,7 @@ async function photo(uri: string, width: number, height: number): Promise<ListSo
  * Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon, DMart and its own price book.
  */
 export default function ShoppingList() {
+  const { t } = useI18n();
   const [step, setStep] = useState<'start' | 'reading' | 'check' | 'pricing' | 'result'>('start');
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -39,7 +41,7 @@ export default function ShoppingList() {
     try {
       input = await source();
     } catch {
-      return setError('Could not open that. Try a photo or type the list.');
+      return setError(t('Could not open that. Try a photo or type the list.'));
     }
     if (!input) return;
     setStep('reading');
@@ -47,14 +49,15 @@ export default function ShoppingList() {
       const { items } = await api.readList(input);
       if (!items.length) {
         setStep('start');
-        return setError('Rugo could not find a list in that. Try a clearer photo or type it.');
+        return setError(t('Rugo could not find a list in that. Try a clearer photo or type it.'));
       }
       setRows(items.slice(0, 15).map((i) => ({ item: i.item, qty: String(i.qty) })));
-      if (items.length > 15) setError(`Only the first 15 items are compared (your list had ${items.length}).`);
+      if (items.length > 15)
+        setError(t('Only the first 15 items are compared (your list had {n}).', { n: items.length }));
       setStep('check');
     } catch (e) {
       setStep('start');
-      setError(e instanceof ApiError ? e.message : 'Could not read the list. Try again.');
+      setError(e instanceof ApiError ? e.message : t('Could not read the list. Try again.'));
     }
   }
 
@@ -62,9 +65,11 @@ export default function ShoppingList() {
     const permission = library
       ? await ImagePicker.requestMediaLibraryPermissionsAsync()
       : await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) return setError(library ? 'Photos not allowed.' : 'Camera not allowed.');
+    if (!permission.granted) return setError(library ? t('Photos not allowed.') : t('Camera not allowed.'));
     const options = { mediaTypes: ['images'] as ImagePicker.MediaType[], quality: 1 };
-    const picked = library ? await ImagePicker.launchImageLibraryAsync(options) : await ImagePicker.launchCameraAsync(options);
+    const picked = library
+      ? await ImagePicker.launchImageLibraryAsync(options)
+      : await ImagePicker.launchCameraAsync(options);
     const asset = picked.canceled ? null : picked.assets[0];
     if (asset) await read(() => photo(asset.uri, asset.width, asset.height));
   }
@@ -92,7 +97,7 @@ export default function ShoppingList() {
     const items = rows
       .filter((r) => r.item.trim().length >= 2)
       .map((r) => ({ item: r.item.trim(), qty: Math.min(99, Math.max(1, Number(r.qty) || 1)) }));
-    if (!items.length) return setError('Add at least one item.');
+    if (!items.length) return setError(t('Add at least one item.'));
     setStep('pricing');
     try {
       const place = await Promise.race([currentPlace(), new Promise<null>((r) => setTimeout(() => r(null), 4_000))]);
@@ -100,7 +105,7 @@ export default function ShoppingList() {
       setStep('result');
     } catch (e) {
       setStep('check');
-      setError(e instanceof ApiError ? e.message : 'Could not compare prices. Try again.');
+      setError(e instanceof ApiError ? e.message : t('Could not compare prices. Try again.'));
     }
   }
   const edit = (i: number, change: Partial<Row>) =>
@@ -110,27 +115,35 @@ export default function ShoppingList() {
     const priced = result.items.length - result.missing.length;
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.heading}>Your list: {result.items.length} items</Text>
+        <Text style={styles.heading}>{t('Your list: {n} items', { n: result.items.length })}</Text>
         {priced ? (
           <Card>
-            <Muted>Cheapest, buying each item where it is cheapest</Muted>
+            <Muted>{t('Cheapest, buying each item where it is cheapest')}</Muted>
             <Text style={{ fontSize: 28, fontWeight: '700', color: theme.accentInk }}>{inr(result.cheapestTotal)}</Text>
-            {result.missing.length ? <Muted>{`For ${priced} of ${result.items.length} items`}</Muted> : null}
+            {result.missing.length ? (
+              <Muted>{t('For {n} of {total} items', { n: priced, total: result.items.length })}</Muted>
+            ) : null}
           </Card>
         ) : (
           <Muted>
             {result.online_status === 'unavailable'
-              ? 'Online price search is not switched on yet.'
-              : 'No prices found for these items this time.'}
+              ? t('Online price search is not switched on yet.')
+              : t('No prices found for these items this time.')}
           </Muted>
         )}
         {result.stores.length ? (
           <Card>
-            <Text style={styles.label}>One store for everything</Text>
+            <Text style={styles.label}>{t('One store for everything')}</Text>
             {result.stores.map((s, i) => (
-              <View key={s.seller} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
+              <View
+                key={s.seller}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
+              >
                 <Text style={{ color: theme.ink }}>
-                  {store(s.seller)} <Text style={{ color: theme.muted }}>{`${s.found}/${result.items.length} items`}</Text>
+                  {store(s.seller)}{' '}
+                  <Text style={{ color: theme.muted }}>
+                    {t('{n}/{total} items', { n: s.found, total: result.items.length })}
+                  </Text>
                 </Text>
                 <Text style={{ color: i === 0 ? theme.accentInk : theme.ink, fontWeight: i === 0 ? '700' : '400' }}>
                   {inr(s.total)}
@@ -140,7 +153,7 @@ export default function ShoppingList() {
           </Card>
         ) : null}
         <Card>
-          <Text style={styles.label}>Item by item</Text>
+          <Text style={styles.label}>{t('Item by item')}</Text>
           {result.items.map((i) => (
             <Pressable
               key={i.item}
@@ -151,12 +164,14 @@ export default function ShoppingList() {
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                 <Text style={{ color: theme.ink, flex: 1 }}>{`${i.qty > 1 ? `${i.qty} × ` : ''}${i.item}`}</Text>
-                <Text style={{ color: theme.ink }}>{i.cheapest ? inr(i.cheapest.priceInr * i.qty) : 'not found'}</Text>
+                <Text style={{ color: theme.ink }}>
+                  {i.cheapest ? inr(i.cheapest.priceInr * i.qty) : t('not found')}
+                </Text>
               </View>
               {i.cheapest ? (
                 <Text style={{ color: theme.muted, fontSize: 13 }}>
                   {store(i.cheapest.seller)}
-                  {i.cheapest.match === 'similar' ? `, similar: ${i.cheapest.title}` : ''}
+                  {i.cheapest.match === 'similar' ? `, ${t('similar')}: ${i.cheapest.title}` : ''}
                   {i.cheapest.url ? '  ›' : ''}
                 </Text>
               ) : null}
@@ -164,11 +179,12 @@ export default function ShoppingList() {
           ))}
         </Card>
         <Muted>
-          Prices from the stores’ websites when Rugo checked; they can differ at your address. Delivery fees and
-          app-only offers are not included.
+          {t(
+            'Prices from the stores’ websites when Rugo checked; they can differ at your address. Delivery fees and app-only offers are not included.',
+          )}
         </Muted>
-        <Button title="Change the list" onPress={() => setStep('check')} />
-        <Button kind="quiet" title="New list" onPress={() => (setRows([]), setTyped(''), setStep('start'))} />
+        <Button title={t('Change the list')} onPress={() => setStep('check')} />
+        <Button kind="quiet" title={t('New list')} onPress={() => (setRows([]), setTyped(''), setStep('start'))} />
       </ScrollView>
     );
   }
@@ -176,13 +192,13 @@ export default function ShoppingList() {
   if (step === 'check' || step === 'pricing')
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.heading}>Check your list</Text>
-        <Muted>Add brand and size where you can, e.g. “Amul Taaza milk 1 L”: the prices are closer.</Muted>
+        <Text style={styles.heading}>{t('Check your list')}</Text>
+        <Muted>{t('Add brand and size where you can, e.g. “Amul Taaza milk 1 L”: the prices are closer.')}</Muted>
         <Card>
           {rows.map((r, i) => (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
               <TextInput
-                accessibilityLabel="Item"
+                accessibilityLabel={t('Item')}
                 style={[styles.input, { flex: 1 }]}
                 value={r.item}
                 onChangeText={(t) => edit(i, { item: t })}
@@ -190,7 +206,7 @@ export default function ShoppingList() {
               />
               <Text style={{ color: theme.ink }}>×</Text>
               <TextInput
-                accessibilityLabel="How many"
+                accessibilityLabel={t('How many')}
                 style={[styles.input, { width: 52 }]}
                 value={r.qty}
                 onChangeText={(t) => edit(i, { qty: t.replace(/\D/g, '').slice(0, 2) })}
@@ -198,7 +214,7 @@ export default function ShoppingList() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove ${r.item}`}
+                accessibilityLabel={t('Remove {item}', { item: r.item })}
                 hitSlop={10}
                 onPress={() => setRows((all) => all.filter((_, j) => j !== i))}
               >
@@ -209,13 +225,17 @@ export default function ShoppingList() {
         </Card>
         <Button
           kind="quiet"
-          title="Add an item"
+          title={t('Add an item')}
           disabled={rows.length >= 15}
           onPress={() => setRows((all) => [...all, { item: '', qty: '1' }])}
         />
         <ErrorText>{error}</ErrorText>
         <Button
-          title={step === 'pricing' ? 'Comparing stores… about a minute' : `Compare prices for ${rows.length} items`}
+          title={
+            step === 'pricing'
+              ? t('Comparing stores… about a minute')
+              : t('Compare prices for {n} items', { n: rows.length })
+          }
           busy={step === 'pricing'}
           disabled={!rows.length}
           onPress={() => void compare()}
@@ -225,19 +245,34 @@ export default function ShoppingList() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.heading}>Compare your shopping list</Text>
+      <Text style={styles.heading}>{t('Compare your shopping list')}</Text>
       <Muted>
-        Rugo checks Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon, DMart and prices from shops near
-        you, and shows the cheapest way to buy everything. Photos and files are read once by Google Gemini and not
-        kept.
+        {t(
+          'Rugo checks Blinkit, Zepto, BigBasket, Instamart, Flipkart, JioMart, Amazon, DMart and prices from shops near you, and shows the cheapest way to buy everything. Photos and files are read once by Google Gemini and not kept.',
+        )}
       </Muted>
       <ErrorText>{error}</ErrorText>
-      <Button icon="camera-outline" title="Photograph a list" busy={step === 'reading'} onPress={() => void camera(false)} />
-      <Button kind="quiet" icon="images-outline" title="Choose a photo or screenshot" onPress={() => void camera(true)} />
-      <Button kind="quiet" icon="document-outline" title="Choose a file (PDF or text)" onPress={() => void file()} />
-      <Text style={styles.label}>Or type it, one item per line</Text>
+      <Button
+        icon="camera-outline"
+        title={t('Photograph a list')}
+        busy={step === 'reading'}
+        onPress={() => void camera(false)}
+      />
+      <Button
+        kind="quiet"
+        icon="images-outline"
+        title={t('Choose a photo or screenshot')}
+        onPress={() => void camera(true)}
+      />
+      <Button
+        kind="quiet"
+        icon="document-outline"
+        title={t('Choose a file (PDF or text)')}
+        onPress={() => void file()}
+      />
+      <Text style={styles.label}>{t('Or type it, one item per line')}</Text>
       <TextInput
-        accessibilityLabel="Your list"
+        accessibilityLabel={t('Your list')}
         style={[styles.input, { minHeight: 120, textAlignVertical: 'top' }]}
         multiline
         value={typed}
@@ -247,7 +282,7 @@ export default function ShoppingList() {
         maxLength={6000}
       />
       <Button
-        title="Next"
+        title={t('Next')}
         disabled={typed.trim().length < 3 || step === 'reading'}
         onPress={() => void read(async () => ({ text: typed }))}
       />

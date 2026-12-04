@@ -10,6 +10,7 @@ import {
   type RequestDetail,
   type Update,
 } from '../../src/api';
+import { useI18n } from '../../src/i18n';
 import { updateLook } from '../../src/updates';
 import { theme } from '../../src/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +27,7 @@ const FIELDS: Record<string, string> = {
 
 export default function RequestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, locale } = useI18n();
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [options, setOptions] = useState<Options | null>(null);
   const [error, setError] = useState('');
@@ -45,7 +47,7 @@ export default function RequestScreen() {
       setHistory(updates.filter((u) => u.requestId === id).reverse());
       setOrigin(calls.find((c) => c.requestId === id) ?? null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load this request');
+      setError(e instanceof ApiError ? e.message : t('Could not load this request'));
     }
   }, [id]);
   useFocusEffect(
@@ -56,12 +58,20 @@ export default function RequestScreen() {
 
   function confirmApprove(quote: QuoteOption) {
     Alert.alert(
-      'Choose this option?',
-      `${quote.businessName}, ${rupees(quote.totalPaise)}${quote.taxIncluded ? ' including tax' : ''}. Rugo will then arrange the visit.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
+      t('Choose this option?'),
+      t(
+        quote.taxIncluded
+          ? '{name}, {price} including tax. Rugo will then arrange the visit.'
+          : '{name}, {price}. Rugo will then arrange the visit.',
         {
-          text: 'Choose',
+          name: quote.businessName,
+          price: rupees(quote.totalPaise),
+        },
+      ),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        {
+          text: t('Choose'),
           onPress: async () => {
             setBusy(quote.quoteId);
             setError('');
@@ -69,7 +79,7 @@ export default function RequestScreen() {
               await api.approve(id, quote, approvalKey.current);
               await load();
             } catch (e) {
-              setError(e instanceof ApiError ? e.message : 'Could not choose this option. Try again.');
+              setError(e instanceof ApiError ? e.message : t('Could not choose this option. Try again.'));
             } finally {
               setBusy(null);
             }
@@ -87,21 +97,21 @@ export default function RequestScreen() {
           <>
             <Text style={styles.title}>{detail.reference}</Text>
             <Card>
-              <Text style={[styles.heading, { color: colors.brand }]}>{stateLabel(detail.state)}</Text>
+              <Text style={[styles.heading, { color: colors.brand }]}>{t(stateLabel(detail.state))}</Text>
               {detail.booking?.start ? (
                 <Text style={styles.body}>
-                  Visit: {new Date(detail.booking.start).toLocaleString('en-IN')}
-                  {detail.booking.end ? ` to ${new Date(detail.booking.end).toLocaleTimeString('en-IN')}` : ''}
+                  {t('Visit: {when}', { when: new Date(detail.booking.start).toLocaleString(locale) })}
+                  {detail.booking.end ? ` – ${new Date(detail.booking.end).toLocaleTimeString(locale)}` : ''}
                 </Text>
               ) : null}
-              <Muted>Updated {new Date(detail.updatedAt).toLocaleString('en-IN')}</Muted>
+              <Muted>{t('Updated {when}', { when: new Date(detail.updatedAt).toLocaleString(locale) })}</Muted>
             </Card>
             <Card>
-              <Text style={styles.heading}>Your request</Text>
+              <Text style={styles.heading}>{t('Your request')}</Text>
               {Object.entries(FIELDS).map(([k, label]) =>
                 detail.requirements[k] ? (
                   <Text key={k} style={styles.body}>
-                    <Text style={{ fontWeight: '600' }}>{label}: </Text>
+                    <Text style={{ fontWeight: '600' }}>{t(label)}: </Text>
                     {String(detail.requirements[k]).replaceAll('_', ' ')}
                   </Text>
                 ) : null,
@@ -111,41 +121,41 @@ export default function RequestScreen() {
         )}
         {options?.open && options.options.length > 0 && !options.approved && (
           <View style={{ gap: 12 }}>
-            <Text style={styles.heading}>Options for you</Text>
+            <Text style={styles.heading}>{t('Options for you')}</Text>
             {options.options.map((q) => (
               <Card key={q.quoteId}>
                 <Text style={styles.heading}>{q.businessName}</Text>
                 {q.locality ? <Muted>{q.locality}</Muted> : null}
                 <Text style={[styles.body, { fontSize: 20, fontWeight: '700' }]}>
-                  {rupees(q.totalPaise)} {q.taxIncluded ? '(incl. tax)' : '(plus tax)'}
+                  {rupees(q.totalPaise)} {q.taxIncluded ? t('(incl. tax)') : t('(plus tax)')}
                 </Text>
-                <Text style={styles.body}>Includes: {q.includes}</Text>
-                <Text style={styles.body}>Available: {q.availability}</Text>
-                <Text style={styles.body}>Warranty: {q.warranty}</Text>
-                <Muted>Cancellation: {q.cancellationTerms}</Muted>
-                <Muted>Payment: {q.paymentTiming.replaceAll('_', ' ')}</Muted>
-                {q.simulated ? <Muted>Test option (not a real provider)</Muted> : null}
+                <Text style={styles.body}>{`${t('Includes')}: ${q.includes}`}</Text>
+                <Text style={styles.body}>{`${t('Available')}: ${q.availability}`}</Text>
+                <Text style={styles.body}>{`${t('Warranty')}: ${q.warranty}`}</Text>
+                <Muted>{`${t('Cancellation')}: ${q.cancellationTerms}`}</Muted>
+                <Muted>{`${t('Payment')}: ${q.paymentTiming.replaceAll('_', ' ')}`}</Muted>
+                {q.simulated ? <Muted>{t('Test option (not a real provider)')}</Muted> : null}
                 <View style={{ height: 8 }} />
-                <Button title="Choose this option" onPress={() => confirmApprove(q)} busy={busy === q.quoteId} />
+                <Button title={t('Choose this option')} onPress={() => confirmApprove(q)} busy={busy === q.quoteId} />
               </Card>
             ))}
           </View>
         )}
         {options?.approved && (
           <Card>
-            <Text style={styles.heading}>You have chosen an option</Text>
-            <Muted>Rugo is arranging the visit and will update you here.</Muted>
+            <Text style={styles.heading}>{t('You have chosen an option')}</Text>
+            <Muted>{t('Rugo is arranging the visit and will update you here.')}</Muted>
           </Card>
         )}
         {history.length || origin ? (
           <Card>
-            <Text style={styles.heading}>History</Text>
+            <Text style={styles.heading}>{t('History')}</Text>
             {origin ? (
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
                 <Ionicons name="mic-outline" size={18} color={theme.accentInk} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.body}>You talked to Rugo</Text>
-                  <Muted>{new Date(origin.startedAt).toLocaleString('en-IN')}</Muted>
+                  <Text style={styles.body}>{t('You talked to Rugo')}</Text>
+                  <Muted>{new Date(origin.startedAt).toLocaleString(locale)}</Muted>
                 </View>
               </View>
             ) : null}
@@ -155,7 +165,7 @@ export default function RequestScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.body}>{u.title}</Text>
                   {u.detail ? <Muted>{u.detail}</Muted> : null}
-                  <Muted>{new Date(u.at).toLocaleString('en-IN')}</Muted>
+                  <Muted>{new Date(u.at).toLocaleString(locale)}</Muted>
                 </View>
               </View>
             ))}

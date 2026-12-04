@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-na
 import { Orb } from '../src/orb';
 import { api, ApiError } from '../src/api';
 import { useAuth } from '../src/auth';
+import { useI18n, type Language } from '../src/i18n';
 import { Backdrop, Button, ErrorText, Field, Muted, styles } from '../src/ui';
 
 type Step =
@@ -11,8 +12,15 @@ type Step =
   | { name: 'code'; challengeId: string; hint?: string }
   | { name: 'notice'; challengeId: string; code: string };
 
+const LANGUAGES: { code: Language; label: string }[] = [
+  { code: 'mr', label: 'मराठी' },
+  { code: 'hi', label: 'हिंदी' },
+  { code: 'en', label: 'English' },
+];
+
 export default function SignIn() {
   const { signedInWith } = useAuth();
+  const { t, language, setLanguage } = useI18n();
   const [step, setStep] = useState<Step>({ name: 'phone' });
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -25,7 +33,7 @@ export default function SignIn() {
     try {
       await task();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+      setError(e instanceof ApiError ? e.message : t('Something went wrong. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -43,6 +51,11 @@ export default function SignIn() {
       try {
         const r = await api.verifySignIn(challengeId, value, acceptNotice);
         await signedInWith(r.token);
+        // A new account starts in the language chosen here (the profile is what Rugo speaks on calls).
+        if (r.created && language !== 'en') {
+          await api.updateMe({ preferredLanguage: language }).catch(() => undefined);
+          setLanguage(language);
+        }
         router.replace(r.created ? '/profile' : '/home');
       } catch (e) {
         if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED')
@@ -61,12 +74,25 @@ export default function SignIn() {
           </View>
           {step.name === 'phone' && (
             <View>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                {LANGUAGES.map((l) => (
+                  <View key={l.code} style={{ flexGrow: 1 }}>
+                    <Button
+                      title={l.label}
+                      kind={language === l.code ? 'primary' : 'quiet'}
+                      onPress={() => setLanguage(l.code)}
+                    />
+                  </View>
+                ))}
+              </View>
               <Muted>
-                Sign in with your mobile number. If you have called Rugo before, you will see those requests here.
+                {t(
+                  'Sign in with your mobile number. If you have called Rugo before, you will see those requests here.',
+                )}
               </Muted>
               <View style={{ height: 16 }} />
               <Field
-                label="Mobile number"
+                label={t('Mobile number')}
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
@@ -77,7 +103,7 @@ export default function SignIn() {
               />
               <ErrorText>{error}</ErrorText>
               <Button
-                title="Send code"
+                title={t('Send code')}
                 onPress={sendCode}
                 busy={busy}
                 disabled={phone.replace(/\D/g, '').length < 10}
@@ -86,11 +112,15 @@ export default function SignIn() {
           )}
           {step.name === 'code' && (
             <View>
-              <Muted>Enter the 6-digit code sent to {phone}. Rugo will never ask you to say a code on a call.</Muted>
-              {step.hint ? <Muted>Development code: {step.hint}</Muted> : null}
+              <Muted>
+                {t('Enter the 6-digit code sent to {phone}. Rugo will never ask you to say a code on a call.', {
+                  phone,
+                })}
+              </Muted>
+              {step.hint ? <Muted>{`Development code: ${step.hint}`}</Muted> : null}
               <View style={{ height: 16 }} />
               <Field
-                label="Code"
+                label={t('Code')}
                 value={code}
                 onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
                 keyboardType="number-pad"
@@ -100,30 +130,33 @@ export default function SignIn() {
               />
               <ErrorText>{error}</ErrorText>
               <Button
-                title="Continue"
+                title={t('Continue')}
                 onPress={() => verify(step.challengeId, code, false)}
                 busy={busy}
                 disabled={code.length !== 6}
               />
               <View style={{ height: 12 }} />
-              <Button title="Use another number" kind="quiet" onPress={() => setStep({ name: 'phone' })} />
+              <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
             </View>
           )}
           {step.name === 'notice' && (
             <View style={{ gap: 12 }}>
-              <Text style={styles.heading}>Before we create your account</Text>
+              <Text style={styles.heading}>{t('Before we create your account')}</Text>
               <Text style={styles.body}>
-                Rugo keeps your number, your name and the details of your requests to arrange services for you. You can
-                see, download or delete your data at any time from My details.
+                {t(
+                  'Rugo keeps your number, your name and the details of your requests to arrange services for you. You can see, download or delete your data at any time from My details.',
+                )}
               </Text>
-              <Muted>Privacy notice version {`draft-1`} (draft, under legal review).</Muted>
+              <Muted>
+                {t('Privacy notice version {version} (draft, under legal review).', { version: 'draft-1' })}
+              </Muted>
               <ErrorText>{error}</ErrorText>
               <Button
-                title="I agree, create my account"
+                title={t('I agree, create my account')}
                 onPress={() => verify(step.challengeId, step.code, true)}
                 busy={busy}
               />
-              <Button title="Cancel" kind="quiet" onPress={() => setStep({ name: 'phone' })} />
+              <Button title={t('Cancel')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
             </View>
           )}
         </ScrollView>

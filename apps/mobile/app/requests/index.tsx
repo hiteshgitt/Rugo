@@ -5,12 +5,14 @@ import Constants from 'expo-constants';
 import { api, ApiError, type CallSummary, type RequestSummary } from '../../src/api';
 import { CallCard } from '../../src/call-card';
 import { useAuth } from '../../src/auth';
+import { useI18n } from '../../src/i18n';
 import { Backdrop, Button, Card, colors, ErrorText, Muted, stateLabel, styles } from '../../src/ui';
 
 const supportPhone = (Constants.expoConfig?.extra?.supportPhone as string | undefined) ?? '';
 
 export default function Requests() {
   const { signedIn } = useAuth();
+  const { t, locale } = useI18n();
   const [items, setItems] = useState<RequestSummary[] | null>(null);
   const [calls, setCalls] = useState<CallSummary[]>([]);
   const [providersAllowed, setProvidersAllowed] = useState(true);
@@ -28,7 +30,7 @@ export default function Requests() {
       setItems(requests);
       setCalls(recent.filter((c) => !c.requestId));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load your requests');
+      setError(e instanceof ApiError ? e.message : t('Could not load your requests'));
     }
   }, []);
   useFocusEffect(
@@ -57,8 +59,8 @@ export default function Requests() {
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 8 }}>
             <ErrorText>{error}</ErrorText>
-            <Button title="Talk to Rugo" onPress={() => router.push('/talk')} />
-            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Recent calls</Text> : null}
+            <Button title={t('Talk to Rugo')} onPress={() => router.push('/talk')} />
+            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>{t('Recent calls')}</Text> : null}
             {calls.map((c) => (
               <CallCard
                 key={c.id}
@@ -74,17 +76,19 @@ export default function Requests() {
                     })}
               />
             ))}
-            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>Requests</Text> : null}
+            {calls.length ? <Text style={[styles.heading, { marginTop: 8 }]}>{t('Requests')}</Text> : null}
             {supportPhone ? (
-              <Button title="Call Rugo" kind="quiet" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
+              <Button title={t('Call Rugo')} kind="quiet" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
             ) : null}
           </View>
         }
         ListEmptyComponent={
           items ? (
             <Card>
-              <Text style={styles.heading}>No requests yet</Text>
-              <Muted>Call Rugo to ask for an AC repair or service. Your requests will appear here.</Muted>
+              <Text style={styles.heading}>{t('No requests yet')}</Text>
+              <Muted>
+                {t('Talk to Rugo to ask for a repair, a service or anything else. Your requests will appear here.')}
+              </Muted>
             </Card>
           ) : undefined
         }
@@ -93,14 +97,14 @@ export default function Requests() {
             <Pressable accessibilityRole="link" style={{ marginBottom: 12 }}>
               <Card>
                 <Text style={styles.heading}>
-                  {item.category === 'ac_repair' ? 'AC repair' : item.category} · {item.reference}
+                  {item.category === 'ac_repair' ? t('AC repair') : item.category} · {item.reference}
                 </Text>
                 <Text
                   style={[styles.body, item.state === 'OPTIONS_READY' && { color: colors.brand, fontWeight: '600' }]}
                 >
-                  {stateLabel(item.state)}
+                  {t(stateLabel(item.state))}
                 </Text>
-                <Muted>Updated {new Date(item.updatedAt).toLocaleString('en-IN')}</Muted>
+                <Muted>{t('Updated {when}', { when: new Date(item.updatedAt).toLocaleString(locale) })}</Muted>
               </Card>
             </Pressable>
           </Link>
