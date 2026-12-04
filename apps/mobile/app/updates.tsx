@@ -7,6 +7,7 @@ import { theme } from '../src/theme';
 import { Backdrop, Card, ErrorText, Muted, styles } from '../src/ui';
 import { useI18n } from '../src/i18n';
 import { markSeen, updateLook } from '../src/updates';
+import { RateAnswer } from '../src/rate-answer';
 
 /** Every update about the customer's requests, newest first. Opening this marks them read. */
 export default function Updates() {
@@ -73,6 +74,7 @@ export default function Updates() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.heading}>{item.title}</Text>
                   {item.detail ? <Text style={styles.body}>{item.detail}</Text> : null}
+                  {item.answer ? <RateAnswer id={item.id} rating={item.answer.rating} /> : null}
                   <Muted>
                     {item.reference} · {new Date(item.at).toLocaleString(locale)}
                   </Muted>

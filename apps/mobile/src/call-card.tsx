@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Linking, Pressable, Text, View } from 'react-native';
 import type { CallFound, CallSummary } from './api';
 import { useI18n } from './i18n';
+import { RateAnswer } from './rate-answer';
 import { theme } from './theme';
 import { Button, notedChips, styles } from './ui';
 
@@ -164,6 +165,7 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
                 ? q.answer
                 : t('We could not reach them.')}
           </Text>
+          {q.status === 'answered' ? <RateAnswer id={q.id} rating={q.rating ?? null} /> : null}
         </View>
       ))}
       {found ? <Found found={found} /> : null}

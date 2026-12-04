@@ -305,7 +305,18 @@ export function insightRepository(tx: Tx): InsightRepository {
           (select count(*) from shop_links where created_at >= ${since}) as invited,
           (select count(distinct answered_by_link) from shop_questions
              where answered_by_link is not null and answered_at >= ${since}) as answered_once,
-          (select count(*) from shop_links where revoked_at is null and telegram_chat_id is not null) as on_telegram`);
+          (select count(*) from shop_links where revoked_at is null and telegram_chat_id is not null) as on_telegram,
+          (select count(*) from qs where rating = 'helpful') as helpful,
+          (select count(*) from qs where rating = 'wrong') as wrong,
+          (select count(*) from qs where rating = 'helpful' and answered_by_link is not null) as shop_helpful,
+          (select count(*) from qs where rating is not null and answered_by_link is not null) as shop_rated,
+          (select count(*) from qs where rating = 'helpful' and answered_by_link is null) as staff_helpful,
+          (select count(*) from qs where rating is not null and answered_by_link is null) as staff_rated`);
+      const wrongShops = await tx.execute(sql`
+        select q.shop, count(*)::int as wrong from shop_questions q
+        join conversations c on c.id = q.conversation_id and c.provider in ('app', 'exotel')
+        where q.rating = 'wrong' and q.rated_at >= ${since}
+        group by q.place_id, q.shop having count(*) > 1 order by 2 desc, 1 limit 20`);
       const sources = await tx.execute(sql`
         select source, count(*)::int as count from price_quotes where observed_at >= ${since} group by 1 order by 2 desc`);
       const n = (key: string) => Number(m[key] ?? 0);
@@ -323,6 +334,15 @@ export function insightRepository(tx: Tx): InsightRepository {
           over30Minutes: n('over_30'),
         },
         shops: { invited: n('invited'), answeredOnce: n('answered_once'), onTelegram: n('on_telegram') },
+        ratings: {
+          helpful: n('helpful'),
+          wrong: n('wrong'),
+          shopHelpful: n('shop_helpful'),
+          shopRated: n('shop_rated'),
+          staffHelpful: n('staff_helpful'),
+          staffRated: n('staff_rated'),
+        },
+        wrongShops: wrongShops.rows as PilotMetrics['wrongShops'],
         prices: sources.rows as PilotMetrics['prices'],
       };
     },

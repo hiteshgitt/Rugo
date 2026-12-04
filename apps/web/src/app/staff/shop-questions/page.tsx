@@ -93,6 +93,13 @@ export default async function ShopQuestionsPage() {
             {done.map((q) => (
               <li className="mb-1" key={q.id}>
                 {q.shop}: {q.question} <span className="badge">{humanise(q.status)}</span> {q.answer ?? ''}
+                {q.rating === 'wrong' ? (
+                  <span className="ml-2 font-semibold text-[#B3261E]">
+                    Customer says wrong or out of date: check with the business (its price is hidden)
+                  </span>
+                ) : q.rating === 'helpful' ? (
+                  <span className="ml-2 text-[#2F7D62]">Customer found it helpful</span>
+                ) : null}
               </li>
             ))}
           </ul>

@@ -318,7 +318,14 @@ describe('customer app sign-in', () => {
     const mine = { actor: { type: 'customer' as const, id: data.customerId }, requestId: 'x' };
 
     expect((await customerApp.myCalls(mine))[0]?.questions).toEqual([
-      { id: q.id, shop: 'Public Mart', question: 'Do you deliver rice to Baner today?', status: 'open', answer: null },
+      {
+        id: q.id,
+        shop: 'Public Mart',
+        question: 'Do you deliver rice to Baner today?',
+        status: 'open',
+        answer: null,
+        rating: null,
+      },
     ]);
     expect(await customerApp.myUpdates(mine)).toEqual([]);
     expect((await conversations.shopQuestions(staff, { open: true })).map((x) => x.id)).toEqual(

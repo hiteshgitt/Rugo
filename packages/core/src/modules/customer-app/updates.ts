@@ -81,6 +81,8 @@ export interface CustomerUpdate {
   title: string;
   detail: string | null;
   at: Date;
+  /** For a business's answer: whether it can be rated, and the customer's rating. */
+  answer?: { rating: 'helpful' | 'wrong' | null };
 }
 
 /** A customer's updates, newest first, in their language: for the app's Updates feed and phone notifications. */
@@ -136,6 +138,7 @@ export async function customerUpdates(
       title: say(language, q.status === 'answered' ? '{shop} answered' : 'We could not reach {shop}', { shop: q.shop }),
       detail: q.status === 'answered' ? `${asked}\n${q.answer ?? ''}` : asked,
       at: q.answeredAt ?? q.createdAt,
+      ...(q.status === 'answered' ? { answer: { rating: q.rating } } : {}),
     });
   }
   return updates.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 50);

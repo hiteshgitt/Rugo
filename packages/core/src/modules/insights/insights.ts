@@ -52,6 +52,17 @@ export interface PilotMetrics {
     over30Minutes: number;
   };
   shops: { invited: number; answeredOnce: number; onTelegram: number };
+  /** Customers' verdicts on answers, split by who answered. */
+  ratings: {
+    helpful: number;
+    wrong: number;
+    shopHelpful: number;
+    shopRated: number;
+    staffHelpful: number;
+    staffRated: number;
+  };
+  /** Businesses whose answers customers marked wrong more than once: check them. Business names, no customers. */
+  wrongShops: { shop: string; wrong: number }[];
   prices: { source: 'shop' | 'online' | 'listed' | 'bill'; count: number }[];
 }
 
@@ -169,6 +180,9 @@ export function createInsightService(uow: UnitOfWork, clock: () => Date = () => 
           /** Share of answers the business gave itself: work the free shop inbox took off the team. */
           shopShare: ratio(q.byShop, q.answered),
           questionRate: ratio(metrics.calls.withQuestion, metrics.calls.app + metrics.calls.phone),
+          helpfulRate: ratio(metrics.ratings.helpful, metrics.ratings.helpful + metrics.ratings.wrong),
+          shopHelpfulRate: ratio(metrics.ratings.shopHelpful, metrics.ratings.shopRated),
+          staffHelpfulRate: ratio(metrics.ratings.staffHelpful, metrics.ratings.staffRated),
         },
       };
     },

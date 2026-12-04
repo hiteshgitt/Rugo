@@ -133,6 +133,7 @@ export interface CallSummary {
     question: string;
     status: 'open' | 'answered' | 'unreachable';
     answer: string | null;
+    rating: 'helpful' | 'wrong' | null;
   }[];
 }
 export interface PrivacyRequestSummary {
@@ -151,6 +152,8 @@ export interface Update {
   title: string;
   detail: string | null;
   at: string;
+  /** For a business's answer: the customer's rating (null until rated). */
+  answer?: { rating: 'helpful' | 'wrong' | null };
 }
 
 /** What Rugo read from a bill, for the customer to check before anything is saved. */
@@ -208,6 +211,8 @@ export const api = {
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),
   updates: () => call<Update[]>('/updates'),
+  rateAnswer: (id: string, rating: 'helpful' | 'wrong') =>
+    call<{ rating: string }>(`/answers/${id}/rating`, { method: 'PUT', body: JSON.stringify({ rating }) }),
   setPushToken: (token: string | null) =>
     call<{ enabled: boolean }>('/push-token', { method: 'PUT', body: JSON.stringify({ token }) }),
   setConsent: (purpose: 'provider_contact' | 'messaging', granted: boolean) =>
