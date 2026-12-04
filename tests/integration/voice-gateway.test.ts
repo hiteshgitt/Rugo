@@ -263,6 +263,19 @@ describe('voice gateway', () => {
     expect(sessions.filter((s) => s.mode === 'live' && s.context === undefined).length).toBeGreaterThan(0);
   });
 
+  it('accepts each call ticket once', async () => {
+    const ticket = encodeURIComponent(createVoiceTicket(TICKETS, 'staff-once'));
+    const first = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    expect(await status(first)).toBe(101);
+    const closed = new Promise((resolve) => first.on('close', resolve));
+    first.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const again = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    again.on('error', () => undefined);
+    expect(await status(again)).toBe(403);
+  });
+
   it('lets one account have one call at a time, so it cannot fill every line', async () => {
     const ticket = () => encodeURIComponent(createCustomerVoiceTicket(TICKETS, 'customer-one-line', '+919812300012'));
     const first = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket()}`, { origin: ORIGIN });

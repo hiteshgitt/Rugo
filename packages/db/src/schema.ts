@@ -254,6 +254,17 @@ export const outbox = pgTable(
   ],
 );
 
+/** One row per use of something limited (a photo read, a list compared, a sign-in code sent). Purged after a day. */
+export const rateHits = pgTable(
+  'rate_hits',
+  {
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
+    key: text('key').notNull(),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [index('rate_hits_key_at').on(t.key, t.at), index('rate_hits_at').on(t.at)],
+);
+
 export const idempotencyKeys = pgTable(
   'idempotency_keys',
   {

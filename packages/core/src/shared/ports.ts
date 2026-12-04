@@ -76,6 +76,17 @@ export interface Repositories {
   idempotency: IdempotencyRepository;
   appAuth: AppAuthRepository;
   prices: PriceRepository;
+  limits: RateLimitRepository;
+}
+
+/** Counts uses of something per key in the database, so limits hold across restarts and instances. */
+export interface RateLimitRepository {
+  /** Records one use if fewer than `max` were recorded since `since`; false (and nothing recorded) otherwise. */
+  take(key: string, since: Date, max: number): Promise<boolean>;
+  /** Uses recorded since the date, without recording one. */
+  count(key: string, since: Date): Promise<number>;
+  /** Records one use without a limit. */
+  add(key: string): Promise<void>;
 }
 
 /** Runs work in one database transaction: state, audit, outbox and idempotency commit together. */

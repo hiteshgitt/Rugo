@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
+import type { UnitOfWork } from '../../shared/ports';
 import { readPricesInput, rupees, type PriceService } from './prices';
 
 /** No search key, or the free monthly searches are used up: Rugo says it cannot check online prices. */
@@ -129,7 +130,10 @@ const money = (n: number) => Math.round(n * 100) / 100;
  * already priced online in the last three days, all read together. Exact matches are preferred over similar ones.
  */
 export function createBasketComparer(prices: PriceService, web: WebPriceSearch | null) {
-  return async (list: (string | { item: string; qty?: number })[], pinCode: string | null): Promise<BasketComparison> => {
+  return async (
+    list: (string | { item: string; qty?: number })[],
+    pinCode: string | null,
+  ): Promise<BasketComparison> => {
     // Same item twice adds up; blanks dropped; at most 15 different items.
     const wanted = new Map<string, number>();
     for (const entry of list) {
@@ -143,8 +147,20 @@ export function createBasketComparer(prices: PriceService, web: WebPriceSearch |
     const known = await Promise.all(items.map((item) => prices.known(item, pinCode)));
     type Offer = { seller: string; title: string; priceInr: number; url: string | null; match: 'same' | 'similar' };
     const offers: Offer[][] = known.map((k) => [
-      ...k.shops.map((q) => ({ seller: q.seller, title: q.item, priceInr: rupees(q.pricePaise), url: null, match: 'same' as const })),
-      ...k.online.map((q) => ({ seller: q.seller, title: q.item, priceInr: q.pricePaise / 100, url: q.url, match: 'same' as const })),
+      ...k.shops.map((q) => ({
+        seller: q.seller,
+        title: q.item,
+        priceInr: rupees(q.pricePaise),
+        url: null,
+        match: 'same' as const,
+      })),
+      ...k.online.map((q) => ({
+        seller: q.seller,
+        title: q.item,
+        priceInr: q.pricePaise / 100,
+        url: q.url,
+        match: 'same' as const,
+      })),
     ]);
     let status: BasketComparison['online_status'] = web ? 'ok' : 'unavailable';
     const todo = items.filter((_, i) => !known[i]?.online.length);
@@ -153,7 +169,10 @@ export function createBasketComparer(prices: PriceService, web: WebPriceSearch |
         const found = await web.basket(todo, AbortSignal.timeout(45_000));
         for (const [k, item] of todo.entries()) {
           const got = found[k]?.offers ?? [];
-          await prices.recordOnline(item, got.filter((o) => o.match === 'same'));
+          await prices.recordOnline(
+            item,
+            got.filter((o) => o.match === 'same'),
+          );
           offers[items.indexOf(item)]?.push(...got);
         }
       } catch (error) {
@@ -170,7 +189,11 @@ export function createBasketComparer(prices: PriceService, web: WebPriceSearch |
       const bySeller = new Map<string, Offer>();
       for (const x of o) {
         const had = bySeller.get(x.seller);
-        if (!had || (x.match === 'same' && had.match === 'similar') || (x.match === had.match && x.priceInr < had.priceInr))
+        if (
+          !had ||
+          (x.match === 'same' && had.match === 'similar') ||
+          (x.match === had.match && x.priceInr < had.priceInr)
+        )
           bySeller.set(x.seller, x);
       }
       for (const [seller, x] of bySeller) {
@@ -201,7 +224,9 @@ export function createBasketComparer(prices: PriceService, web: WebPriceSearch |
 /** Reads a shopping list from a photo or typed text (adapters: price reader). */
 export interface ShoppingListReader {
   (
-    source: { text: string } | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } },
+    source:
+      | { text: string }
+      | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } },
     signal?: AbortSignal,
   ): Promise<{ items: { item: string; qty: number }[] }>;
 }
@@ -225,17 +250,12 @@ export const shoppingListInput = z.strictObject({
 export function createShoppingLists(
   basket: ReturnType<typeof createBasketComparer>,
   reader: ShoppingListReader | null,
+  uow: UnitOfWork,
   clock: () => Date = () => new Date(),
 ) {
-  const used = new Map<string, number[]>();
-  const allow = (key: string, perHour: number) => {
-    const now = clock().getTime();
-    const recent = (used.get(key) ?? []).filter((t) => t > now - 3_600_000);
-    if (recent.length >= perHour) return false;
-    used.set(key, [...recent, now]);
-    if (used.size > 5_000) used.clear();
-    return true;
-  };
+  /** Counted in the database, so a restart does not reset anyone's hour. */
+  const allow = (key: string, perHour: number) =>
+    uow.run((repos) => repos.limits.take(`list-${key}`, new Date(clock().getTime() - 3_600_000), perHour));
   const customer = (ctx: RequestContext) => {
     if (ctx.actor.type !== 'customer') throw new AppError('FORBIDDEN', 'Customers only');
     return ctx.actor.id;
@@ -245,7 +265,8 @@ export function createShoppingLists(
       const id = customer(ctx);
       if (!reader) throw new AppError('UNAVAILABLE', 'Reading lists is not switched on');
       const source = readPricesInput.parse(input);
-      if (!allow(`read:${id}`, 10)) throw new AppError('RATE_LIMITED', 'Too many in a short time. Try again in an hour.');
+      if (!(await allow(`read:${id}`, 10)))
+        throw new AppError('RATE_LIMITED', 'Too many in a short time. Try again in an hour.');
       try {
         return await reader(source, AbortSignal.timeout(30_000));
       } catch {
@@ -255,7 +276,7 @@ export function createShoppingLists(
     async compare(ctx: RequestContext, input: unknown) {
       const id = customer(ctx);
       const { items, pinCode } = shoppingListInput.parse(input);
-      if (!allow(`compare:${id}`, 5))
+      if (!(await allow(`compare:${id}`, 5)))
         throw new AppError('RATE_LIMITED', 'You have compared a lot of lists this hour. Try again later.');
       return basket(items, pinCode ?? null);
     },

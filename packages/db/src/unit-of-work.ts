@@ -1,5 +1,5 @@
 import type { ConsentEvent, ContactChannel, Customer, CustomerContact, Repositories, UnitOfWork } from '@rugo/core';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq, gte, sql } from 'drizzle-orm';
 import type { Database } from './client';
 import { businessRepository, capabilityRepository, requestRepository } from './requests';
 import { fulfilmentRepository, paymentRepository } from './fulfilment';
@@ -122,6 +122,27 @@ function repositories(tx: Tx): Repositories {
     insights: insightRepository(tx),
     audit: { append: async (event) => void (await tx.insert(s.auditEvents).values(event)) },
     outbox: { add: async (message) => void (await tx.insert(s.outbox).values(message)) },
+    limits: {
+      async take(key, since, max) {
+        // One at a time per key, so two requests at once cannot both take the last use.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+        const [row] = await tx
+          .select({ n: count() })
+          .from(s.rateHits)
+          .where(and(eq(s.rateHits.key, key), gte(s.rateHits.at, since)));
+        if ((row?.n ?? 0) >= max) return false;
+        await tx.insert(s.rateHits).values({ key });
+        return true;
+      },
+      async count(key, since) {
+        const [row] = await tx
+          .select({ n: count() })
+          .from(s.rateHits)
+          .where(and(eq(s.rateHits.key, key), gte(s.rateHits.at, since)));
+        return row?.n ?? 0;
+      },
+      add: async (key) => void (await tx.insert(s.rateHits).values({ key })),
+    },
     idempotency: {
       async claim(scope, key, requestHash) {
         const rows = await tx

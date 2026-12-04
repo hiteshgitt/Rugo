@@ -138,6 +138,29 @@ describe('customer app sign-in', () => {
     expect(r.status).toBe(429);
   });
 
+  it('limits codes per device across numbers, and caps codes sent in a day', async () => {
+    const dayAgo = () => new Date(Date.now() - 86_400_000);
+    const sentToday = await uow.run((repos) => repos.limits.count('signin-codes', dayAgo()));
+    const appAuth = createAppAuth(uow, { pepper: 'test-pepper', sender: null, revealCodes: true });
+    const ip = `10.${counter % 250}.${Date.now() % 250}.7`;
+    for (let i = 0; i < 10; i += 1) await appAuth.start({ phone: newNumber() }, ip);
+    await expect(appAuth.start({ phone: newNumber() }, ip)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    // Another device is not held up; the address itself is never stored.
+    await appAuth.start({ phone: newNumber() }, '10.0.0.200');
+    const keys = await db.select({ key: schema.rateHits.key }).from(schema.rateHits);
+    expect(keys.some((k) => k.key.includes(ip))).toBe(false);
+
+    const capped = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      revealCodes: true,
+      codesPerDay: (await uow.run((repos) => repos.limits.count('signin-codes', dayAgo()))) + 1,
+    });
+    await capped.start({ phone: newNumber() });
+    await expect(capped.start({ phone: newNumber() })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(await uow.run((repos) => repos.limits.count('signin-codes', dayAgo()))).toBeGreaterThan(sentToday);
+  });
+
   it('a code works once, and stored codes and tokens are hashes', async () => {
     const phone = newNumber();
     const { challengeId, devCode } = await code(phone);
