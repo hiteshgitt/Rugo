@@ -758,6 +758,13 @@ export const conversationTurns = pgTable(
  * A caller's question for a business Rugo showed them ("do they deliver?"). Staff call the business and answer.
  * Only Google's place ID is kept from Places; the shop name is as said on the call.
  */
+/** Businesses that asked Rugo's AI not to call again. Never phoned by the AI after that. */
+export const businessOptOuts = pgTable('business_opt_outs', {
+  placeId: text('place_id').primaryKey(),
+  shop: text('shop').notNull(),
+  createdAt: createdAt(),
+});
+
 export const shopQuestions = pgTable(
   'shop_questions',
   {
@@ -771,6 +778,10 @@ export const shopQuestions = pgTable(
     answeredBy: uuid('answered_by').references(() => staffUsers.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     answeredAt: ts('answered_at'),
+    /** What Rugo's AI heard when it phoned the business; staff confirm it before the customer sees it. */
+    aiAnswer: jsonb('ai_answer'),
+    aiAttempts: integer('ai_attempts').notNull().default(0),
+    aiCalledAt: ts('ai_called_at'),
   },
   (t) => [
     index('shop_questions_conversation').on(t.conversationId),

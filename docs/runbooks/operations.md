@@ -53,6 +53,19 @@ If the console is unavailable: `update platform_controls set enabled = false whe
 | Follow-up due                          | Ask the customer for the outcome. Never mark complete without their confirmation.                                                                                                            |
 | Caller question to a business          | Staff > Shop questions: call the business (e.g. a hotel's rate tonight) and record the answer; it appears in the caller's app. Sent again whenever another arrives; urgent after 30 minutes. |
 
+## Rugo's AI phoning businesses
+
+When a caller asks Rugo to check with a business, the question appears in **Staff > Shop questions**. Rugo's AI can
+phone the business, say it is Rugo's AI calling for a customer, ask the question and note the answer. Its answer is
+filled into the form there; **check it and send it** (or correct it). The customer sees nothing until you send.
+
+- Real calls need a phone line that can dial out (Exotel, not connected yet) and the lawyer's answer to Q31.
+- **Test now**: "Test: Rugo's AI calls (you play the business)" on a question. Use headphones, say "Hello" as the
+  business would, and answer. Nothing is dialled; the result is marked as a staff test.
+- Rules (in the code, not the model): 9:30–20:30, one call a day per business, two tries per question, never again
+  once a business says not to call. A test never counts and never blocks a business.
+- No recording or transcript is kept: only the answer.
+
 ## Security or privacy incident
 
 1. Contain: use switches; `pnpm staff:manage <email> disable` for a compromised account; rotate exposed secrets. Changing `AUTH_SECRET` signs everyone out and makes MFA enrolments unreadable, so reset MFA afterwards.

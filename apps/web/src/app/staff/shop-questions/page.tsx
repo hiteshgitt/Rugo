@@ -1,6 +1,7 @@
 import { can } from '@rugo/core';
 import Link from 'next/link';
 import { humanise } from '../../../components/form-parts';
+import { BusinessCallTest } from '../../../components/business-call-test';
 import { ShopAnswerForm } from '../../../components/shop-answer-form';
 import { StaffNav } from '../../../components/staff-nav';
 import { container } from '../../../server/container';
@@ -12,7 +13,7 @@ import { requireStaffPage } from '../../../server/session';
  */
 export default async function ShopQuestionsPage() {
   const { session, ctx } = await requireStaffPage();
-  const { conversations, placeDetails } = container();
+  const { conversations, placeDetails, voiceGateway } = container();
   const questions = await conversations.shopQuestions(ctx);
   const open = questions.filter((q) => q.status === 'open');
   const done = questions.filter((q) => q.status !== 'open').slice(0, 20);
@@ -64,7 +65,8 @@ export default async function ShopQuestionsPage() {
                   Call
                 </Link>
               </p>
-              {write && <ShopAnswerForm id={q.id} />}
+              {write && <ShopAnswerForm key={q.aiAnswer?.at ?? 'none'} id={q.id} ai={q.aiAnswer} />}
+              {write && voiceGateway ? <BusinessCallTest id={q.id} /> : null}
             </li>
           );
         })}

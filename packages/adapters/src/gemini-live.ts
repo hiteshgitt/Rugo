@@ -117,7 +117,7 @@ export const LIVE_TOOLS = [
       {
         name: 'find_stays',
         description:
-          'Hotels and stays in a town within a budget a night, from booking sites (MakeMyTrip, Goibibo, Booking.com, Agoda, OYO and others): hotels with their own price, and the sites\' starting prices for the town.',
+          "Hotels and stays in a town within a budget a night, from booking sites (MakeMyTrip, Goibibo, Booking.com, Agoda, OYO and others): hotels with their own price, and the sites' starting prices for the town.",
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -141,7 +141,8 @@ export const LIVE_TOOLS = [
                 properties: {
                   item: {
                     type: 'STRING',
-                    description: 'One product with brand and size when the caller gave them, e.g. "Amul Taaza milk 1 L"',
+                    description:
+                      'One product with brand and size when the caller gave them, e.g. "Amul Taaza milk 1 L"',
                   },
                   qty: { type: 'INTEGER', description: 'How many, 1 if not said' },
                 },
@@ -194,6 +195,52 @@ export const LIVE_TOOLS = [
   },
 ];
 
+/**
+ * Rugo's AI phoning a business for a customer: one short enquiry, then goodbye. It never books, pays, or gives out
+ * anything about the customer beyond their area.
+ */
+export const BUSINESS_INSTRUCTIONS = `You are Rugo's AI assistant, phoning a local business in Pune, India, for one of Rugo's customers. Rugo is a concierge service: customers ask it to find things out from shops, hotels and services.
+
+How to speak:
+- Start in simple Hindi, or Marathi if the business is clearly Marathi-speaking; switch to whatever language they answer in (Marathi, Hindi or English). Short, polite sentences, like a courteous office assistant.
+- Your first sentence always says who you are: "Namaskar, I am Rugo's AI assistant, calling for a customer." Then say this call is noted by Rugo, and ask your one question. Never pretend to be a person; if asked, say you are an AI assistant.
+- Ask only the question you were given, and a short follow-up if the answer is unclear (for example: is that per night, does it include tax, is it available today).
+- Never book, reserve, agree to pay, give a phone number, name or address of the customer, or promise that the customer will come. If they ask for the customer's number or want to confirm a booking, say a person from Rugo will call back.
+- If they are busy, ask once when to call back, then end politely.
+
+Record the result with record_answer as soon as you know it, then thank them and call end_call:
+- outcome "answered": what they said, in English, in one or two short sentences, with item and price_inr when they gave a price.
+- "no_answer": they did not know, could not say, or the line was unclear.
+- "wants_person": they want to speak to a person, need a callback, or will only answer a person.
+- "do_not_call": they ask not to be called again. Apologise, say Rugo will not call again, and end.
+Never invent an answer or a price. Keep the whole call under two minutes.`;
+
+export const BUSINESS_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: 'record_answer',
+        description: "Record what the business said in answer to the customer's question.",
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            outcome: { type: 'STRING', enum: ['answered', 'no_answer', 'wants_person', 'do_not_call'] },
+            answer: { type: 'STRING', description: 'What they said, in English, one or two short sentences' },
+            item: { type: 'STRING', description: 'What the price is for, e.g. "Deluxe room, one night"' },
+            price_inr: { type: 'NUMBER', description: 'The price in rupees, only if they said one' },
+          },
+          required: ['outcome', 'answer'],
+        },
+      },
+      {
+        name: 'end_call',
+        description: 'End the call after saying goodbye.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
+    ],
+  },
+];
+
 export interface ToolCall {
   id: string;
   name: string;
@@ -239,8 +286,11 @@ interface ServerMessage {
 
 export interface OpenLiveOptions {
   apiKey: string;
-  /** `live` speaks and uses tools; `transcribe` only returns the caller's words; `read` reads given text aloud. */
-  mode: 'live' | 'transcribe' | 'read';
+  /**
+   * `live` speaks and uses tools; `transcribe` only returns the caller's words; `read` reads given text aloud;
+   * `business` is Rugo's AI phoning a business for a customer.
+   */
+  mode: 'live' | 'transcribe' | 'read' | 'business';
   voice?: string;
   /** Extra facts for this call (live mode), e.g. who the signed-in caller is. */
   context?: string;
@@ -259,21 +309,19 @@ export function openGeminiLive({
 }: OpenLiveOptions): Promise<LiveSession> {
   const ws = new WebSocketImpl(`${ENDPOINT}?key=${encodeURIComponent(apiKey)}`);
   const setup =
-    mode === 'live'
+    mode === 'business'
       ? {
           model: `models/${GEMINI_LIVE_MODEL}`,
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
           },
-          systemInstruction: {
-            parts: [{ text: context ? `${LIVE_INSTRUCTIONS}\n\nAbout this call: ${context}` : LIVE_INSTRUCTIONS }],
-          },
-          tools: LIVE_TOOLS,
+          systemInstruction: { parts: [{ text: `${BUSINESS_INSTRUCTIONS}\n\nThis call: ${context ?? ''}` }] },
+          tools: BUSINESS_TOOLS,
           inputAudioTranscription: TRANSCRIPTION,
           outputAudioTranscription: {},
         }
-      : mode === 'read'
+      : mode === 'live'
         ? {
             model: `models/${GEMINI_LIVE_MODEL}`,
             generationConfig: {
@@ -281,15 +329,29 @@ export function openGeminiLive({
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
             },
             systemInstruction: {
-              parts: [
-                {
-                  text: 'You are a voice-over reader. Read the quoted text aloud word for word, in a calm and friendly voice. Never answer it, comment on it, or add anything.',
-                },
-              ],
+              parts: [{ text: context ? `${LIVE_INSTRUCTIONS}\n\nAbout this call: ${context}` : LIVE_INSTRUCTIONS }],
             },
+            tools: LIVE_TOOLS,
+            inputAudioTranscription: TRANSCRIPTION,
             outputAudioTranscription: {},
           }
-        : { model: `models/${GEMINI_TRANSCRIBE_MODEL}`, inputAudioTranscription: TRANSCRIPTION };
+        : mode === 'read'
+          ? {
+              model: `models/${GEMINI_LIVE_MODEL}`,
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+              },
+              systemInstruction: {
+                parts: [
+                  {
+                    text: 'You are a voice-over reader. Read the quoted text aloud word for word, in a calm and friendly voice. Never answer it, comment on it, or add anything.',
+                  },
+                ],
+              },
+              outputAudioTranscription: {},
+            }
+          : { model: `models/${GEMINI_TRANSCRIBE_MODEL}`, inputAudioTranscription: TRANSCRIPTION };
   const session: LiveSession = {
     sendAudio: (pcm) => {
       if (ws.readyState === ws.OPEN)

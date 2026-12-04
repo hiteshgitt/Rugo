@@ -1,6 +1,6 @@
 import type { LiveHandlers, LiveSession } from '@rugo/adapters';
-import { createCustomerVoiceTicket, createVoiceTicket } from '@rugo/config';
-import { createLiveConversations, SCRIPT } from '@rugo/core';
+import { createBusinessTestTicket, createCustomerVoiceTicket, createVoiceTicket } from '@rugo/config';
+import { createBusinessCalls, createLiveConversations, SCRIPT } from '@rugo/core';
 import { createDatabase, createUnitOfWork, schema } from '@rugo/db';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +24,7 @@ const sessions: {
   texts: string[];
 }[] = [];
 const fakeOpen = async (
-  mode: 'live' | 'transcribe',
+  mode: 'live' | 'transcribe' | 'business',
   handlers: LiveHandlers,
   options?: { context?: string },
 ): Promise<LiveSession> => {
@@ -53,6 +53,8 @@ const server = createGateway({
   ticketSecret: TICKETS,
   exotelSecret: EXOTEL,
   maxCalls: 2,
+  businessCalls: createBusinessCalls(createUnitOfWork(db)),
+  openBusiness: (mode, handlers, options) => fakeOpen(mode, handlers, options),
   log: () => undefined,
 });
 beforeAll(
@@ -261,6 +263,56 @@ describe('voice gateway', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     // The phone-line call in the earlier test had no caller context at all.
     expect(sessions.filter((s) => s.mode === 'live' && s.context === undefined).length).toBeGreaterThan(0);
+  });
+
+  it("lets staff play a business while Rugo's AI asks the customer's question, and keeps only the answer", async () => {
+    const uow = createUnitOfWork(db);
+    const q = await uow.run(async (repos) => {
+      const c = await repos.conversations.start({ channel: 'phone', provider: 'app', sessionRef: `x.${randomUUID()}` });
+      await repos.conversations.update(c.id, { consent: 'given', draft: { locality: 'Baner' } });
+      return repos.conversations.addShopQuestion({
+        conversationId: c.id,
+        placeId: `place-${randomUUID()}`,
+        shop: 'Hotel Sunrise',
+        question: 'Rate for a double room tonight, under 1500?',
+      });
+    });
+    const ticket = encodeURIComponent(createBusinessTestTicket(TICKETS, randomUUID(), q.id));
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, { origin: ORIGIN });
+    const events: Record<string, unknown>[] = [];
+    ws.on('message', (d, binary) => !binary && events.push(JSON.parse(String(d)) as Record<string, unknown>));
+    expect(await status(ws)).toBe(101);
+    await until(() => sessions.at(-1)?.mode === 'business');
+    const s = latest('business');
+    // The model knows the business, the question and the area, and nothing else about the customer.
+    expect(s.context).toContain('Hotel Sunrise');
+    expect(s.context).toContain('double room tonight');
+    expect(s.context).toContain('Baner');
+    expect(s.texts[0]).toContain('picked up');
+    ws.send(Buffer.alloc(640));
+    await until(() => s.audio.length > 0);
+    s.handlers.onToolCalls?.([
+      {
+        id: '1',
+        name: 'record_answer',
+        args: {
+          outcome: 'answered',
+          answer: 'Double room is 1400 a night with breakfast.',
+          item: 'Double room, one night',
+          price_inr: 1400,
+        },
+      },
+    ]);
+    s.handlers.onToolCalls?.([{ id: '2', name: 'end_call', args: {} }]);
+    const closed = new Promise((resolve) => ws.on('close', resolve));
+    await closed;
+    const [row] = await db.select().from(schema.shopQuestions).where(eq(schema.shopQuestions.id, q.id));
+    expect(row?.status).toBe('open');
+    expect(row?.aiAnswer).toMatchObject({ outcome: 'answered', priceInr: 1400, test: true });
+    // A staff test never counts as a real call to the business.
+    expect(row?.aiAttempts).toBe(0);
+    expect(events.some((e) => e.type === 'state' && e.state === 'ended')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
   });
 
   it('accepts each call ticket once', async () => {
