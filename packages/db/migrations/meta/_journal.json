@@ -127,6 +127,13 @@
       "when": 1796386604139,
       "tag": "0017_push_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796389096637,
+      "tag": "0018_shop_language",
+      "breakpoints": true
     }
   ]
 }

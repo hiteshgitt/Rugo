@@ -831,12 +831,15 @@ export const shopLinks = pgTable(
     telegramChatId: text('telegram_chat_id'),
     /** Hash of the one-time code the shop sends the bot to link its chat. */
     telegramCodeHash: text('telegram_code_hash'),
+    /** The language of the shop's page and its Telegram messages. */
+    language: text('language').notNull().default('en'),
   },
   (t) => [
     uniqueIndex('shop_links_token').on(t.tokenHash),
     index('shop_links_place').on(t.placeId),
     check('shop_links_lengths', sql`length(${t.shop}) <= 120 and length(coalesce(${t.area}, '')) <= 80`),
     check('shop_links_pin', sql`${t.pinCode} ~ '^[1-9][0-9]{5}$'`),
+    check('shop_links_language', sql`${t.language} in ('mr','hi','en')`),
   ],
 );
 

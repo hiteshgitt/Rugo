@@ -16,6 +16,7 @@ const toLink = (r: typeof s.shopLinks.$inferSelect): ShopLink => ({
   lastUsedAt: r.lastUsedAt,
   placeId: r.placeId,
   telegramLinked: r.telegramChatId !== null,
+  language: r.language as ShopLink['language'],
 });
 const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -86,18 +87,35 @@ export function priceRepository(tx: Tx): PriceRepository {
         .returning();
       return row ? toLink(row) : null;
     },
-    unlinkTelegram: async (chatId) =>
-      void (await tx.update(s.shopLinks).set({ telegramChatId: null }).where(eq(s.shopLinks.telegramChatId, chatId))),
+    async unlinkTelegram(chatId) {
+      const [row] = await tx
+        .update(s.shopLinks)
+        .set({ telegramChatId: null })
+        .where(eq(s.shopLinks.telegramChatId, chatId))
+        .returning({ language: s.shopLinks.language });
+      return (row?.language as ShopLink['language'] | undefined) ?? null;
+    },
+    setLanguage: async (linkId, language) =>
+      void (await tx.update(s.shopLinks).set({ language }).where(eq(s.shopLinks.id, linkId))),
     async questionsToNotify() {
       const q = s.shopQuestions;
       const l = s.shopLinks;
       const rows = await tx
-        .select({ questionId: q.id, linkId: l.id, chatId: l.telegramChatId, shop: l.shop, question: q.question })
+        .select({
+          questionId: q.id,
+          linkId: l.id,
+          chatId: l.telegramChatId,
+          shop: l.shop,
+          question: q.question,
+          language: l.language,
+        })
         .from(q)
         .innerJoin(l, and(eq(l.placeId, q.placeId), isNull(l.revokedAt), isNotNull(l.telegramChatId)))
         .where(and(eq(q.status, 'open'), isNull(q.shopNotifiedAt)))
         .limit(50);
-      return rows.flatMap((r) => (r.chatId ? [{ ...r, chatId: r.chatId }] : []));
+      return rows.flatMap((r) =>
+        r.chatId ? [{ ...r, chatId: r.chatId, language: r.language as ShopLink['language'] }] : [],
+      );
     },
     markNotified: async (ids, at) =>
       void (

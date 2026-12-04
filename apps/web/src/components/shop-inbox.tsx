@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormError } from './form-parts';
+import { shopLocale, shopWords, type ShopLanguage } from './shop-words';
 import { useAction } from './use-action';
 
 export interface InboxItem {
@@ -12,7 +13,18 @@ export interface InboxItem {
 }
 
 /** One customer question, answered by the shop itself. */
-function Answer({ token, q, onDone }: { token: string; q: InboxItem; onDone(): void }) {
+function Answer({
+  token,
+  q,
+  language,
+  onDone,
+}: {
+  token: string;
+  q: InboxItem;
+  language: ShopLanguage;
+  onDone(): void;
+}) {
+  const w = shopWords(language);
   const { run, busy, error } = useAction();
   const [answer, setAnswer] = useState('');
   const [item, setItem] = useState('');
@@ -31,23 +43,25 @@ function Answer({ token, q, onDone }: { token: string; q: InboxItem; onDone(): v
     <li className="mb-4 rounded-lg border border-black/10 bg-white/60 p-4">
       <p className="font-semibold">{q.question}</p>
       <p className="mb-2 text-sm text-[#6A7180]">
-        Asked {new Date(q.askedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+        {w('Asked {when}', {
+          when: new Date(q.askedAt).toLocaleString(shopLocale(language), { timeZone: 'Asia/Kolkata' }),
+        })}
       </p>
-      <FormError message={error} />
+      <FormError message={error && w(error)} />
       <label className="block">
-        Your answer
+        {w('Your answer')}
         <textarea
           className="mt-1 block w-full"
           maxLength={1000}
           onChange={(e) => setAnswer(e.target.value)}
-          placeholder="Double room ₹1,400 a night with breakfast, available today"
+          placeholder={w('Double room ₹1,400 a night with breakfast, available today')}
           rows={2}
           value={answer}
         />
       </label>
       <div className="mt-2 flex flex-wrap gap-2">
         <label>
-          Price for (optional)
+          {w('Price for (optional)')}
           <input className="mt-1 block" maxLength={160} onChange={(e) => setItem(e.target.value)} value={item} />
         </label>
         <label>
@@ -66,7 +80,7 @@ function Answer({ token, q, onDone }: { token: string; q: InboxItem; onDone(): v
         onClick={() => void send()}
         type="button"
       >
-        Send to the customer
+        {w('Send to the customer')}
       </button>
     </li>
   );
@@ -77,11 +91,14 @@ export function ShopInbox({
   token,
   questions,
   telegram,
+  language,
 }: {
   token: string;
   questions: InboxItem[];
   telegram: boolean;
+  language: ShopLanguage;
 }) {
+  const w = shopWords(language);
   const [open, setOpen] = useState(questions);
   const [answered, setAnswered] = useState(0);
   const { run, busy, error } = useAction();
@@ -90,15 +107,16 @@ export function ShopInbox({
     if (result) window.location.href = result.url;
   }
   return (
-    <section className="mb-10" aria-label="Questions from customers">
-      <h2 className="mb-2 text-xl font-semibold">Questions from customers</h2>
+    <section className="mb-10" aria-label={w('Questions from customers')}>
+      <h2 className="mb-2 text-xl font-semibold">{w('Questions from customers')}</h2>
       <p className="mb-4 text-[#4A5160]">
-        People asked Rugo about your shop. Your answer goes straight to them, with your shop&apos;s name. Rugo never
-        shares who asked.
+        {w(
+          "People asked Rugo about your shop. Your answer goes straight to them, with your shop's name. Rugo never shares who asked.",
+        )}
       </p>
-      {answered > 0 && <p className="mb-3">Thank you! {answered} answer(s) sent.</p>}
+      {answered > 0 && <p className="mb-3">{w('Thank you! {n} answer(s) sent.', { n: answered })}</p>}
       {open.length === 0 ? (
-        <p className="mb-4">No questions waiting right now.</p>
+        <p className="mb-4">{w('No questions waiting right now.')}</p>
       ) : (
         <ul>
           {open.map((q) => (
@@ -106,6 +124,7 @@ export function ShopInbox({
               key={q.id}
               token={token}
               q={q}
+              language={language}
               onDone={() => {
                 setOpen((all) => all.filter((x) => x.id !== q.id));
                 setAnswered((n) => n + 1);
@@ -116,11 +135,13 @@ export function ShopInbox({
       )}
       {telegram ? (
         <div className="mt-2">
-          <FormError message={error} />
+          <FormError message={error && w(error)} />
           <button className="button" disabled={busy} onClick={() => void linkTelegram()} type="button">
-            Get new questions on Telegram
+            {w('Get new questions on Telegram')}
           </button>
-          <p className="mt-1 text-sm text-[#6A7180]">Opens Telegram; press Start. Send /stop there to turn it off.</p>
+          <p className="mt-1 text-sm text-[#6A7180]">
+            {w('Opens Telegram; press Start. Send /stop there to turn it off.')}
+          </p>
         </div>
       ) : null}
     </section>
