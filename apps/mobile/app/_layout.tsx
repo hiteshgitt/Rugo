@@ -2,11 +2,23 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from '../src/auth';
+import { LanguageProvider, useI18n } from '../src/i18n';
 import { theme } from '../src/theme';
 
 export default function RootLayout() {
   return (
     <AuthProvider>
+      <LanguageProvider>
+        <Screens />
+      </LanguageProvider>
+    </AuthProvider>
+  );
+}
+
+function Screens() {
+  const { t } = useI18n();
+  return (
+    <>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -20,15 +32,15 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="home" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        <Stack.Screen name="requests/index" options={{ title: 'My requests' }} />
-        <Stack.Screen name="requests/[id]" options={{ title: 'Request' }} />
-        <Stack.Screen name="profile" options={{ title: 'My details' }} />
-        <Stack.Screen name="talk" options={{ title: 'Talk to Rugo' }} />
-        <Stack.Screen name="updates" options={{ title: 'Updates' }} />
-        <Stack.Screen name="bill" options={{ title: 'Share a bill' }} />
-        <Stack.Screen name="list" options={{ title: 'Shopping list' }} />
+        <Stack.Screen name="requests/index" options={{ title: t('My requests') }} />
+        <Stack.Screen name="requests/[id]" options={{ title: t('Request') }} />
+        <Stack.Screen name="profile" options={{ title: t('My details') }} />
+        <Stack.Screen name="talk" options={{ title: t('Talk to Rugo') }} />
+        <Stack.Screen name="updates" options={{ title: t('Updates') }} />
+        <Stack.Screen name="bill" options={{ title: t('Share a bill') }} />
+        <Stack.Screen name="list" options={{ title: t('Shopping list') }} />
       </Stack>
-    </AuthProvider>
+    </>
   );
 }
 

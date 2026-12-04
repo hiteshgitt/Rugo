@@ -5,10 +5,12 @@ import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { api, ApiError, type Update } from '../src/api';
 import { theme } from '../src/theme';
 import { Backdrop, Card, ErrorText, Muted, styles } from '../src/ui';
+import { useI18n } from '../src/i18n';
 import { markSeen, updateLook } from '../src/updates';
 
 /** Every update about the customer's requests, newest first. Opening this marks them read. */
 export default function Updates() {
+  const { t, locale } = useI18n();
   const [items, setItems] = useState<Update[] | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -20,7 +22,7 @@ export default function Updates() {
       setItems(list);
       await markSeen(list);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load updates');
+      setError(e instanceof ApiError ? e.message : t('Could not load updates'));
     }
   }, []);
   useFocusEffect(
@@ -49,8 +51,8 @@ export default function Updates() {
         ListEmptyComponent={
           items ? (
             <Card>
-              <Text style={styles.heading}>No updates yet</Text>
-              <Muted>When something happens with your request, you will see it here.</Muted>
+              <Text style={styles.heading}>{t('No updates yet')}</Text>
+              <Muted>{t('When something happens with your request, you will see it here.')}</Muted>
             </Card>
           ) : undefined
         }
@@ -72,7 +74,7 @@ export default function Updates() {
                   <Text style={styles.heading}>{item.title}</Text>
                   {item.detail ? <Text style={styles.body}>{item.detail}</Text> : null}
                   <Muted>
-                    {item.reference} · {new Date(item.at).toLocaleString('en-IN')}
+                    {item.reference} · {new Date(item.at).toLocaleString(locale)}
                   </Muted>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={theme.muted} />

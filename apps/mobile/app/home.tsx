@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { api, type RequestSummary, type Update } from '../src/api';
+import { useI18n } from '../src/i18n';
 import { lastSeen, unread, updateLook } from '../src/updates';
 import { Orb } from '../src/orb';
 import { theme } from '../src/theme';
@@ -12,7 +13,12 @@ import { Backdrop, isOpen, stateLabel, styles } from '../src/ui';
 const supportPhone = (Constants.expoConfig?.extra?.supportPhone as string | undefined) ?? '';
 
 /** One tap starts a call that already knows what the customer wants. */
-const QUICK_ASKS: { icon: ComponentProps<typeof Ionicons>['name']; label: string; ask?: string; to?: '/bill' | '/list' }[] = [
+const QUICK_ASKS: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  ask?: string;
+  to?: '/bill' | '/list';
+}[] = [
   { icon: 'snow-outline', label: 'AC repair', ask: 'My AC needs repair or servicing' },
   { icon: 'basket-outline', label: 'Kirana near me', ask: 'Find a kirana shop near me' },
   { icon: 'water-outline', label: 'Plumber near me', ask: 'Find a plumber near me' },
@@ -24,9 +30,10 @@ const QUICK_ASKS: { icon: ComponentProps<typeof Ionicons>['name']; label: string
   { icon: 'time-outline', label: 'Track my request' },
 ];
 
-function greeting(name: string | null) {
+function greeting(name: string | null, english: boolean) {
   const first = name?.trim().split(/\s+/)[0];
-  return first ? `Namaskar, ${first}` : 'Namaskar';
+  const hello = english ? 'Namaskar' : 'नमस्कार';
+  return first ? `${hello}, ${first}` : hello;
 }
 
 function Chip({
@@ -64,6 +71,7 @@ function Chip({
 }
 
 export default function Home() {
+  const { t, language } = useI18n();
   const [name, setName] = useState<string | null>(null);
   const [active, setActive] = useState<RequestSummary | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -149,7 +157,7 @@ export default function Home() {
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={unreadCount ? `Updates, ${unreadCount} new` : 'Updates'}
+            accessibilityLabel={unreadCount ? t('Updates, {n} new', { n: unreadCount }) : t('Updates')}
             hitSlop={12}
             onPress={() => router.push('/updates')}
             style={{ marginRight: 14 }}
@@ -176,7 +184,7 @@ export default function Home() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="My details"
+            accessibilityLabel={t('My details')}
             hitSlop={12}
             onPress={() => router.push('/profile')}
           >
@@ -185,26 +193,24 @@ export default function Home() {
         </View>
         <View style={{ alignItems: 'center', marginTop: 24 }}>
           <Orb size={250} />
-          <Text style={[styles.serif, { marginTop: 18 }]}>{greeting(name)},</Text>
+          <Text style={[styles.serif, { marginTop: 18 }]}>{greeting(name, language === 'en')},</Text>
           <Text style={{ fontSize: 26, fontWeight: '700', color: theme.ink, textAlign: 'center' }}>
-            How can Rugo help today?
+            {t('How can Rugo help today?')}
           </Text>
           <Text style={[styles.muted, { textAlign: 'center', marginTop: 8, maxWidth: 300 }]}>
-            Tell Rugo about your AC in Marathi, Hindi or English. A person at Rugo arranges the visit.
+            {t('Ask in Marathi, Hindi or English: repairs, shops nearby, prices, hotels and more.')}
           </Text>
         </View>
         <View style={{ marginTop: 26, gap: 10 }}>
-          <Text style={[styles.muted, { textAlign: 'center' }]}>Tap to ask Rugo</Text>
+          <Text style={[styles.muted, { textAlign: 'center' }]}>{t('Tap to ask Rugo')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
             {QUICK_ASKS.map((q) => (
               <Chip
                 key={q.label}
                 icon={q.icon}
-                label={q.label}
+                label={t(q.label)}
                 onPress={() =>
-                  q.ask
-                    ? router.push({ pathname: '/talk', params: { ask: q.ask } })
-                    : router.push(q.to ?? '/requests')
+                  q.ask ? router.push({ pathname: '/talk', params: { ask: q.ask } }) : router.push(q.to ?? '/requests')
                 }
               />
             ))}
@@ -219,8 +225,8 @@ export default function Home() {
             <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: theme.orb.violet }} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.heading}>{stateLabel(active.state)}</Text>
-                <Text style={styles.muted}>AC request {active.reference}</Text>
+                <Text style={styles.heading}>{t(stateLabel(active.state))}</Text>
+                <Text style={styles.muted}>{t('AC request {reference}', { reference: active.reference })}</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={theme.muted} />
             </View>
@@ -233,13 +239,13 @@ export default function Home() {
       <View style={{ paddingHorizontal: 18, paddingBottom: 10, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
           <Ionicons name="headset-outline" size={15} color={theme.muted} />
-          <Text style={[styles.muted, { fontSize: 13 }]}>Use headphones for the clearest call</Text>
+          <Text style={[styles.muted, { fontSize: 13 }]}>{t('Use headphones for the clearest call')}</Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          <Chip icon="list-outline" label="My requests" onPress={() => router.push('/requests')} />
-          <Chip icon="create-outline" label="My details" onPress={() => router.push('/profile')} />
+          <Chip icon="list-outline" label={t('My requests')} onPress={() => router.push('/requests')} />
+          <Chip icon="create-outline" label={t('My details')} onPress={() => router.push('/profile')} />
           {supportPhone ? (
-            <Chip icon="call-outline" label="Call" onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
+            <Chip icon="call-outline" label={t('Call')} onPress={() => void Linking.openURL(`tel:${supportPhone}`)} />
           ) : null}
         </View>
         <Pressable
@@ -265,7 +271,7 @@ export default function Home() {
             pressed && { opacity: 0.85 },
           ]}
         >
-          <Text style={{ flex: 1, fontSize: 16, color: theme.muted }}>Talk to Rugo…</Text>
+          <Text style={{ flex: 1, fontSize: 16, color: theme.muted }}>{t('Talk to Rugo…')}</Text>
           <View
             style={{
               width: 52,

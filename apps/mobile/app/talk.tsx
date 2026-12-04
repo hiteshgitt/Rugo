@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { api, API_URL, ApiError } from '../src/api';
 import { currentPlace, type Place } from '../src/place';
+import { useI18n } from '../src/i18n';
 import { Button, Muted, styles } from '../src/ui';
 
 interface WebViewHandle {
@@ -19,6 +20,7 @@ const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebVi
  */
 export default function Talk() {
   const view = useRef<WebViewHandle>(null);
+  const { t, language } = useI18n();
   /** A quick ask from the home screen, e.g. "Kirana near me". */
   const { ask } = useLocalSearchParams<{ ask?: string }>();
   const [mic, setMic] = useState<'asking' | 'granted' | 'denied'>('asking');
@@ -57,7 +59,7 @@ export default function Talk() {
       place.current = currentPlace();
       reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined);
     } catch (e) {
-      reply = { error: e instanceof ApiError ? e.message : 'Could not start the call' };
+      reply = { error: e instanceof ApiError ? e.message : t('Could not start the call') };
     }
     view.current?.injectJavaScript(`window.__rugoTicket && window.__rugoTicket(${JSON.stringify(reply)}); true;`);
   }
@@ -71,18 +73,19 @@ export default function Talk() {
   if (mic === 'denied')
     return (
       <View style={[styles.screen, styles.content]}>
-        <Text style={styles.heading}>Microphone needed</Text>
+        <Text style={styles.heading}>{t('Microphone needed')}</Text>
         <Muted>
-          To talk to Rugo, allow the microphone in your phone's settings. Choose “While using the app” so you are not
-          asked every time.
+          {t(
+            'To talk to Rugo, allow the microphone in your phone’s settings. Choose “While using the app” so you are not asked every time.',
+          )}
         </Muted>
-        <Button title="Open settings" onPress={() => void Linking.openSettings()} />
+        <Button title={t('Open settings')} onPress={() => void Linking.openSettings()} />
       </View>
     );
   return (
     <Web
       ref={view}
-      source={{ uri: `${API_URL}/talk?start=1` }}
+      source={{ uri: `${API_URL}/talk?start=1&lang=${language}` }}
       onMessage={(e) => void onMessage(e)}
       originWhitelist={[API_URL]}
       mediaPlaybackRequiresUserAction={false}

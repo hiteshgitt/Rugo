@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { api, ApiError, type PrivacyRequestSummary, type Profile } from '../src/api';
 import { useAuth } from '../src/auth';
+import { useI18n } from '../src/i18n';
 import { Backdrop, Button, Card, ErrorText, Field, Muted, styles } from '../src/ui';
 import { theme } from '../src/theme';
 
@@ -14,6 +15,7 @@ const LANGUAGES = [
 
 export default function ProfileScreen() {
   const { signOut } = useAuth();
+  const { t, setLanguage: showIn } = useI18n();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
@@ -38,7 +40,7 @@ export default function ProfileScreen() {
     try {
       setProfile(await api.setConsent(purpose, granted));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save your choice. Try again.');
+      setError(e instanceof ApiError ? e.message : t('Could not save your choice. Try again.'));
     }
   }
 
@@ -47,10 +49,10 @@ export default function ProfileScreen() {
     setError('');
     try {
       const data = await api.exportData();
-      await Share.share({ title: 'My Rugo data', message: JSON.stringify(data, null, 2) });
+      await Share.share({ title: t('My Rugo data'), message: JSON.stringify(data, null, 2) });
       setPrivacy(await api.privacyRequests());
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not get your data. Try again.');
+      setError(e instanceof ApiError ? e.message : t('Could not get your data. Try again.'));
     } finally {
       setPrivacyBusy(null);
     }
@@ -58,12 +60,12 @@ export default function ProfileScreen() {
 
   function askToDelete() {
     Alert.alert(
-      'Delete your account?',
-      'Rugo will delete your details and request history once nothing is still in progress. This cannot be undone.',
+      t('Delete your account?'),
+      t('Rugo will delete your details and request history once nothing is still in progress. This cannot be undone.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: t('Delete'),
           style: 'destructive',
           onPress: async () => {
             setPrivacyBusy('erase');
@@ -72,7 +74,7 @@ export default function ProfileScreen() {
               await api.requestErasure();
               setPrivacy(await api.privacyRequests());
             } catch (e) {
-              setError(e instanceof ApiError ? e.message : 'Could not send your request. Try again.');
+              setError(e instanceof ApiError ? e.message : t('Could not send your request. Try again.'));
             } finally {
               setPrivacyBusy(null);
             }
@@ -92,7 +94,7 @@ export default function ProfileScreen() {
         setPinCode(p.pinCode ?? '');
         setLanguage(p.preferredLanguage);
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not load your details'));
+      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : t('Could not load your details')));
   }, []);
 
   async function save() {
@@ -107,9 +109,10 @@ export default function ProfileScreen() {
         preferredLanguage: language,
       });
       setProfile(p);
-      setMessage('Saved');
+      showIn(p.preferredLanguage);
+      setMessage(t('Saved'));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save. Check the PIN code has 6 digits.');
+      setError(e instanceof ApiError ? e.message : t('Could not save. Check the PIN code has 6 digits.'));
     } finally {
       setBusy(false);
     }
@@ -121,23 +124,23 @@ export default function ProfileScreen() {
         {profile && (
           <>
             <Card>
-              <Text style={styles.heading}>Mobile number</Text>
+              <Text style={styles.heading}>{t('Mobile number')}</Text>
               {profile.phones.map((p) => (
                 <Text key={p.number} style={styles.body}>
-                  {p.number} {p.verified ? '(verified)' : ''}
+                  {p.number} {p.verified ? t('(verified)') : ''}
                 </Text>
               ))}
             </Card>
-            <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={120} />
-            <Field label="City" value={city} onChangeText={setCity} maxLength={80} />
+            <Field label={t('Name')} value={name} onChangeText={setName} autoComplete="name" maxLength={120} />
+            <Field label={t('City')} value={city} onChangeText={setCity} maxLength={80} />
             <Field
-              label="PIN code"
+              label={t('PIN code')}
               value={pinCode}
               onChangeText={(t) => setPinCode(t.replace(/\D/g, '').slice(0, 6))}
               keyboardType="number-pad"
               maxLength={6}
             />
-            <Text style={styles.label}>Language for calls and messages</Text>
+            <Text style={styles.label}>{t('Language for the app, calls and messages')}</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               {LANGUAGES.map((l) => (
                 <View key={l.code} style={{ flexGrow: 1 }}>
@@ -151,10 +154,12 @@ export default function ProfileScreen() {
             </View>
             <ErrorText>{error}</ErrorText>
             {message ? <Muted>{message}</Muted> : null}
-            <Button title="Save" onPress={save} busy={busy} />
+            <Button title={t('Save')} onPress={save} busy={busy} />
             <Card>
-              <Text style={styles.heading}>Your privacy</Text>
-              <Muted>Rugo keeps what you share to arrange services. You can take a copy or ask us to delete it.</Muted>
+              <Text style={styles.heading}>{t('Your privacy')}</Text>
+              <Muted>
+                {t('Rugo keeps what you share to arrange services. You can take a copy or ask us to delete it.')}
+              </Muted>
               {(
                 [
                   ['provider_contact', 'Let Rugo contact service providers for me', 'Needed to arrange a visit.'],
@@ -163,11 +168,11 @@ export default function ProfileScreen() {
               ).map(([purpose, label, hint]) => (
                 <View key={purpose} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.body}>{label}</Text>
-                    <Muted>{hint}</Muted>
+                    <Text style={styles.body}>{t(label)}</Text>
+                    <Muted>{t(hint)}</Muted>
                   </View>
                   <Switch
-                    accessibilityLabel={label}
+                    accessibilityLabel={t(label)}
                     value={profile.consents[purpose] === 'granted'}
                     onValueChange={(v) => void toggle(purpose, v)}
                     trackColor={{ true: theme.accent[0], false: '#c9ced6' }}
@@ -176,7 +181,7 @@ export default function ProfileScreen() {
               ))}
               <View style={{ height: 6 }} />
               <Button
-                title="Download my data"
+                title={t('Download my data')}
                 kind="quiet"
                 icon="download-outline"
                 onPress={() => void download()}
@@ -184,10 +189,10 @@ export default function ProfileScreen() {
               />
               <View style={{ height: 8 }} />
               {deletionPending ? (
-                <Muted>Deletion requested. Rugo will confirm once it is done.</Muted>
+                <Muted>{t('Deletion requested. Rugo will confirm once it is done.')}</Muted>
               ) : (
                 <Button
-                  title="Delete my account"
+                  title={t('Delete my account')}
                   kind="quiet"
                   icon="trash-outline"
                   onPress={askToDelete}
@@ -195,9 +200,9 @@ export default function ProfileScreen() {
                 />
               )}
             </Card>
-            <Button title="Home" kind="quiet" onPress={() => router.replace('/home')} />
+            <Button title={t('Home')} kind="quiet" onPress={() => router.replace('/home')} />
             <Button
-              title="Sign out"
+              title={t('Sign out')}
               kind="quiet"
               onPress={async () => {
                 await signOut();

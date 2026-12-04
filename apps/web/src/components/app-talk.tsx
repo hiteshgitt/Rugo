@@ -7,6 +7,7 @@ import { PlaceCards } from './place-cards';
 import { BasketCard } from './basket-card';
 import { PriceCard } from './price-card';
 import { StaysCard } from './stays-card';
+import { talkWords } from './talk-strings';
 
 declare global {
   interface Window {
@@ -33,8 +34,9 @@ function appTicket(): Promise<Ticket> {
 const SHOWN = ['customerName', 'applianceType', 'issue', 'locality', 'pinCode', 'preferredTime'];
 
 /** The customer's Talk to Rugo screen inside the app: the orb follows whoever is speaking. */
-export function AppTalk() {
-  const { lines, draft, places, reviews, asked, prices, basket, stays, status, levels, level, call, hangUp } = useLiveCall(appTicket);
+export function AppTalk({ lang }: { lang: 'en' | 'hi' | 'mr' }) {
+  const { lines, draft, places, reviews, asked, prices, basket, stays, status, levels, level, call, hangUp } =
+    useLiveCall(appTicket);
   const [speaker, setSpeaker] = useState<'caller' | 'rugo' | null>(null);
   const started = useRef(false);
 
@@ -54,41 +56,52 @@ export function AppTalk() {
     return () => clearInterval(timer);
   }, [levels]);
 
+  const w = talkWords(lang);
   const lastRugo = [...lines].reverse().find((l) => l.who === 'Rugo');
   const lastCaller = [...lines].reverse().find((l) => l.who === 'Caller');
   const note = lines.at(-1)?.who === 'Note' ? lines.at(-1) : undefined;
   const onCall = status === 'on-call' || status === 'connecting';
   const headline =
     status === 'connecting'
-      ? 'Connecting…'
+      ? w('Connecting…')
       : status === 'on-call'
         ? speaker === 'rugo'
-          ? 'Rugo is speaking'
-          : 'Listening…'
+          ? w('Rugo is speaking')
+          : w('Listening…')
         : status === 'ended'
-          ? 'Call ended'
-          : 'Tap to talk to Rugo';
+          ? w('Call ended')
+          : w('Tap to talk to Rugo');
 
   return (
     <div className="flex min-h-dvh flex-col items-center bg-[linear-gradient(180deg,#B9C7D4_0%,#CBD6D8_50%,#DDE4DD_100%)] px-6 pb-8 pt-6 text-[#22252E]">
       <div className="mt-6">
         <OrbCanvas size={250} level={level} />
       </div>
-      {status === 'idle' ? <p className="mt-4 font-serif text-3xl text-[#3C4150]">Namaskar,</p> : null}
+      {status === 'idle' ? (
+        <p className="mt-4 font-serif text-3xl text-[#3C4150]">
+          {lang === 'hi' || lang === 'mr' ? 'नमस्कार,' : 'Namaskar,'}
+        </p>
+      ) : null}
       <p
         className={`text-center text-2xl font-semibold ${status === 'idle' ? '' : 'mt-4'}`}
         role="status"
         aria-live="polite"
       >
-        {status === 'idle' ? 'How can Rugo help today?' : headline}
+        {status === 'idle' ? w('How can Rugo help today?') : headline}
       </p>
       <div className="mt-4 min-h-28 w-full max-w-sm space-y-3 text-center">
         {lastRugo ? <p className="font-serif text-lg leading-snug text-[#3C4150]">{lastRugo.text}</p> : null}
-        {lastCaller ? <p className="text-sm text-[#6A7180]">You: {lastCaller.text}</p> : null}
+        {lastCaller ? (
+          <p className="text-sm text-[#6A7180]">
+            {w('You:')} {lastCaller.text}
+          </p>
+        ) : null}
         {note ? <p className="text-sm text-[#6A7180]">{note.text}</p> : null}
         {status === 'idle' ? (
           <p className="text-[#6A7180]">
-            Speak in Marathi, Hindi or English. Rugo notes your AC problem, then a person arranges the visit.
+            {w(
+              'Speak in Marathi, Hindi or English. Rugo can find shops and services nearby, compare prices, and pass your request to a person at Rugo.',
+            )}
           </p>
         ) : null}
       </div>
@@ -111,7 +124,7 @@ export function AppTalk() {
         <button
           type="button"
           onClick={() => (onCall ? hangUp() : void call(false))}
-          aria-label={onCall ? 'End call' : 'Start talking to Rugo'}
+          aria-label={onCall ? w('End call') : w('Start talking to Rugo')}
           className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-[0_12px_30px_rgba(59,60,156,0.28)] transition active:scale-95 ${
             onCall ? 'bg-[#C2453C]' : 'bg-[linear-gradient(135deg,#6E5CE8,#9A8BF7)]'
           }`}
@@ -127,7 +140,7 @@ export function AppTalk() {
           )}
         </button>
         <p className="mt-3 text-sm text-[#6A7180]">
-          {onCall ? 'Tap to end' : status === 'ended' ? 'Tap to talk again' : 'Tap to start'}
+          {onCall ? w('Tap to end') : status === 'ended' ? w('Tap to talk again') : w('Tap to start')}
         </p>
       </div>
     </div>
