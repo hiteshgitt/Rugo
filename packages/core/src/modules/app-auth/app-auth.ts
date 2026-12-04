@@ -18,6 +18,10 @@ const MAX_ATTEMPTS = 5;
 const CODES_PER_WINDOW = 3;
 const WINDOW_MS = 15 * 60_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+/** Codes one device (IP address) may ask for an hour, across all numbers: stops someone texting many numbers. */
+const CODES_PER_IP_HOUR = 10;
+/** Default ceiling on codes sent in a day, so a flood cannot run up the SMS bill. */
+const DEFAULT_CODES_PER_DAY = 300;
 /**
  * An unverified number from a past call is linked on first sign-in only if it is this recent: numbers are reissued
  * after deactivation, so an old match may belong to someone else. Older matches go to an operator to link.
@@ -76,6 +80,8 @@ export interface AppAuthOptions {
   testPhones?: { numbers: readonly string[]; code: string };
   /** Local development only: return the code in the response. */
   revealCodes?: boolean;
+  /** Most codes sent in 24 hours across everyone (default 300). */
+  codesPerDay?: number;
   now?: () => Date;
 }
 
@@ -160,7 +166,11 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
 
   return {
     /** Sends a code. Says nothing about whether the number has an account. */
-    async start(input: unknown): Promise<{ challengeId: string; expiresInSeconds: number; devCode?: string }> {
+    /** `ip`: the caller's address when the proxy in front supplies it; kept only as a keyed hash, for a day. */
+    async start(
+      input: unknown,
+      ip: string | null = null,
+    ): Promise<{ challengeId: string; expiresInSeconds: number; devCode?: string }> {
       const { phone: raw } = startSignInInput.parse(input);
       const phone = normalizeIndianMobile(raw);
       const isTest = testNumbers.has(phone);
@@ -170,6 +180,22 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       const { id } = await uow.run(async (repos) => {
         const recent = await repos.appAuth.countChallengesSince(phone, new Date(now().getTime() - WINDOW_MS));
         if (recent >= CODES_PER_WINDOW) throw new AppError('RATE_LIMITED', 'Too many codes; try again in 15 minutes');
+        // Test numbers send nothing, so they cost nothing and are not counted.
+        if (!isTest) {
+          const hourAgo = new Date(now().getTime() - 3_600_000);
+          if (
+            ip &&
+            !(await repos.limits.take(
+              `signin-ip:${createHmac('sha256', o.pepper).update(`ip:${ip}`).digest('hex')}`,
+              hourAgo,
+              CODES_PER_IP_HOUR,
+            ))
+          )
+            throw new AppError('RATE_LIMITED', 'Too many codes from this device; try again in an hour');
+          const dayAgo = new Date(now().getTime() - 86_400_000);
+          if (!(await repos.limits.take('signin-codes', dayAgo, o.codesPerDay ?? DEFAULT_CODES_PER_DAY)))
+            throw new AppError('UNAVAILABLE', 'Sign-in is busy right now; try again later');
+        }
         return repos.appAuth.createChallenge({
           phone,
           codeHash: `${salt}.${codeHash(salt, code)}`,

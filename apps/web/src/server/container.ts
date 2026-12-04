@@ -82,6 +82,7 @@ function build() {
       env.GEMINI_API_KEY ? createWebPrices({ apiKey: env.GEMINI_API_KEY, searchKey: env.TAVILY_API_KEY }) : null,
     ),
     reader ? reader.shoppingList : null,
+    uow,
   );
   return {
     shoppingLists,

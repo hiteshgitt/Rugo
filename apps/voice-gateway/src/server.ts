@@ -105,6 +105,15 @@ export function createGateway(o: GatewayOptions): Server {
   let active = 0;
   /** Accounts on a call now: one call each, so one account cannot fill every line or spend the model quota. */
   const onCall = new Set<string>();
+  /** Tickets already used, until they would have expired anyway: each ticket starts one call only. */
+  const usedTickets = new Map<string, number>();
+  const firstUse = (ticket: string): boolean => {
+    const now = Date.now();
+    for (const [t, until] of usedTickets) if (until < now) usedTickets.delete(t);
+    if (usedTickets.has(ticket)) return false;
+    usedTickets.set(ticket, now + 2 * 60_000);
+    return true;
+  };
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const server = createServer((req, res) => {
     const ok = req.url === '/health';
@@ -268,8 +277,9 @@ export function createGateway(o: GatewayOptions): Server {
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://gateway');
     if (url.pathname === '/live') {
-      const ticket = verifyCallTicket(o.ticketSecret, url.searchParams.get('ticket') ?? '');
-      if (req.headers.origin === o.origin && ticket)
+      const raw = url.searchParams.get('ticket') ?? '';
+      const ticket = verifyCallTicket(o.ticketSecret, raw);
+      if (req.headers.origin === o.origin && ticket && firstUse(raw))
         return wss.handleUpgrade(req, socket, head, (ws) => browserCall(ws, ticket));
     } else if (url.pathname === '/phone/exotel' && basicAuthOk(req, o.exotelSecret)) {
       return wss.handleUpgrade(req, socket, head, (ws) => exotelCall(ws));

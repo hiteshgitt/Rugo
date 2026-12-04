@@ -50,9 +50,16 @@ export interface ShopLink {
 export interface PriceReaderPort {
   (
     kind: 'bill' | 'list',
-    source: { text: string } | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } },
+    source:
+      | { text: string }
+      | { image: { mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; base64: string } },
     signal?: AbortSignal,
-  ): Promise<{ shop: string | null; area: string | null; date: string | null; items: { item: string; priceInr: number }[] }>;
+  ): Promise<{
+    shop: string | null;
+    area: string | null;
+    date: string | null;
+    items: { item: string; priceInr: number }[];
+  }>;
 }
 
 export interface PriceRepository {
@@ -68,7 +75,13 @@ export interface PriceRepository {
   /** How many prices a shop link or a customer added since the date. */
   countSince(by: { shopLinkId: string } | { customerId: string }, since: Date): Promise<number>;
   remove(id: string): Promise<boolean>;
-  addLink(link: { shop: string; area: string | null; pinCode: string; tokenHash: string; createdBy: string }): Promise<ShopLink>;
+  addLink(link: {
+    shop: string;
+    area: string | null;
+    pinCode: string;
+    tokenHash: string;
+    createdBy: string;
+  }): Promise<ShopLink>;
   /** A link that is not revoked. */
   liveLink(tokenHash: string): Promise<ShopLink | null>;
   links(): Promise<ShopLink[]>;
@@ -116,7 +129,10 @@ export const readPricesInput = z.union([
   z.strictObject({
     image: z.strictObject({
       mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
-      base64: z.string().regex(/^[A-Za-z0-9+/=]+$/).max(2_000_000),
+      base64: z
+        .string()
+        .regex(/^[A-Za-z0-9+/=]+$/)
+        .max(2_000_000),
     }),
   }),
 ]);
@@ -146,20 +162,13 @@ export function createPriceService(
   clock: () => Date = () => new Date(),
   reader: PriceReaderPort | null = null,
 ) {
-  // Reading uses the free Gemini quota: a few reads per person or link per hour (one web process in the demo).
-  const reads = new Map<string, number[]>();
-  const allowRead = (key: string) => {
-    const now = clock().getTime();
-    const recent = (reads.get(key) ?? []).filter((t) => t > now - 3_600_000);
-    if (recent.length >= 10) return false;
-    reads.set(key, [...recent, now]);
-    if (reads.size > 5_000) reads.clear();
-    return true;
-  };
+  // Reading uses the free Gemini quota: 10 reads per person or link an hour, counted in the database.
+  const allowRead = (key: string) =>
+    uow.run((repos) => repos.limits.take(`price-read:${key}`, new Date(clock().getTime() - 3_600_000), 10));
   const read = async (key: string, kind: 'bill' | 'list', input: unknown) => {
     if (!reader) throw new AppError('UNAVAILABLE', 'Reading prices is not switched on');
     const source = readPricesInput.parse(input);
-    if (!allowRead(key)) throw new AppError('RATE_LIMITED', 'Too many in a short time. Try again in an hour.');
+    if (!(await allowRead(key))) throw new AppError('RATE_LIMITED', 'Too many in a short time. Try again in an hour.');
     try {
       return await reader(kind, source, AbortSignal.timeout(30_000));
     } catch {

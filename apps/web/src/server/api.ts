@@ -57,6 +57,16 @@ async function readText(request: Request, maxBytes = MAX_BODY_BYTES): Promise<st
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/**
+ * The caller's IP, only when a proxy in front sets a header for it that clients cannot fake (`CLIENT_IP_HEADER`).
+ * Null otherwise: limits keyed on it are then skipped rather than trusting a header anyone can send.
+ */
+export function clientIp(request: Request): string | null {
+  const header = container().env.CLIENT_IP_HEADER;
+  const value = header ? request.headers.get(header)?.trim() : null;
+  return value && /^[0-9a-fA-F:.]{3,45}$/.test(value) ? value : null;
+}
+
 /** `maxBytes`: only routes that take a photo raise the 64 KB limit. */
 export async function readJson<T>(request: Request, schema: z.ZodType<T>, maxBytes?: number): Promise<T> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {

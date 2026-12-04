@@ -26,9 +26,15 @@ An internal pass before the independent review the pilot needs. It does not repl
 
 ## Before real customers
 
-1. **SMS cost abuse**: sign-in codes are limited per number, not per device or IP. Once a real SMS sender is connected, add a per-IP limit (using `CLIENT_IP_HEADER`) and a daily cap on codes sent.
-2. **Remove `APP_TEST_PHONES`** from any deployment real customers use.
-3. **In-memory limits** (list and bill reads, list comparisons) reset when the web app restarts and are per instance. Move them to the database before running more than one instance.
-4. **Call tickets** can be reused for their one minute. Low risk now that each account has one call at a time; make them single-use when moving off one server.
-5. **Mobile `minimatch` advisory** (moderate, build tooling) goes away with the next Expo SDK update.
-6. The independent review should cover the voice gateway and the prompt-injection surface (web search text reaches Gemini; its answers are held to a schema and prices must appear in the page text).
+Done since the review:
+
+- **Sign-in codes**: at most 10 an hour from one device (keyed hash of its address, kept a day; needs `CLIENT_IP_HEADER`) and 300 a day in total (`codesPerDay`). Test numbers are not counted.
+- **Limits in the database** (`rate_hits`): photo and list reads and list comparisons now hold across restarts and instances. Purged after a day.
+- **Call tickets** start one call only (the gateway remembers used tickets until they expire; per gateway instance).
+
+Still open:
+
+1. **Remove `APP_TEST_PHONES`** from any deployment real customers use.
+2. **Mobile `minimatch` advisory** (moderate, build tooling) goes away with the next Expo SDK update.
+3. The independent review should cover the voice gateway and the prompt-injection surface (web search text reaches Gemini; its answers are held to a schema and prices must appear in the page text).
+4. With more than one gateway instance, used tickets and the one-call-per-account rule need a shared store.

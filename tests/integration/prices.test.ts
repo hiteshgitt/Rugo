@@ -63,21 +63,24 @@ describe('price comparison', () => {
   it('searches online once, then answers from the price book for three days', async () => {
     const what = item();
     let searches = 0;
-    const web: WebPriceSearch = Object.assign(async () => {
-      searches += 1;
-      return {
-        offers: ['amazon.in', 'croma.com', 'flipkart.com'].map((seller, i) => ({
-          seller,
-          title: what,
-          priceInr: 1000 + i,
-          url: `https://example.test/${seller}`,
-          note: null,
-          match: 'same' as const,
-        })),
-        searches: ['q'],
-        checkedAt: new Date().toISOString(),
-      };
-    }, { basket: async () => [] });
+    const web: WebPriceSearch = Object.assign(
+      async () => {
+        searches += 1;
+        return {
+          offers: ['amazon.in', 'croma.com', 'flipkart.com'].map((seller, i) => ({
+            seller,
+            title: what,
+            priceInr: 1000 + i,
+            url: `https://example.test/${seller}`,
+            note: null,
+            match: 'same' as const,
+          })),
+          searches: ['q'],
+          checkedAt: new Date().toISOString(),
+        };
+      },
+      { basket: async () => [] },
+    );
     const compare = createPriceComparer(prices, web);
     expect((await compare(what, null)).online_status).toBe('ok');
     const again = await compare(what, null);
@@ -95,7 +98,11 @@ describe('price comparison', () => {
     const read = vi.fn(async () => ({ shop: null, area: null, date: null, items: [{ item: 'x', priceInr: 5 }] }));
     const service = createPriceService(uow, undefined, read);
     const what = item();
-    const { link, token } = await service.createShopLink(staff, { shop: 'Sai Kirana', area: 'Baner', pinCode: '411045' });
+    const { link, token } = await service.createShopLink(staff, {
+      shop: 'Sai Kirana',
+      area: 'Baner',
+      pinCode: '411045',
+    });
     expect(await service.shopForLink(token)).toEqual({ shop: 'Sai Kirana', area: 'Baner' });
     expect((await service.readShopList(token, { text: 'milk 68' })).items).toHaveLength(1);
     expect(read).toHaveBeenCalledWith('list', { text: 'milk 68' }, expect.anything());
@@ -104,7 +111,13 @@ describe('price comparison', () => {
 
     const near = await createPriceComparer(service, null)(what, '411057');
     expect(near.shops).toEqual([
-      { seller: 'Sai Kirana', priceInr: 69, when: expect.any(String), note: "Shop's own price list, Baner", from: 'listed' },
+      {
+        seller: 'Sai Kirana',
+        priceInr: 69,
+        when: expect.any(String),
+        note: "Shop's own price list, Baner",
+        from: 'listed',
+      },
     ]);
     expect((await service.shopLinks(staff)).find((l) => l.id === link.id)?.lastUsedAt).toBeInstanceOf(Date);
 
@@ -125,7 +138,13 @@ describe('price comparison', () => {
     const service = createPriceService(uow);
     const what = item();
     const today = new Date().toISOString().slice(0, 10);
-    const bill = { shop: 'Fresh Mart', area: 'Aundh', pinCode: '411007', date: today, items: [{ item: what, priceInr: 120 }] };
+    const bill = {
+      shop: 'Fresh Mart',
+      area: 'Aundh',
+      pinCode: '411007',
+      date: today,
+      items: [{ item: what, priceInr: 120 }],
+    };
     expect(await service.addBill(customer, bill)).toEqual({ added: 1 });
     expect((await createPriceComparer(service, null)(what, '411045')).shops[0]).toMatchObject({
       seller: 'Fresh Mart',
@@ -158,7 +177,7 @@ describe('price comparison', () => {
     expect(list.missing).toHaveLength(2);
   });
 
-  it('prices a grocery list: cheapest item by item, each store\'s total, shops nearby included', async () => {
+  it("prices a grocery list: cheapest item by item, each store's total, shops nearby included", async () => {
     const [milk, atta, salt] = [item(), item(), item()];
     await createPriceService(uow).recordOnline(salt, [
       { seller: 'jiomart.com', priceInr: 25, url: 'https://www.jiomart.com/salt', note: null },
@@ -200,9 +219,11 @@ describe('price comparison', () => {
 
   it("prices the app's shopping list for customers only, within hourly limits", async () => {
     const reader = vi.fn(async () => ({ items: [{ item: 'Tata salt 1 kg', qty: 2 }] }));
-    const lists = createShoppingLists(createBasketComparer(prices, null), reader);
+    const lists = createShoppingLists(createBasketComparer(prices, null), reader, uow);
     const customer = { actor: { type: 'customer' as const, id: randomUUID() }, requestId: 'x' };
-    expect(await lists.read(customer, { text: 'tata salt x2' })).toEqual({ items: [{ item: 'Tata salt 1 kg', qty: 2 }] });
+    expect(await lists.read(customer, { text: 'tata salt x2' })).toEqual({
+      items: [{ item: 'Tata salt 1 kg', qty: 2 }],
+    });
     const what = item();
     const result = await lists.compare(customer, { items: [{ item: what, qty: 3 }], pinCode: '411045' });
     expect(result.items).toEqual([{ item: what, qty: 3, cheapest: null, offers: 0 }]);

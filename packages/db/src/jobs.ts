@@ -65,6 +65,11 @@ export async function dispatchOutbox(pool: pg.Pool, boss: PgBoss, batch = 50): P
   }
 }
 
+/** Rate-limit records older than a day: no limit looks further back. */
+export async function purgeRateHits(pool: pg.Pool): Promise<number> {
+  return (await pool.query("delete from rate_hits where at < now() - interval '1 day'")).rowCount ?? 0;
+}
+
 export async function purgeExpiredIdempotencyKeys(pool: pg.Pool): Promise<number> {
   return (await pool.query('delete from idempotency_keys where expires_at < now()')).rowCount ?? 0;
 }

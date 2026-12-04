@@ -14,6 +14,7 @@ import {
   createJobs,
   dispatchOutbox,
   purgeExpiredIdempotencyKeys,
+  purgeRateHits,
   purgeSignInData,
   QUEUES,
   type DomainEventJob,
@@ -103,6 +104,10 @@ const loops = Promise.all([
   loop('idempotency purge', PURGE_MS, async () => {
     const count = await purgeExpiredIdempotencyKeys(pool);
     if (count) log.info({ count }, 'expired idempotency keys purged');
+  }),
+  loop('rate limit purge', PURGE_MS, async () => {
+    const count = await purgeRateHits(pool);
+    if (count) log.info({ count }, 'old rate limit records purged');
   }),
   loop('app sign-in purge', PURGE_MS, () => db.transaction((tx) => purgeSignInData(tx))),
 ]);
