@@ -90,6 +90,15 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   people may review it; customers are told and asked to cover their name and number. Is that enough under the DPDP
   Act, or must bill reading use the paid tier (no training use)? (c) Any rule on comparing a named shop's price
   with others (comparative advertising, Legal Metrology MRP rules)?
+- **Q31** Rugo's AI phoning businesses: when a customer asks (e.g. "ask these three hotels for tonight's rate"),
+  Rugo's AI would phone the business from a normal number, say first that it is Rugo's AI assistant calling for a
+  customer and that the call is noted, ask one question, and keep only the answer (no recording or transcript). It
+  never books, pays or gives the customer's details; calls only 9:30–20:30, at most once a day per business, and
+  never again once a business says so. (a) Is this a "commercial communication" under the TRAI rules (TCCCPR 2018 and
+  later amendments), and from which number series must it come (10-digit, 140, 1600)? Does DND matter for business
+  numbers? (b) Is the AI disclosure enough, or must the business consent before questions? (c) The business's voice
+  passes through Google Gemini (paid tier in production): any DPDP issue with a business owner's voice and words?
+  (d) Any issue keeping the business's answer and naming it to the customer ("Hotel Sunrise said ₹1,400")?
 
 ## Where drafts and software differ
 

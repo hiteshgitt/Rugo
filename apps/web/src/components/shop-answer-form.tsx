@@ -6,13 +6,34 @@ import { z } from 'zod';
 import { FormError } from './form-parts';
 import { useAction } from './use-action';
 
-/** What the business said, or that nobody could be reached. Goes to the caller's app. */
-export function ShopAnswerForm({ id }: { id: string }) {
+/** What Rugo's AI heard when it phoned the business (as the page passes it). */
+export interface AiAnswer {
+  outcome: 'answered' | 'no_answer' | 'wants_person' | 'do_not_call';
+  answer: string;
+  item: string | null;
+  priceInr: number | null;
+  at: string;
+  test: boolean;
+}
+
+const OUTCOME: Record<AiAnswer['outcome'], string> = {
+  answered: 'answered',
+  no_answer: 'got no answer',
+  wants_person: 'was asked for a person or a callback',
+  do_not_call: 'was asked not to call again (Rugo will not call them again)',
+};
+
+/**
+ * What the business said, or that nobody could be reached. Goes to the caller's app. When Rugo's AI phoned the
+ * business, its answer is filled in for a person to check and send.
+ */
+export function ShopAnswerForm({ id, ai }: { id: string; ai?: AiAnswer | null }) {
   const router = useRouter();
   const { run, busy, error } = useAction();
-  const [answer, setAnswer] = useState('');
-  const [item, setItem] = useState('');
-  const [price, setPrice] = useState('');
+  const heard = ai?.outcome === 'answered' ? ai : null;
+  const [answer, setAnswer] = useState(heard?.answer ?? '');
+  const [item, setItem] = useState(heard?.item ?? '');
+  const [price, setPrice] = useState(heard?.priceInr ? String(heard.priceInr) : '');
   async function send(status: 'answered' | 'unreachable') {
     const quoted = status === 'answered' && item.trim() && Number(price) > 0;
     const body = { status, answer, ...(quoted ? { price: { item: item.trim(), rupees: Number(price) } } : {}) };
@@ -20,6 +41,13 @@ export function ShopAnswerForm({ id }: { id: string }) {
   }
   return (
     <div className="mt-2">
+      {ai ? (
+        <p className="mb-2 rounded bg-ink/5 p-2 text-sm">
+          Rugo&apos;s AI {OUTCOME[ai.outcome]}
+          {ai.test ? ' (staff test, not a real call)' : ''}: {ai.answer || '—'}
+          {ai.priceInr ? ` · ₹${ai.priceInr}${ai.item ? ` for ${ai.item}` : ''}` : ''}. Check it, then send.
+        </p>
+      ) : null}
       <FormError message={error} />
       <label className="block">
         What they said

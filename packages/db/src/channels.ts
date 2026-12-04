@@ -1,6 +1,7 @@
 import type {
   Conversation,
   ConversationRepository,
+  AiAnswer,
   CallFound,
   Draft,
   HandoffReason,
@@ -11,7 +12,7 @@ import type {
   ShopQuestion,
   Turn,
 } from '@rugo/core';
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, ne, sql } from 'drizzle-orm';
 import * as s from './schema';
 import { one, type Tx } from './unit-of-work';
 
@@ -38,6 +39,7 @@ const toConversation = (row: typeof c.$inferSelect): Conversation => ({
 const toShopQuestion = (row: typeof s.shopQuestions.$inferSelect): ShopQuestion => ({
   ...row,
   status: row.status as ShopQuestion['status'],
+  aiAnswer: row.aiAnswer as AiAnswer | null,
 });
 
 export function conversationRepository(tx: Tx): ConversationRepository {
@@ -99,6 +101,24 @@ export function conversationRepository(tx: Tx): ConversationRepository {
       const [row] = await tx.select().from(s.shopQuestions).where(eq(s.shopQuestions.id, id)).for('update');
       return row ? toShopQuestion(row) : null;
     },
+    startAiCall: async (id, at) =>
+      void (await tx
+        .update(s.shopQuestions)
+        .set({ aiAttempts: sql`${s.shopQuestions.aiAttempts} + 1`, aiCalledAt: at })
+        .where(eq(s.shopQuestions.id, id))),
+    saveAiAnswer: async (id, answer) =>
+      void (await tx.update(s.shopQuestions).set({ aiAnswer: answer }).where(eq(s.shopQuestions.id, id))),
+    async aiCallsToPlace(placeId, since) {
+      const [row] = await tx
+        .select({ n: count() })
+        .from(s.shopQuestions)
+        .where(and(eq(s.shopQuestions.placeId, placeId), gte(s.shopQuestions.aiCalledAt, since)));
+      return row?.n ?? 0;
+    },
+    optedOut: async (placeId) =>
+      (await tx.select().from(s.businessOptOuts).where(eq(s.businessOptOuts.placeId, placeId))).length > 0,
+    optOut: async (placeId, shop) =>
+      void (await tx.insert(s.businessOptOuts).values({ placeId, shop }).onConflictDoNothing()),
     async answerShopQuestion(id, a) {
       await tx
         .update(s.shopQuestions)

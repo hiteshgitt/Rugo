@@ -7,6 +7,7 @@ import type { PlaceResult } from '@rugo/adapters';
 import { Chunker, resample } from './audio';
 import type { BasketComparison, PriceComparison, StaysFound } from '@rugo/core';
 import { Call, type CallDeps } from './call';
+import { BusinessCall, type BusinessCallDeps } from './business-call';
 
 /**
  * Voice gateway server. Two kinds of caller reach the same Call logic:
@@ -38,6 +39,9 @@ export interface GatewayOptions {
   ) => Promise<PriceComparison>;
   compareBasket?: (items: { item: string; qty: number }[], pinCode: string | null) => Promise<BasketComparison>;
   findStays?: (place: string, maxInr: number) => Promise<StaysFound>;
+  /** Rugo's AI phoning businesses; the staff test plays the business in the browser. */
+  businessCalls?: BusinessCallDeps['calls'];
+  openBusiness?: BusinessCallDeps['open'];
   log(level: 'info' | 'warn', message: string, detail?: Record<string, unknown>): void;
 }
 
@@ -134,8 +138,38 @@ export function createGateway(o: GatewayOptions): Server {
     return true;
   };
 
+  /** Staff test: the staff member answers as the business, and Rugo's AI asks them the customer's question. */
+  function businessTest(ws: WebSocket, ticket: Extract<CallTicket, { kind: 'business-test' }>): void {
+    if (!o.businessCalls || !o.openBusiness) return ws.close(1011, 'not available');
+    if (!track(ws)) return;
+    const ctx: RequestContext = {
+      actor: { type: 'staff', id: ticket.id, role: 'operator' },
+      requestId: randomUUID(),
+    };
+    const call = new BusinessCall({
+      calls: o.businessCalls,
+      ctx,
+      questionId: ticket.questionId,
+      test: true,
+      open: o.openBusiness,
+      client: {
+        audio: (pcm) => ws.readyState === ws.OPEN && ws.send(pcm, { binary: true }),
+        event: (e) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)),
+        close: () => ws.close(1000),
+      },
+      log: (m, d) => o.log('warn', m, { requestId: ctx.requestId, ...d }),
+    });
+    o.log('info', 'business call test started', { requestId: ctx.requestId });
+    ws.on('message', (data, binary) => {
+      if (binary) call.audio(Buffer.from(data as Buffer));
+      else if (String(data) === '{"type":"hangup"}') call.hangUp();
+    });
+    ws.on('close', () => call.hangUp());
+    void call.start();
+  }
+
   /** Browser audio: the staff voice test, or a signed-in customer in the app (their verified number is the caller). */
-  function browserCall(ws: WebSocket, ticket: CallTicket): void {
+  function browserCall(ws: WebSocket, ticket: Exclude<CallTicket, { kind: 'business-test' }>): void {
     const account = `${ticket.kind}:${ticket.id}`;
     if (onCall.has(account)) {
       ws.close(1008, 'already on a call');
@@ -280,7 +314,9 @@ export function createGateway(o: GatewayOptions): Server {
       const raw = url.searchParams.get('ticket') ?? '';
       const ticket = verifyCallTicket(o.ticketSecret, raw);
       if (req.headers.origin === o.origin && ticket && firstUse(raw))
-        return wss.handleUpgrade(req, socket, head, (ws) => browserCall(ws, ticket));
+        return wss.handleUpgrade(req, socket, head, (ws) =>
+          ticket.kind === 'business-test' ? businessTest(ws, ticket) : browserCall(ws, ticket),
+        );
     } else if (url.pathname === '/phone/exotel' && basicAuthOk(req, o.exotelSecret)) {
       return wss.handleUpgrade(req, socket, head, (ws) => exotelCall(ws));
     }

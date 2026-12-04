@@ -29,6 +29,8 @@ export interface CustomerExtras {
 }
 export type CallTicket =
   | { kind: 'staff'; id: string }
+  /** A staff member plays a business so Rugo's AI can phone "them" about one customer question. */
+  | { kind: 'business-test'; id: string; questionId: string }
   | {
       kind: 'customer';
       id: string;
@@ -51,6 +53,10 @@ function create(secret: string, body: Record<string, string>, now: number): stri
 
 export const createVoiceTicket = (secret: string, staffId: string, now = Date.now()): string =>
   create(secret, { kind: 'staff', staffId }, now);
+
+/** Staff test of Rugo's AI phoning a business: the staff member answers as the business. */
+export const createBusinessTestTicket = (secret: string, staffId: string, questionId: string, now = Date.now()) =>
+  create(secret, { kind: 'business-test', staffId, questionId }, now);
 
 /** Customer ticket. Extras let Rugo greet them by name and confirm where they are, instead of asking again. */
 export const createCustomerVoiceTicket = (
@@ -98,6 +104,8 @@ export function verifyCallTicket(secret: string, ticket: string, now = Date.now(
         recent: typeof t.recent === 'string' ? t.recent : null,
         ask: typeof t.ask === 'string' ? t.ask : null,
       };
+    if (t.kind === 'business-test' && typeof t.staffId === 'string' && typeof t.questionId === 'string')
+      return { kind: 'business-test', id: t.staffId, questionId: t.questionId };
     if ((t.kind === 'staff' || t.kind === undefined) && typeof t.staffId === 'string')
       return { kind: 'staff', id: t.staffId };
     return null;

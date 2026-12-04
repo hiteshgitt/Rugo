@@ -132,6 +132,21 @@ export interface ShopQuestion {
   answeredBy: string | null;
   createdAt: Date;
   answeredAt: Date | null;
+  /** What Rugo's AI heard when it phoned the business, waiting for staff to confirm. */
+  aiAnswer: AiAnswer | null;
+  aiAttempts: number;
+  aiCalledAt: Date | null;
+}
+
+/** The result of Rugo's AI phoning a business. */
+export interface AiAnswer {
+  outcome: 'answered' | 'no_answer' | 'wants_person' | 'do_not_call';
+  answer: string;
+  item: string | null;
+  priceInr: number | null;
+  at: string;
+  /** A staff member played the business in the voice test: not a real call. */
+  test: boolean;
 }
 
 export const shopQuestionInput = z.strictObject({
@@ -165,6 +180,13 @@ export interface ConversationRepository {
   /** Newest first. */
   shopQuestions(filter: { conversationIds?: string[]; open?: boolean }): Promise<ShopQuestion[]>;
   lockShopQuestion(id: string): Promise<ShopQuestion | null>;
+  /** Counts a real AI call to the business (not a staff test) and notes when it started. */
+  startAiCall(id: string, at: Date): Promise<void>;
+  saveAiAnswer(id: string, answer: AiAnswer): Promise<void>;
+  /** Real AI calls to this business since the date. */
+  aiCallsToPlace(placeId: string, since: Date): Promise<number>;
+  optedOut(placeId: string): Promise<boolean>;
+  optOut(placeId: string, shop: string): Promise<void>;
   answerShopQuestion(
     id: string,
     a: { status: 'answered' | 'unreachable'; answer: string | null; answeredBy: string },
