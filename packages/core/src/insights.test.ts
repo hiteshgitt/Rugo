@@ -31,6 +31,8 @@ const healthy: HealthSignals = {
   openSafetyCases: 0,
   privacyOldestDays: 0,
   workerSilentSeconds: 5,
+  questionsOpen: 0,
+  questionsLate: 0,
 };
 
 describe('metrics', () => {
@@ -79,8 +81,15 @@ describe('alerts', () => {
     ['follow_ups', { followUpsDue: 1 }],
     ['stale', { requestsStale: 1 }],
     ['privacy', { privacyOldestDays: 7 }],
+    ['questions', { questionsOpen: 1 }],
   ])('raise %s', (key, change) => expect(alertsFor({ ...healthy, ...change }).map((a) => a.key)).toEqual([key]));
 });
+
+it('raises an urgent alert when a question to a business waits over 30 minutes', () =>
+  expect(alertsFor({ ...healthy, questionsOpen: 2, questionsLate: 1 }).map((a) => [a.key, a.severity])).toEqual([
+    ['questions_late', 'urgent'],
+    ['questions', 'warning'],
+  ]));
 
 it('starts the day at midnight in India', () => {
   expect(startOfIstDay(new Date('2026-12-01T18:29:59Z')).toISOString()).toBe('2026-11-30T18:30:00.000Z');

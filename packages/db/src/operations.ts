@@ -291,7 +291,10 @@ export function insightRepository(tx: Tx): InsightRepository {
           (select count(*) from bookings where state = 'CONFIRMED' and appointment_end < ${now}::timestamptz) as follow_ups,
           (select count(*) from support_cases where state = 'OPEN' and category in ('safety','privacy')) as safety,
           (select coalesce(extract(epoch from ${now}::timestamptz - min(created_at)) / 86400, 0) from privacy_requests where state = 'OPEN') as privacy_days,
-          (select extract(epoch from ${now}::timestamptz - max(seen_at)) from worker_heartbeats) as worker_silent`);
+          (select extract(epoch from ${now}::timestamptz - max(seen_at)) from worker_heartbeats) as worker_silent,
+          (select count(*) from shop_questions where status = 'open') as questions_open,
+          (select count(*) from shop_questions where status = 'open'
+             and created_at < ${now}::timestamptz - interval '30 minutes') as questions_late`);
       const n = (key: string) => Number(h[key] ?? 0);
       const signals: HealthSignals = {
         outboxOldestSeconds: n('outbox_oldest'),
@@ -304,6 +307,8 @@ export function insightRepository(tx: Tx): InsightRepository {
         openSafetyCases: n('safety'),
         privacyOldestDays: n('privacy_days'),
         workerSilentSeconds: h.worker_silent === null ? null : n('worker_silent'),
+        questionsOpen: n('questions_open'),
+        questionsLate: n('questions_late'),
       };
       return signals;
     },
