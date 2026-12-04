@@ -60,6 +60,10 @@ answer in Rugo**. You get its private link once: share it on WhatsApp from your 
 questions about that business appear on its page; it answers there and the customer gets the answer straight away
 (prices go into the price book). The question still shows here, so call if the business is slow.
 
+Pick the shop's language (Marathi, Hindi or English) when you invite it: its page, the WhatsApp invitation and its
+Telegram messages use it, and the shop can switch on its page. The translations are drafts for a native speaker to
+check before the pilot.
+
 Shops can press **Get new questions on Telegram** on their page to be messaged by Rugo's shop bot (free). To switch it
 on, create a second bot with @BotFather (e.g. RugoShopsBot; not the alerts bot) and add to `/opt/rugo/app.env`:
 

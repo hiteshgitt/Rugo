@@ -103,7 +103,7 @@ describe('price comparison', () => {
       area: 'Baner',
       pinCode: '411045',
     });
-    expect(await service.shopForLink(token)).toEqual({ shop: 'Sai Kirana', area: 'Baner' });
+    expect(await service.shopForLink(token)).toEqual({ shop: 'Sai Kirana', area: 'Baner', language: 'en' });
     expect((await service.readShopList(token, { text: 'milk 68' })).items).toHaveLength(1);
     expect(read).toHaveBeenCalledWith('list', { text: 'milk 68' }, expect.anything());
     await expect(service.readShopList('nope', { text: 'milk 68' })).rejects.toMatchObject({ code: 'NOT_FOUND' });

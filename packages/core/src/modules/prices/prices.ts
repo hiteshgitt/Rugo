@@ -48,6 +48,8 @@ export interface ShopLink {
   placeId: string | null;
   /** The shop gets a Telegram message when a question arrives. */
   telegramLinked: boolean;
+  /** The language of its page and Telegram messages. */
+  language: 'mr' | 'hi' | 'en';
 }
 
 /** A customer question waiting on a shop that linked Telegram. */
@@ -57,6 +59,7 @@ export interface ShopNotification {
   chatId: string;
   shop: string;
   question: string;
+  language: 'mr' | 'hi' | 'en';
 }
 
 /** Reads items and prices from a photo or typed text (Gemini, in the adapters). */
@@ -95,6 +98,7 @@ export interface PriceRepository {
     tokenHash: string;
     createdBy: string;
     placeId: string | null;
+    language: 'mr' | 'hi' | 'en';
   }): Promise<ShopLink>;
   /** A link that is not revoked. */
   liveLink(tokenHash: string): Promise<ShopLink | null>;
@@ -103,7 +107,9 @@ export interface PriceRepository {
   setTelegramCode(linkId: string, codeHash: string): Promise<void>;
   /** Links the chat to the live link with this code, and uses the code up. Null if no such code. */
   linkTelegram(codeHash: string, chatId: string): Promise<ShopLink | null>;
-  unlinkTelegram(chatId: string): Promise<void>;
+  /** Returns the language of the shop(s) that chat belonged to, or null. */
+  unlinkTelegram(chatId: string): Promise<'mr' | 'hi' | 'en' | null>;
+  setLanguage(linkId: string, language: 'mr' | 'hi' | 'en'): Promise<void>;
   /** Open questions whose shop linked Telegram and was not told yet. */
   questionsToNotify(): Promise<ShopNotification[]>;
   markNotified(questionIds: string[], at: Date): Promise<void>;
@@ -130,6 +136,7 @@ export const shopLinkInput = z.strictObject({
     .string()
     .regex(/^[A-Za-z0-9_-]{8,300}$/)
     .optional(),
+  language: z.enum(['mr', 'hi', 'en']).default('en'),
 });
 const priceItems = (max: number) =>
   z
@@ -282,7 +289,7 @@ export function createPriceService(
     /** A private link for one shop to send its prices. The token is shown once. */
     async createShopLink(ctx: RequestContext, input: unknown) {
       assertCan(ctx.actor, 'request:write');
-      const { shop, area, pinCode, placeId } = shopLinkInput.parse(input);
+      const { shop, area, pinCode, placeId, language } = shopLinkInput.parse(input);
       const token = randomBytes(32).toString('base64url');
       return uow.run(async (repos) => {
         const link = await repos.prices.addLink({
@@ -292,6 +299,7 @@ export function createPriceService(
           tokenHash: hashToken(token),
           createdBy: ctx.actor.id,
           placeId: placeId ?? null,
+          language,
         });
         await audit(repos, ctx, 'shop_link.created', link.id);
         return { link, token };
@@ -313,7 +321,7 @@ export function createPriceService(
     shopForLink(token: string) {
       return uow.run(async (repos) => {
         const link = await repos.prices.liveLink(hashToken(token));
-        return link ? { shop: link.shop, area: link.area } : null;
+        return link ? { shop: link.shop, area: link.area, language: link.language } : null;
       });
     },
     async readShopList(token: string, input: unknown) {

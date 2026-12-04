@@ -1,0 +1,2 @@
+ALTER TABLE "shop_links" ADD COLUMN "language" text DEFAULT 'en' NOT NULL;--> statement-breakpoint
+ALTER TABLE "shop_links" ADD CONSTRAINT "shop_links_language" CHECK ("shop_links"."language" in ('mr','hi','en'));

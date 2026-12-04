@@ -17,6 +17,9 @@ export const shopAnswerFromLinkInput = z.strictObject({
     .optional(),
 });
 
+export const shopLanguageInput = z.strictObject({ language: z.enum(['mr', 'hi', 'en']) });
+type Language = z.infer<typeof shopLanguageInput>['language'];
+
 /** What a shop sees: the question and when it was asked. Never who asked. */
 export interface InboxQuestion {
   id: string;
@@ -108,11 +111,20 @@ export function createShopInbox(uow: UnitOfWork, clock: () => Date = () => new D
       return code;
     },
 
-    /** The bot received "/start <code>": link that chat to the shop. Returns the shop's name, or null. */
-    async linkTelegram(code: string, chatId: string): Promise<string | null> {
+    /** The bot received "/start <code>": link that chat to the shop. Returns the shop's name and language, or null. */
+    async linkTelegram(code: string, chatId: string): Promise<{ shop: string; language: Language } | null> {
       if (!/^[A-Za-z0-9_-]{16}$/.test(code)) return null;
       const link = await uow.run((repos) => repos.prices.linkTelegram(hashToken(code), chatId));
-      return link?.shop ?? null;
+      return link ? { shop: link.shop, language: link.language } : null;
+    },
+
+    /** The shop picks the language of its page and Telegram messages. */
+    async setLanguage(token: string, input: unknown): Promise<{ language: Language }> {
+      const { language } = shopLanguageInput.parse(input);
+      const link = await liveLink(token);
+      if (!link) throw new AppError('NOT_FOUND', 'This link is not available');
+      await uow.run((repos) => repos.prices.setLanguage(link.id, language));
+      return { language };
     },
     unlinkTelegram: (chatId: string) => uow.run((repos) => repos.prices.unlinkTelegram(chatId)),
 

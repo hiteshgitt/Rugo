@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { appUrl } from '../support/database';
+import { POST as setLanguage } from '../../apps/web/src/app/api/v1/shop-inbox/language/route';
 
 const { db, pool } = createDatabase(appUrl('rugo_test'), () => undefined);
 const uow = createUnitOfWork(db);
@@ -103,5 +104,55 @@ describe('shop inbox', () => {
     await bot.poll();
     const [link] = await db.select().from(schema.shopLinks).where(eq(schema.shopLinks.placeId, place));
     expect(link?.telegramChatId).toBeNull();
+  });
+
+  it("speaks the shop's language on its page and on Telegram, and the shop can change it", async () => {
+    const place = `place-${randomUUID()}`;
+    const { token } = await prices.createShopLink(await staff(), {
+      shop: 'Joshi Kirana',
+      pinCode: '411045',
+      placeId: place,
+      language: 'mr',
+    });
+    expect(await prices.shopForLink(token)).toMatchObject({ language: 'mr' });
+    const code = (await inbox.telegramCode(token)) ?? '';
+    const chat = String(Math.floor(Math.random() * 1e9));
+    const sent: string[] = [];
+    let incoming = [{ updateId: 1, chatId: chat, text: `/start ${code}` }];
+    const bot = createShopBot(inbox, {
+      updates: async () => {
+        const now = incoming;
+        incoming = [];
+        return now;
+      },
+      send: async (_chat, text) => {
+        sent.push(text);
+        return 'sent';
+      },
+    });
+    await bot.poll();
+    expect(sent.at(-1)).toContain('Joshi Kirana ला काही विचारले');
+    await ask(place, 'अमूल ताजा आहे का?');
+    await bot.poll();
+    expect(sent.at(-1)).toContain('Joshi Kirana साठी Rugo ग्राहकाचा नवीन प्रश्न');
+
+    // The shop switches to Hindi.
+    const res = await setLanguage(
+      new Request('http://localhost:3000/api/v1/shop-inbox/language', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': randomUUID(),
+          origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({ token, language: 'hi' }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await prices.shopForLink(token)).toMatchObject({ language: 'hi' });
+    await ask(place, 'रविवार को खुला है?');
+    await bot.poll();
+    expect(sent.at(-1)).toContain('Joshi Kirana के लिए Rugo ग्राहक का नया सवाल');
+    await expect(inbox.setLanguage('x'.repeat(43), { language: 'mr' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormError } from './form-parts';
+import { ShopLanguageSelect } from './shop-language';
+import type { ShopLanguage } from './shop-words';
 import { useAction } from './use-action';
 
 /** Make a private link for one shop to send its prices. The link is shown once: copy it and send it to the shop. */
@@ -13,9 +15,10 @@ export function ShopLinkForm() {
   const [shop, setShop] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
+  const [language, setLanguage] = useState<ShopLanguage>('mr');
   const [url, setUrl] = useState<string | null>(null);
   async function create() {
-    const body = { shop, pinCode, ...(area.trim() ? { area } : {}) };
+    const body = { shop, pinCode, language, ...(area.trim() ? { area } : {}) };
     const result = await run('POST', '/shop-links', body, z.object({ url: z.string() }));
     if (result) {
       setUrl(result.url);
@@ -47,6 +50,7 @@ export function ShopLinkForm() {
             value={pinCode}
           />
         </label>
+        <ShopLanguageSelect onChange={setLanguage} value={language} />
         <button
           className="button"
           disabled={busy || shop.trim().length < 2 || pinCode.length !== 6}
