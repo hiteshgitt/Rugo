@@ -1,6 +1,7 @@
 import type {
   Conversation,
   ConversationRepository,
+  CallFound,
   Draft,
   HandoffReason,
   Message,
@@ -31,6 +32,7 @@ const toConversation = (row: typeof c.$inferSelect): Conversation => ({
   requestId: row.requestId,
   version: row.version,
   startedAt: row.startedAt,
+  found: row.found as CallFound,
 });
 
 const toShopQuestion = (row: typeof s.shopQuestions.$inferSelect): ShopQuestion => ({
@@ -136,9 +138,13 @@ export function conversationRepository(tx: Tx): ConversationRepository {
       await tx.delete(s.shopQuestions).where(inArray(s.shopQuestions.conversationId, old));
       const rows = await tx
         .update(c)
-        .set({ caller: null, draft: {} })
+        .set({ caller: null, draft: {}, found: {} })
         .where(
-          and(isNotNull(c.endedAt), lt(c.endedAt, date), sql`(${c.caller} is not null or ${c.draft} <> '{}'::jsonb)`),
+          and(
+            isNotNull(c.endedAt),
+            lt(c.endedAt, date),
+            sql`(${c.caller} is not null or ${c.draft} <> '{}'::jsonb or ${c.found} <> '{}'::jsonb)`,
+          ),
         )
         .returning({ id: c.id });
       return rows.length;

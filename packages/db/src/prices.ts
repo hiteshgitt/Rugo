@@ -65,7 +65,8 @@ export function priceRepository(tx: Tx): PriceRepository {
         .where(and(eq(s.shopLinks.tokenHash, tokenHash), isNull(s.shopLinks.revokedAt)));
       return row ? toLink(row) : null;
     },
-    links: async () => (await tx.select().from(s.shopLinks).orderBy(desc(s.shopLinks.createdAt)).limit(200)).map(toLink),
+    links: async () =>
+      (await tx.select().from(s.shopLinks).orderBy(desc(s.shopLinks.createdAt)).limit(200)).map(toLink),
     revokeLink: async (id, at) =>
       (
         await tx

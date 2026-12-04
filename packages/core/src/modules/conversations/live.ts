@@ -4,7 +4,7 @@ import type { Repositories, UnitOfWork } from '../../shared/ports';
 import { hasConsent, PROFILE_PURPOSE } from '../consent/consent';
 import { isOn } from '../controls/controls';
 import { normalizeIndianMobile } from '../identity/phone';
-import { draftFields, shopQuestionInput, type Conversation, type HandoffReason } from './model';
+import { draftFields, shopQuestionInput, type CallFound, type Conversation, type HandoffReason } from './model';
 import { asksForHuman, asksForSecret, consentAnswer, isUnsafeReply, mentionsDanger, redactSecrets } from './safety';
 import { SCRIPT } from './service';
 
@@ -262,6 +262,31 @@ export function createLiveConversations(uow: UnitOfWork) {
           metadata: { fields: saved.join(',') },
         });
         return saved;
+      });
+    },
+
+    /**
+     * Keeps what Rugo looked up on the call (the latest of each kind; up to 3 price checks) so the caller can see it
+     * again in the app. Only with consent to keep what they share; purged with the rest of the call.
+     */
+    saveFound<K extends keyof CallFound>(
+      id: string,
+      kind: K,
+      value: NonNullable<CallFound[K]>,
+    ): Promise<{ ok: boolean }> {
+      return uow.run(async (repos) => {
+        const c = await repos.conversations.lock(id);
+        if (!c || c.consent !== 'given') return { ok: false };
+        const found: CallFound =
+          kind === 'prices'
+            ? {
+                ...c.found,
+                prices: [...(c.found.prices ?? []), ...(value as NonNullable<CallFound['prices']>)].slice(-3),
+              }
+            : { ...c.found, [kind]: value };
+        if (JSON.stringify(found).length > 40_000) return { ok: false };
+        await repos.conversations.update(id, { found });
+        return { ok: true };
       });
     },
 

@@ -712,6 +712,8 @@ export const conversations = pgTable(
     consentTries: integer('consent_tries').notNull().default(0),
     caller: text('caller'),
     draft: jsonb('draft').notNull().default({}),
+    /** What Rugo looked up on the call (prices, lists, hotels, places), for the caller's app. */
+    found: jsonb('found').notNull().default({}),
     turnCount: integer('turn_count').notNull().default(0),
     handoffReason: text('handoff_reason'),
     assignedTo: uuid('assigned_to').references(() => staffUsers.id, { onDelete: 'set null' }),
