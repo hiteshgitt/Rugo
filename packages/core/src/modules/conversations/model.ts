@@ -140,6 +140,9 @@ export interface ShopQuestion {
   answeredByLink: string | null;
   /** When the shop was told on Telegram. */
   shopNotifiedAt: Date | null;
+  /** The customer's verdict on the answer. A "wrong" answer's price leaves the price book. */
+  rating: 'helpful' | 'wrong' | null;
+  ratedAt: Date | null;
 }
 
 /** The result of Rugo's AI phoning a business. */
@@ -184,6 +187,7 @@ export interface ConversationRepository {
   /** Newest first. */
   shopQuestions(filter: { conversationIds?: string[]; open?: boolean }): Promise<ShopQuestion[]>;
   lockShopQuestion(id: string): Promise<ShopQuestion | null>;
+  rateShopQuestion(id: string, rating: 'helpful' | 'wrong', at: Date): Promise<void>;
   /** Counts a real AI call to the business (not a staff test) and notes when it started. */
   startAiCall(id: string, at: Date): Promise<void>;
   saveAiAnswer(id: string, answer: AiAnswer): Promise<void>;
@@ -193,7 +197,12 @@ export interface ConversationRepository {
   optOut(placeId: string, shop: string): Promise<void>;
   answerShopQuestion(
     id: string,
-    a: { status: 'answered' | 'unreachable'; answer: string | null; answeredBy: string | null; answeredByLink?: string },
+    a: {
+      status: 'answered' | 'unreachable';
+      answer: string | null;
+      answeredBy: string | null;
+      answeredByLink?: string;
+    },
   ): Promise<void>;
   /** Open questions about one business, oldest first. */
   openQuestionsForPlace(placeId: string): Promise<ShopQuestion[]>;

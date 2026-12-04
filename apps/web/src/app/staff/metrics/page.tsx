@@ -61,6 +61,14 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
     ['Staff, after phoning', String(q.byStaff)],
     ["Of those, from Rugo's AI call (checked by staff)", String(q.byStaffFromAi)],
   ];
+  const r = p.ratings;
+  const ratingRows: [string, string][] = [
+    ['Answers customers rated', String(r.helpful + r.wrong)],
+    ['Helpful', `${r.helpful} (${percent(p.derived.helpfulRate)})`],
+    ['Wrong or out of date (price hidden)', String(r.wrong)],
+    ['Helpful, when the business answered itself', `${percent(p.derived.shopHelpfulRate)} of ${r.shopRated}`],
+    ['Helpful, when staff answered', `${percent(p.derived.staffHelpfulRate)} of ${r.staffRated}`],
+  ];
   const shopRows: [string, string][] = [
     ['Businesses invited', String(p.shops.invited)],
     ['Businesses that answered at least once', String(p.shops.answeredOnce)],
@@ -110,6 +118,20 @@ export default async function MetricsPage({ searchParams }: { searchParams: Prom
       <Table rows={pilotRows} />
       <h2 className="mt-8 mb-2 text-xl font-semibold">Who answered</h2>
       <Table rows={whoRows} />
+      <h2 className="mt-8 mb-2 text-xl font-semibold">What customers said about answers</h2>
+      <Table rows={ratingRows} />
+      {p.wrongShops.length > 0 && (
+        <>
+          <h3 className="mt-4 mb-1 font-semibold">Marked wrong more than once: check these businesses</h3>
+          <ul>
+            {p.wrongShops.map((w) => (
+              <li key={w.shop}>
+                {w.shop}: {w.wrong}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h2 className="mt-8 mb-2 text-xl font-semibold">Businesses</h2>
       <Table rows={shopRows} />
       <h2 className="mt-8 mb-2 text-xl font-semibold">Prices added</h2>

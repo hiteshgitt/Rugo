@@ -13,6 +13,8 @@ export const appConsentInput = z.strictObject({
   granted: z.boolean(),
 });
 
+export const rateAnswerInput = z.strictObject({ rating: z.enum(['helpful', 'wrong']) });
+
 export const updateProfileInput = z.strictObject({
   displayName: z.string().trim().min(1).max(120).nullable().optional(),
   preferredLanguage: z.enum(['mr', 'hi', 'en']).optional(),
@@ -130,7 +132,14 @@ export function createCustomerAppService(uow: UnitOfWork) {
           found: c.found,
           questions: questions
             .filter((q) => q.conversationId === c.id)
-            .map((q) => ({ id: q.id, shop: q.shop, question: q.question, status: q.status, answer: q.answer })),
+            .map((q) => ({
+              id: q.id,
+              shop: q.shop,
+              question: q.question,
+              status: q.status,
+              answer: q.answer,
+              rating: q.rating,
+            })),
         }));
       });
     },
@@ -172,6 +181,34 @@ export function createCustomerAppService(uow: UnitOfWork) {
       return uow.run(async (repos) => {
         const customer = await repos.customers.findById(id);
         return customerUpdates(repos, id, customer?.preferredLanguage ?? 'en');
+      });
+    },
+
+    /**
+     * The customer says a business's answer was helpful, or wrong / out of date. Once per answer, only for their own
+     * questions. A wrong answer's price leaves the price book, and staff see it flagged. The business is never told
+     * who rated it.
+     */
+    async rateAnswer(
+      ctx: RequestContext,
+      questionId: string,
+      input: unknown,
+    ): Promise<{ rating: 'helpful' | 'wrong' }> {
+      const id = ownId(ctx);
+      const { rating } = rateAnswerInput.parse(input);
+      return uow.run(async (repos) => {
+        const q = await repos.conversations.lockShopQuestion(questionId);
+        const mine = q && (await repos.conversations.listAppCalls(id)).some((c) => c.id === q.conversationId);
+        // Another customer's question looks exactly like one that does not exist.
+        if (!q || !mine) throw new AppError('NOT_FOUND', 'Answer not found');
+        if (q.status !== 'answered') throw new AppError('CONFLICT', 'There is no answer to rate yet');
+        if (q.rating) throw new AppError('CONFLICT', 'You already rated this answer');
+        await repos.conversations.rateShopQuestion(q.id, rating, new Date());
+        await repos.audit.append({
+          ...audit(ctx, 'shop_question.rated', 'shop_question', q.id),
+          metadata: { rating, byShop: q.answeredByLink !== null },
+        });
+        return { rating };
       });
     },
 

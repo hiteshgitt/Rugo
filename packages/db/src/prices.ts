@@ -36,6 +36,8 @@ export function priceRepository(tx: Tx): PriceRepository {
               sources?.length ? inArray(q.source, sources) : undefined,
               pinPrefix ? sql`starts_with(coalesce(${q.pinCode}, ''), ${pinPrefix})` : undefined,
               ...words.map((w) => ilike(q.item, like(w))),
+              // A customer said the answer this price came from was wrong or out of date.
+              sql`not exists (select 1 from shop_questions sq where sq.id = ${q.shopQuestionId} and sq.rating = 'wrong')`,
             ),
           )
           .orderBy(desc(q.observedAt))

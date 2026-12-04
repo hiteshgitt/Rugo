@@ -40,6 +40,7 @@ const toShopQuestion = (row: typeof s.shopQuestions.$inferSelect): ShopQuestion 
   ...row,
   status: row.status as ShopQuestion['status'],
   aiAnswer: row.aiAnswer as AiAnswer | null,
+  rating: row.rating as ShopQuestion['rating'],
 });
 
 export function conversationRepository(tx: Tx): ConversationRepository {
@@ -101,6 +102,8 @@ export function conversationRepository(tx: Tx): ConversationRepository {
       const [row] = await tx.select().from(s.shopQuestions).where(eq(s.shopQuestions.id, id)).for('update');
       return row ? toShopQuestion(row) : null;
     },
+    rateShopQuestion: async (id, rating, at) =>
+      void (await tx.update(s.shopQuestions).set({ rating, ratedAt: at }).where(eq(s.shopQuestions.id, id))),
     openQuestionsForPlace: async (placeId) =>
       (
         await tx

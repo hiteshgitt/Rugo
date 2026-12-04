@@ -795,9 +795,13 @@ export const shopQuestions = pgTable(
     shopNotifiedAt: ts('shop_notified_at'),
     aiAttempts: integer('ai_attempts').notNull().default(0),
     aiCalledAt: ts('ai_called_at'),
+    /** The customer's verdict on the answer: helpful, or wrong / out of date. Once. */
+    rating: text('rating'),
+    ratedAt: ts('rated_at'),
   },
   (t) => [
     index('shop_questions_conversation').on(t.conversationId),
+    check('shop_questions_rating', sql`${t.rating} is null or ${t.rating} in ('helpful','wrong')`),
     index('shop_questions_open').on(t.status, t.createdAt),
     check('shop_questions_status', sql`${t.status} in ('open','answered','unreachable')`),
     check(
