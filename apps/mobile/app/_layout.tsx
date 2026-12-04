@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from '../src/auth';
 import { LanguageProvider, useI18n } from '../src/i18n';
+import { PushSetup } from '../src/push';
 import { theme } from '../src/theme';
 
 export default function RootLayout() {
@@ -20,6 +21,7 @@ function Screens() {
   return (
     <>
       <StatusBar style="dark" />
+      <PushSetup />
       <Stack
         screenOptions={{
           headerTintColor: theme.accentInk,

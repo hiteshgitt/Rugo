@@ -208,6 +208,8 @@ export const api = {
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),
   updates: () => call<Update[]>('/updates'),
+  setPushToken: (token: string | null) =>
+    call<{ enabled: boolean }>('/push-token', { method: 'PUT', body: JSON.stringify({ token }) }),
   setConsent: (purpose: 'provider_contact' | 'messaging', granted: boolean) =>
     call<Profile>('/consents', { method: 'PUT', body: JSON.stringify({ purpose, granted }) }),
   privacyRequests: () => call<PrivacyRequestSummary[]>('/privacy'),

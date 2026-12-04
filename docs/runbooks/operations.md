@@ -71,6 +71,27 @@ SHOP_TELEGRAM_BOT_NAME=RugoShopsBot
 The message names the shop and the question only: never the customer or the shop's link. A shop sends /stop to end it.
 Turn a link off in Staff > Prices if it is misused.
 
+## Phone notifications (app)
+
+The worker tells customers' phones about their updates (a business answered, a request moved, a visit confirmed),
+in their language, through Expo's free push service. The notification names what happened ("Hotel Sunrise answered"),
+never the answer, a price or an address: it shows on a locked screen. Each update goes once per signed-in phone;
+signing out stops them. Turn it off with `PUSH_ENABLED=false` in `/opt/rugo/app.env`.
+
+The app needs a one-time setup before phones can receive them (free):
+
+1. `cd apps/mobile && npx eas-cli login` (a free expo.dev account), then `npx eas-cli init`. This writes the project
+   id into `app.json`; commit it.
+2. Android: create a free Firebase project, add an Android app with package `in.rugo.app`, then upload its FCM V1
+   service-account key with `npx eas-cli credentials` (Android > Push notifications). iPhone needs a paid Apple
+   developer account; leave it for later.
+3. Build an installable app: `npx eas-cli build -p android --profile preview`. Expo Go cannot receive push
+   notifications on Android.
+4. Optional: in expo.dev turn on **Enhanced security for push notifications**, and put its access token in
+   `EXPO_ACCESS_TOKEN` in `app.env`.
+
+The app asks once, after sign-in. Someone who says no still has everything on the Updates screen.
+
 ## Rugo's AI phoning businesses
 
 When a caller asks Rugo to check with a business, the question appears in **Staff > Shop questions**. Rugo's AI can

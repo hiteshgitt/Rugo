@@ -189,9 +189,18 @@ export const customerSessions = pgTable(
     expiresAt: ts('expires_at').notNull(),
     revokedAt: ts('revoked_at'),
     lastSeenAt: ts('last_seen_at'),
+    /** The phone's Expo push address while this sign-in is live, and how far its updates have been sent. */
+    pushToken: text('push_token'),
+    pushedUntil: ts('pushed_until'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('customer_sessions_token').on(t.tokenHash), index('customer_sessions_customer').on(t.customerId)],
+  (t) => [
+    uniqueIndex('customer_sessions_token').on(t.tokenHash),
+    index('customer_sessions_customer').on(t.customerId),
+    index('customer_sessions_push')
+      .on(t.pushToken)
+      .where(sql`${t.pushToken} is not null`),
+  ],
 );
 
 // --- Append-only (enforced by triggers and grants) ---

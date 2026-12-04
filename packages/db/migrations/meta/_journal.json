@@ -120,6 +120,13 @@
       "when": 1796380053987,
       "tag": "0016_shop_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796386604139,
+      "tag": "0017_push_notifications",
+      "breakpoints": true
     }
   ]
 }

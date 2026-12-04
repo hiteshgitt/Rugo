@@ -1,5 +1,5 @@
 import type { AppAuthRepository } from '@rugo/core';
-import { and, count, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from './unit-of-work';
 import * as s from './schema';
 
@@ -85,6 +85,46 @@ export function appAuthRepository(tx: Tx): AppAuthRepository {
         .set({ revokedAt: new Date() })
         .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.revokedAt)));
     },
+    async setPushToken(tokenHash, pushToken, now) {
+      if (pushToken)
+        await tx
+          .update(sessions)
+          .set({ pushToken: null })
+          .where(and(eq(sessions.pushToken, pushToken), ne(sessions.tokenHash, tokenHash)));
+      const rows = await tx
+        .update(sessions)
+        .set({ pushToken, pushedUntil: now })
+        .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
+        .returning({ id: sessions.id });
+      return rows.length > 0;
+    },
+    async pushTargets(now) {
+      const rows = await tx
+        .select({
+          sessionId: sessions.id,
+          customerId: sessions.customerId,
+          pushToken: sessions.pushToken,
+          pushedUntil: sessions.pushedUntil,
+        })
+        .from(sessions)
+        .innerJoin(s.customers, eq(s.customers.id, sessions.customerId))
+        .where(
+          and(
+            isNotNull(sessions.pushToken),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, now),
+            eq(s.customers.status, 'active'),
+          ),
+        )
+        .limit(1000);
+      return rows.flatMap((r) =>
+        r.pushToken ? [{ ...r, pushToken: r.pushToken, pushedUntil: r.pushedUntil ?? now }] : [],
+      );
+    },
+    markPushed: async (sessionId, until) =>
+      void (await tx.update(sessions).set({ pushedUntil: until }).where(eq(sessions.id, sessionId))),
+    dropPushToken: async (pushToken) =>
+      void (await tx.update(sessions).set({ pushToken: null }).where(eq(sessions.pushToken, pushToken))),
   };
 }
 
