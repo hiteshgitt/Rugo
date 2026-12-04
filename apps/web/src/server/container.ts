@@ -3,6 +3,7 @@ import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
   createPlaceDetails,
+  createPlacesSearch,
   createPriceReader,
   createWebPrices,
   createScriptedAgent,
@@ -27,6 +28,7 @@ import {
   createPriceService,
   createShoppingLists,
   createShopInbox,
+  createTypedQuestions,
 } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
@@ -95,6 +97,26 @@ function build() {
     voiceTest,
     appAuth,
     customerApp: createCustomerAppService(uow),
+    // Asking a business by typing in the app: Google Places search to pick it. Off without a key.
+    typedQuestions: createTypedQuestions(
+      uow,
+      env.GOOGLE_MAPS_API_KEY
+        ? (() => {
+            const search = createPlacesSearch({ apiKey: env.GOOGLE_MAPS_API_KEY });
+            return async (query: string, near: { lat: number; lng: number } | null) =>
+              (await search(query, AbortSignal.timeout(8_000), near, Boolean(near))).map((p) => ({
+                placeId: p.placeId,
+                name: p.name,
+                address: p.address,
+                rating: p.rating,
+                openNow: p.openNow,
+                mapsUrl: p.mapsUrl,
+                distanceKm: p.distanceKm ?? null,
+              }));
+          })()
+        : null,
+      env.AUTH_SECRET,
+    ),
     voiceGateway,
     controls: createControlService(uow),
     privacy: createPrivacyService(uow),

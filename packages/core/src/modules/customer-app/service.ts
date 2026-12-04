@@ -125,6 +125,8 @@ export function createCustomerAppService(uow: UnitOfWork) {
         return calls.map((c) => ({
           id: c.id,
           startedAt: c.startedAt,
+          /** A question typed in the app, not a call. */
+          typed: c.channel === 'app',
           state: c.state,
           handedOver: c.handoffReason !== null,
           noted: c.draft,

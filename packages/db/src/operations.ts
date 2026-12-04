@@ -282,14 +282,16 @@ export function insightRepository(tx: Tx): InsightRepository {
       // Real calls only: staff voice tests use their own providers.
       const m = await rows<Record<string, string | null>>(sql`
         with calls as (
-          select id, provider from conversations where started_at >= ${since} and provider in ('app', 'exotel')
+          select id, provider, channel from conversations where started_at >= ${since} and provider in ('app', 'exotel')
         ), qs as (
           select q.* from shop_questions q join calls c on c.id = q.conversation_id
         )
         select
-          (select count(*) from calls where provider = 'app') as calls_app,
+          (select count(*) from calls where provider = 'app' and channel <> 'app') as calls_app,
+          (select count(*) from calls where channel = 'app') as typed,
           (select count(*) from calls where provider = 'exotel') as calls_phone,
-          (select count(distinct conversation_id) from qs) as calls_with_question,
+          (select count(distinct q.conversation_id) from qs q join calls c on c.id = q.conversation_id
+             where c.channel <> 'app') as calls_with_question,
           (select count(*) from qs) as asked,
           (select count(*) from qs where status = 'answered') as answered,
           (select count(*) from qs where status = 'unreachable') as unreachable,
@@ -321,7 +323,12 @@ export function insightRepository(tx: Tx): InsightRepository {
         select source, count(*)::int as count from price_quotes where observed_at >= ${since} group by 1 order by 2 desc`);
       const n = (key: string) => Number(m[key] ?? 0);
       return {
-        calls: { app: n('calls_app'), phone: n('calls_phone'), withQuestion: n('calls_with_question') },
+        calls: {
+          app: n('calls_app'),
+          phone: n('calls_phone'),
+          withQuestion: n('calls_with_question'),
+          typed: n('typed'),
+        },
         questions: {
           asked: n('asked'),
           answered: n('answered'),

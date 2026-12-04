@@ -117,9 +117,22 @@ export interface CallFound {
     results: { name: string; rating: number | null; address: string | null; mapsUrl: string | null }[];
   };
 }
+export interface FoundBusiness {
+  placeId: string;
+  name: string;
+  address: string | null;
+  rating: number | null;
+  openNow: boolean | null;
+  mapsUrl: string | null;
+  distanceKm: number | null;
+  /** Proves the name came from Rugo's search; sent back when asking. */
+  ref: string;
+}
 export interface CallSummary {
   id: string;
   startedAt: string;
+  /** A question typed in the app, not a call. */
+  typed?: boolean;
   state: 'ACTIVE' | 'HANDOFF' | 'ENDED';
   handedOver: boolean;
   noted: Record<string, unknown>;
@@ -211,6 +224,10 @@ export const api = {
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),
   updates: () => call<Update[]>('/updates'),
+  findBusinesses: (query: string, near: { lat: number; lng: number } | null) =>
+    call<FoundBusiness[]>('/businesses/search', { method: 'POST', body: JSON.stringify({ query, near }) }),
+  askBusiness: (q: { placeId: string; shop: string; ref: string; question: string }) =>
+    call<{ id: string }>('/questions', { method: 'POST', body: JSON.stringify(q) }),
   rateAnswer: (id: string, rating: 'helpful' | 'wrong') =>
     call<{ rating: string }>(`/answers/${id}/rating`, { method: 'PUT', body: JSON.stringify({ rating }) }),
   setPushToken: (token: string | null) =>

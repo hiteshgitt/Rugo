@@ -127,9 +127,15 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
   const body = (
     <View style={[styles.card, { gap: 10 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Ionicons name="mic-outline" size={18} color={theme.accentInk} />
+        <Ionicons name={call.typed ? 'chatbubble-ellipses-outline' : 'mic-outline'} size={18} color={theme.accentInk} />
         <Text style={[styles.heading, { flex: 1 }]}>
-          {linked ? t('Your request is ready') : lookupOnly ? t('What Rugo found') : t('Rugo noted your request')}
+          {call.typed
+            ? t('Your question')
+            : linked
+              ? t('Your request is ready')
+              : lookupOnly
+                ? t('What Rugo found')
+                : t('Rugo noted your request')}
         </Text>
         {linked ? <Ionicons name="chevron-forward" size={20} color={theme.muted} /> : null}
       </View>
@@ -160,7 +166,9 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
           </Text>
           <Text style={{ color: q.status === 'answered' ? theme.success : theme.muted, fontSize: 14 }}>
             {q.status === 'open'
-              ? t('Rugo is calling them. The answer will appear here.')
+              ? call.typed
+                ? t('Rugo is asking them. The answer will appear here.')
+                : t('Rugo is calling them. The answer will appear here.')
               : q.status === 'answered'
                 ? q.answer
                 : t('We could not reach them.')}
@@ -169,7 +177,7 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
         </View>
       ))}
       {found ? <Found found={found} /> : null}
-      {lookupOnly ? null : (
+      {lookupOnly || call.typed ? null : (
         <Text style={styles.muted}>
           {linked
             ? t('Tap to see its status.')
@@ -178,7 +186,7 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
               : t('A person at Rugo is creating your request and will update you here.')}
         </Text>
       )}
-      {onAllowProviders && !linked && !lookupOnly ? (
+      {onAllowProviders && !linked && !lookupOnly && !call.typed ? (
         <Button
           title={t('Allow Rugo to contact providers')}
           icon="checkmark-circle-outline"
