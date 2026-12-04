@@ -43,14 +43,15 @@ If the console is unavailable: `update platform_controls set enabled = false whe
 
 ## Alerts
 
-| Alert                                  | Do this                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Safety case                            | Contact the customer first. If there is danger, tell them to call 112. Then handle the case. |
-| Worker not running                     | Start the worker. Events wait safely in the outbox.                                          |
-| Failed jobs                            | Find the cause in the logs by event id before retrying.                                      |
-| Provider not told about a cancellation | Call the provider, record a cancellation contact, then confirm.                              |
-| Caller waiting                         | Take over the conversation.                                                                  |
-| Follow-up due                          | Ask the customer for the outcome. Never mark complete without their confirmation.            |
+| Alert                                  | Do this                                                                                                                                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Safety case                            | Contact the customer first. If there is danger, tell them to call 112. Then handle the case.                                                                                                 |
+| Worker not running                     | Start the worker. Events wait safely in the outbox.                                                                                                                                          |
+| Failed jobs                            | Find the cause in the logs by event id before retrying.                                                                                                                                      |
+| Provider not told about a cancellation | Call the provider, record a cancellation contact, then confirm.                                                                                                                              |
+| Caller waiting                         | Take over the conversation.                                                                                                                                                                  |
+| Follow-up due                          | Ask the customer for the outcome. Never mark complete without their confirmation.                                                                                                            |
+| Caller question to a business          | Staff > Shop questions: call the business (e.g. a hotel's rate tonight) and record the answer; it appears in the caller's app. Sent again whenever another arrives; urgent after 30 minutes. |
 
 ## Security or privacy incident
 

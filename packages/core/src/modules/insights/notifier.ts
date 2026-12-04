@@ -29,7 +29,8 @@ export function createAlertNotifier(
       const current = new Set(alerts.map((a) => a.key));
       for (const alert of alerts) {
         const seen = on.get(alert.key);
-        if (!seen) lines.push(`${alert.severity === 'urgent' ? '🔴' : '🟠'} ${alert.text}`);
+        if (!seen || (alert.resendOnChange && seen.alert.text !== alert.text))
+          lines.push(`${alert.severity === 'urgent' ? '🔴' : '🟠'} ${alert.text}`);
         else if (now - seen.sentAt >= REMIND_MS[alert.severity]) lines.push(`⏰ Still: ${alert.text}`);
         else continue;
         sending.push(alert);

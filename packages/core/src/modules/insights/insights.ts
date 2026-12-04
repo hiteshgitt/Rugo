@@ -58,12 +58,18 @@ export interface HealthSignals {
   openSafetyCases: number;
   privacyOldestDays: number;
   workerSilentSeconds: number | null;
+  /** Questions callers asked Rugo to put to a business (e.g. a hotel's rate tonight), not yet answered. */
+  questionsOpen: number;
+  /** Of those, how many have waited over 30 minutes. */
+  questionsLate: number;
 }
 
 export interface Alert {
   key: string;
   severity: 'urgent' | 'warning';
   text: string;
+  /** Sent again whenever its text changes (e.g. one more question waiting), not only when it starts. */
+  resendOnChange?: boolean;
 }
 
 /** Thresholds are provisional; review them after the first concierge tasks. */
@@ -93,6 +99,19 @@ export function alertsFor(h: HealthSignals): Alert[] {
     'cancellations',
     `${h.cancellationsWaiting} provider(s) not yet told about a cancellation`,
   );
+  add(
+    h.questionsLate > 0,
+    'urgent',
+    'questions_late',
+    `${h.questionsLate} caller question(s) to a business waiting over 30 minutes`,
+  );
+  if (h.questionsOpen > 0)
+    alerts.push({
+      key: 'questions',
+      severity: 'warning',
+      text: `${h.questionsOpen} caller question(s) to a business to answer (Staff > Shop questions)`,
+      resendOnChange: true,
+    });
   add(h.messagesStuck > 0, 'warning', 'messages', `${h.messagesStuck} message(s) queued over 15 minutes`);
   add(h.followUpsDue > 0, 'warning', 'follow_ups', `${h.followUpsDue} appointment(s) need a follow-up`);
   add(h.requestsStale > 0, 'warning', 'stale', `${h.requestsStale} open request(s) unchanged for 48 hours`);

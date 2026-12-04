@@ -435,4 +435,25 @@ describe('metrics and health', () => {
     await fulfilment.resolveCase(as('supervisor'), opened.result.id, { resolution: 'made safe' }, key());
     expect(await keys()).not.toContain('safety');
   });
+  it('counts questions to businesses waiting for a call, and those late', async () => {
+    const signals = async () => (await insights.health(as('operator'))).signals;
+    const before = await signals();
+    const q = await uow.run(async (repos) => {
+      const c = await repos.conversations.start({ channel: 'phone', provider: 'app', sessionRef: `x.${randomUUID()}` });
+      await repos.conversations.update(c.id, { consent: 'given' });
+      return repos.conversations.addShopQuestion({
+        conversationId: c.id,
+        placeId: 'place-1',
+        shop: 'Hotel Test',
+        question: 'Rate for tonight under 1500?',
+      });
+    });
+    expect((await signals()).questionsOpen - before.questionsOpen).toBe(1);
+    await db
+      .update(schema.shopQuestions)
+      .set({ createdAt: new Date(Date.now() - 31 * 60_000) })
+      .where(eq(schema.shopQuestions.id, q.id));
+    expect((await signals()).questionsLate - before.questionsLate).toBe(1);
+    await db.delete(schema.shopQuestions).where(eq(schema.shopQuestions.id, q.id));
+  });
 });

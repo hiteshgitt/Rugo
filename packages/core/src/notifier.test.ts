@@ -26,6 +26,22 @@ describe('alert notifier', () => {
     expect(sent).toHaveLength(4);
   });
 
+  it('sends a counting alert again each time its count changes', async () => {
+    const sent: string[] = [];
+    const n = createAlertNotifier(async (t) => void sent.push(t));
+    const q = (count: number): Alert => ({
+      key: 'questions',
+      severity: 'warning',
+      text: `${count} caller question(s) to a business to answer`,
+      resendOnChange: true,
+    });
+    await n.check([q(1)]);
+    expect(await n.check([q(1)])).toEqual([]);
+    expect(await n.check([q(2)])).toEqual(['🟠 2 caller question(s) to a business to answer']);
+    expect(await n.check([])).toEqual(['✅ Cleared: 2 caller question(s) to a business to answer']);
+    expect(sent).toHaveLength(3);
+  });
+
   it('sends a failed task once an hour at most, with its name only', async () => {
     let now = 0;
     const sent: string[] = [];
