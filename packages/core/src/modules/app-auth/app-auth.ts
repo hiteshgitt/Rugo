@@ -64,7 +64,30 @@ export interface AppAuthRepository {
   findSession(tokenHash: string): Promise<CustomerSession | null>;
   touchSession(id: string): Promise<void>;
   revokeSession(tokenHash: string): Promise<void>;
+  /** Sets (or clears) the push address of this live sign-in, and takes it off any other sign-in, so a phone that
+   * signed in again is told once. Updates before now are not sent. */
+  setPushToken(tokenHash: string, pushToken: string | null, now: Date): Promise<boolean>;
+  /** Live sign-ins with a push address. */
+  pushTargets(now: Date): Promise<PushTarget[]>;
+  markPushed(sessionId: string, until: Date): Promise<void>;
+  /** The phone uninstalled Rugo or turned notifications off for good. */
+  dropPushToken(pushToken: string): Promise<void>;
 }
+
+export interface PushTarget {
+  sessionId: string;
+  customerId: string;
+  pushToken: string;
+  pushedUntil: Date;
+}
+
+/** Expo push addresses look like ExponentPushToken[xxxx]. */
+export const pushTokenInput = z.strictObject({
+  token: z
+    .string()
+    .regex(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/)
+    .nullable(),
+});
 
 /** Sends a code by SMS, WhatsApp or another channel. Never logs the code. */
 export interface OtpSender {
@@ -246,6 +269,14 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
           await repos.appAuth.touchSession(session.id);
         return ctxFor(session.customerId);
       });
+    },
+
+    /** The app sends its push address after sign-in (or null to stop). Only for this sign-in. */
+    async setPushToken(token: string, input: unknown): Promise<{ enabled: boolean }> {
+      const { token: pushToken } = pushTokenInput.parse(input);
+      const ok = await uow.run((repos) => repos.appAuth.setPushToken(sha256(token), pushToken, now()));
+      if (!ok) throw new AppError('UNAUTHENTICATED', 'Sign in again');
+      return { enabled: pushToken !== null };
     },
 
     signOut(token: string): Promise<void> {

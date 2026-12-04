@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors';
 import type { UnitOfWork } from '../../shared/ports';
 import { currentConsents } from '../consent/consent';
 import { APP_NOTICE_VERSION } from '../app-auth/app-auth';
+import { STATE_UPDATES, customerUpdates } from './updates';
 
 /** Consents a customer may give or withdraw in the app. Keeping their details (service delivery) is withdrawn by
  * deleting the account instead. */
@@ -22,25 +23,6 @@ export const updateProfileInput = z.strictObject({
     .nullable()
     .optional(),
 });
-
-/** Plain-language updates a customer is told about. Anything not listed here (notes, contact attempts, staff
- * assignments, internal links) is never shown. */
-const STATE_UPDATES: Record<string, { kind: string; title: string }> = {
-  SOURCING: { kind: 'progress', title: 'We are finding providers for your request' },
-  OPTIONS_READY: { kind: 'action', title: 'Options are ready: choose one' },
-  PURCHASE_APPROVED: { kind: 'progress', title: 'You chose an option. We are arranging the visit' },
-  FULFILLING: { kind: 'progress', title: 'Your visit is being arranged' },
-  COMPLETED: { kind: 'done', title: 'Done. Tell us how it went' },
-  CANCELLED: { kind: 'closed', title: 'Your request was cancelled' },
-  FAILED: { kind: 'closed', title: 'We could not complete this request' },
-};
-const BOOKING_UPDATES: Record<string, { kind: string; title: string }> = {
-  'booking.confirmed': { kind: 'good', title: 'Your visit is confirmed' },
-  'booking.declined': { kind: 'progress', title: 'The provider could not take it. We are finding another' },
-  'booking.cancelled': { kind: 'closed', title: 'Your visit was cancelled' },
-  'booking.completed': { kind: 'done', title: 'The visit is done' },
-  'booking.not_delivered': { kind: 'progress', title: 'The visit did not happen. We are looking into it' },
-};
 
 /** What a signed-in customer may see and change about themselves in the app. Never another customer's data. */
 export function createCustomerAppService(uow: UnitOfWork) {
@@ -188,53 +170,8 @@ export function createCustomerAppService(uow: UnitOfWork) {
     async myUpdates(ctx: RequestContext) {
       const id = ownId(ctx);
       return uow.run(async (repos) => {
-        const updates: {
-          id: string;
-          requestId: string | null;
-          reference: string;
-          kind: string;
-          title: string;
-          detail: string | null;
-          at: Date;
-        }[] = [];
-        for (const request of await repos.requests.listByCustomer(id)) {
-          const booking = await repos.fulfilment.latestBooking(request.id);
-          const visit = booking?.appointmentStart
-            ? `Visit: ${booking.appointmentStart.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
-            : null;
-          for (const event of await repos.requests.events(request.id)) {
-            const known =
-              event.type === 'request.created'
-                ? { kind: 'progress', title: 'We have your request' }
-                : event.type === 'request.state_changed'
-                  ? STATE_UPDATES[String(event.payload.to)]
-                  : BOOKING_UPDATES[event.type];
-            if (!known) continue;
-            updates.push({
-              id: event.id,
-              requestId: request.id,
-              reference: request.reference,
-              ...known,
-              detail: event.type === 'booking.confirmed' ? visit : null,
-              at: event.occurredAt,
-            });
-          }
-        }
-        const calls = await repos.conversations.listAppCalls(id);
-        for (const q of await repos.conversations.shopQuestions({ conversationIds: calls.map((c) => c.id) })) {
-          if (q.status === 'open') continue;
-          updates.push({
-            id: q.id,
-            requestId: null,
-            reference: q.shop,
-            kind: q.status === 'answered' ? 'good' : 'closed',
-            title: q.status === 'answered' ? `${q.shop} answered` : `We could not reach ${q.shop}`,
-            detail:
-              q.status === 'answered' ? `You asked: ${q.question}\n${q.answer ?? ''}` : `You asked: ${q.question}`,
-            at: q.answeredAt ?? q.createdAt,
-          });
-        }
-        return updates.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 50);
+        const customer = await repos.customers.findById(id);
+        return customerUpdates(repos, id, customer?.preferredLanguage ?? 'en');
       });
     },
 

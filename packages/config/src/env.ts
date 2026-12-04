@@ -81,6 +81,13 @@ const workerSchema = z
       .string()
       .regex(/^\d+:[\w-]{30,}$/)
       .optional(),
+    /** Phone notifications to app users through Expo's free push service. */
+    PUSH_ENABLED: z.stringbool().default(true),
+    /** Optional expo.dev access token: with "enhanced push security" on, only Rugo can notify its users' phones. */
+    EXPO_ACCESS_TOKEN: z
+      .string()
+      .regex(/^[\w-]{20,200}$/)
+      .optional(),
     /** Dead-man's switch pinged every minute (e.g. Healthchecks.io); it alerts when the worker or server stops. */
     HEALTHCHECK_PING_URL: z.url({ protocol: /^https$/ }).optional(),
   })

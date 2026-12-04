@@ -1,5 +1,11 @@
 import { createLogger, parseWorkerEnv } from '@rugo/config';
-import { createPing, createSimulatedMessages, createTelegramAlerts, createTelegramBot } from '@rugo/adapters';
+import {
+  createExpoPush,
+  createPing,
+  createSimulatedMessages,
+  createTelegramAlerts,
+  createTelegramBot,
+} from '@rugo/adapters';
 import {
   createAlertNotifier,
   createConversationService,
@@ -7,6 +13,7 @@ import {
   createShopBot,
   createShopInbox,
   createMessagingService,
+  createPushNotifier,
   type RequestContext,
 } from '@rugo/core';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +49,13 @@ const notifier =
         { place: new URL(env.APP_URL).hostname },
       )
     : null;
+// App users hear about their updates on their phone (Expo's free push service).
+const push = env.PUSH_ENABLED
+  ? createPushNotifier(
+      uow,
+      createExpoPush({ ...(env.EXPO_ACCESS_TOKEN ? { accessToken: env.EXPO_ACCESS_TOKEN } : {}) }),
+    )
+  : null;
 // Shops that joined hear about new customer questions on Telegram (free), through a bot separate from alerts.
 const shopBot = env.SHOP_TELEGRAM_BOT_TOKEN
   ? createShopBot(createShopInbox(uow), createTelegramBot({ botToken: env.SHOP_TELEGRAM_BOT_TOKEN }))
@@ -116,6 +130,14 @@ const loops = Promise.all([
         loop('shop bot', 15_000, async () => {
           const { linked, notified } = await shopBot.poll();
           if (linked || notified) log.info({ linked, notified }, 'shop bot');
+        }),
+      ]
+    : []),
+  ...(push
+    ? [
+        loop('phone notifications', 20_000, async () => {
+          const { sent, dropped } = await push.run();
+          if (sent || dropped) log.info({ sent, dropped }, 'phone notifications');
         }),
       ]
     : []),

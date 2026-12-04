@@ -24,6 +24,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#6E5CE8",
+          "defaultChannel": "updates"
+        }
+      ],
       "expo-secure-store",
       "expo-status-bar",
       "expo-audio",

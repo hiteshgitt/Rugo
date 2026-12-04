@@ -28,6 +28,8 @@ export * from './modules/insights/insights';
 export * from './modules/insights/notifier';
 export * from './modules/app-auth/app-auth';
 export * from './modules/customer-app/service';
+export * from './modules/customer-app/updates';
+export * from './modules/customer-app/push';
 export * from './modules/prices/prices';
 export * from './modules/prices/compare';
 export * from './modules/prices/shop-inbox';

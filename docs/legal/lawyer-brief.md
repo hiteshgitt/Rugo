@@ -99,6 +99,11 @@ Call audio is not recorded. Address is not collected; only locality and PIN code
   numbers? (b) Is the AI disclosure enough, or must the business consent before questions? (c) The business's voice
   passes through Google Gemini (paid tier in production): any DPDP issue with a business owner's voice and words?
   (d) Any issue keeping the business's answer and naming it to the customer ("Hotel Sunrise said ₹1,400")?
+- **Q32** Phone notifications: the app (after the customer allows it) sends a short notice such as "Hotel Sunrise
+  answered" or "Your visit is confirmed" through Expo's push service (USA) to Google or Apple, who deliver it. It
+  carries no answer, price, address or name of the customer, only ids to open the right screen. Is this a
+  cross-border transfer needing anything beyond the privacy notice under DPDP, and should the notice name Expo,
+  Google and Apple?
 
 ## Where drafts and software differ
 
