@@ -64,6 +64,30 @@ export interface Conversation {
   requestId: string | null;
   version: number;
   startedAt: Date;
+  /** What Rugo looked up on the call, kept so the caller can see it again in the app. */
+  found: CallFound;
+}
+
+/** Results shown during a call, trimmed to what the app shows afterwards. No caller details. */
+export interface CallFound {
+  prices?: {
+    item: string;
+    offers: { seller: string; title: string; priceInr: number; url: string | null; from: string }[];
+  }[];
+  basket?: {
+    items: { item: string; qty: number; seller: string | null; priceInr: number | null; url: string | null }[];
+    cheapestTotal: number;
+    stores: { seller: string; total: number; found: number }[];
+  };
+  stays?: {
+    place: string;
+    maxInr: number;
+    stays: { name: string; priceInr: number; seller: string; url: string; kind: string }[];
+  };
+  places?: {
+    query: string;
+    results: { name: string; rating: number | null; address: string | null; mapsUrl: string | null }[];
+  };
 }
 
 /** Normalised by the adapter after it verifies the provider's signature. */
@@ -160,6 +184,7 @@ export interface ConversationRepository {
         | 'handoffReason'
         | 'assignedTo'
         | 'requestId'
+        | 'found'
       >
     >,
   ): Promise<Conversation>;

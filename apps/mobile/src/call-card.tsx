@@ -1,21 +1,128 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
-import type { CallSummary } from './api';
+import { Linking, Pressable, Text, View } from 'react-native';
+import type { CallFound, CallSummary } from './api';
 import { theme } from './theme';
 import { Button, notedChips, styles } from './ui';
+
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const store = (seller: string) => seller.replace(/^www\./, '').replace(/\.(com|in)$/, '');
+const FROM: Record<string, string> = {
+  online: '',
+  shop: ', shop told Rugo',
+  listed: ', shop price list',
+  bill: ', from a bill',
+};
+
+/** A line that opens its link when there is one (https only). */
+function Line({ left, right, sub, url }: { left: string; right?: string; sub?: string; url?: string | null }) {
+  const open = url && url.startsWith('https://') ? url : null;
+  return (
+    <Pressable
+      accessibilityRole={open ? 'link' : undefined}
+      disabled={!open}
+      onPress={() => open && void Linking.openURL(open)}
+      style={{ paddingVertical: 3 }}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <Text style={{ color: theme.ink, flex: 1 }}>{left}</Text>
+        {right ? <Text style={{ color: theme.ink }}>{right}</Text> : null}
+      </View>
+      {sub || open ? (
+        <Text style={{ color: theme.muted, fontSize: 13 }}>
+          {sub}
+          {open ? '  ›' : ''}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** What Rugo looked up on the call, as it was then. */
+function Found({ found }: { found: CallFound }) {
+  const label = (t: string) => <Text style={[styles.label, { marginTop: 4 }]}>{t}</Text>;
+  return (
+    <View style={{ gap: 2 }}>
+      {found.basket ? (
+        <>
+          {label(`Your list: cheapest ${inr(found.basket.cheapestTotal)}`)}
+          {found.basket.items.map((i) => (
+            <Line
+              key={i.item}
+              left={`${i.qty > 1 ? `${i.qty} × ` : ''}${i.item}`}
+              right={i.priceInr === null ? 'not found' : inr(i.priceInr * i.qty)}
+              {...(i.seller ? { sub: store(i.seller) } : {})}
+              url={i.url}
+            />
+          ))}
+          {found.basket.stores[0] ? (
+            <Text style={styles.muted}>
+              {`One store: ${store(found.basket.stores[0].seller)}, ${found.basket.stores[0].found} items for ${inr(found.basket.stores[0].total)}`}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
+      {found.prices?.map((p) => (
+        <View key={p.item}>
+          {label(`Prices: ${p.item}`)}
+          {p.offers.slice(0, 4).map((o, i) => (
+            <Line
+              key={`${o.seller}${i}`}
+              left={store(o.seller)}
+              right={inr(o.priceInr)}
+              sub={`${o.title === p.item ? '' : o.title.slice(0, 60)}${FROM[o.from] ?? ''}`.replace(/^, /, '')}
+              url={o.url}
+            />
+          ))}
+        </View>
+      ))}
+      {found.stays?.stays.length ? (
+        <>
+          {label(`Stays in ${found.stays.place} under ${inr(found.stays.maxInr)}`)}
+          {found.stays.stays.slice(0, 6).map((h, i) => (
+            <Line
+              key={`${h.name}${i}`}
+              left={h.name}
+              right={`${h.kind === 'from' ? 'from ' : ''}${inr(h.priceInr)}`}
+              sub={store(h.seller)}
+              url={h.url}
+            />
+          ))}
+        </>
+      ) : null}
+      {found.places?.results.length ? (
+        <>
+          {label(`Places: ${found.places.query}`)}
+          {found.places.results.map((r) => (
+            <Line
+              key={r.name}
+              left={r.name}
+              {...(r.rating ? { right: `★ ${r.rating}` } : {})}
+              {...(r.address ? { sub: r.address } : {})}
+              url={r.mapsUrl}
+            />
+          ))}
+        </>
+      ) : null}
+      <Text style={[styles.muted, { fontSize: 12 }]}>Prices as they were during the call; they may have changed.</Text>
+    </View>
+  );
+}
 
 /** One recent Talk to Rugo call: what Rugo noted, and what happens next. */
 /** `onAllowProviders`: shown when the customer has not yet let Rugo contact providers, which a visit needs. */
 export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllowProviders?: () => void }) {
   const chips = notedChips(call.noted);
   const linked = call.requestId;
+  const found = call.found && Object.keys(call.found).length ? call.found : null;
+  // A call that only looked things up made no request: say what it found, not that a request is coming.
+  const lookupOnly = !linked && !chips.length && !call.questions?.length && found !== null;
   const body = (
     <View style={[styles.card, { gap: 10 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ionicons name="mic-outline" size={18} color={theme.accentInk} />
         <Text style={[styles.heading, { flex: 1 }]}>
-          {linked ? 'Your request is ready' : 'Rugo noted your request'}
+          {linked ? 'Your request is ready' : lookupOnly ? 'What Rugo found' : 'Rugo noted your request'}
         </Text>
         {linked ? <Ionicons name="chevron-forward" size={20} color={theme.muted} /> : null}
       </View>
@@ -53,14 +160,17 @@ export function CallCard({ call, onAllowProviders }: { call: CallSummary; onAllo
           </Text>
         </View>
       ))}
-      <Text style={styles.muted}>
-        {linked
-          ? 'Tap to see its status.'
-          : call.state === 'ACTIVE'
-            ? 'Call in progress.'
-            : 'A person at Rugo is creating your request and will update you here.'}
-      </Text>
-      {onAllowProviders && !linked ? (
+      {found ? <Found found={found} /> : null}
+      {lookupOnly ? null : (
+        <Text style={styles.muted}>
+          {linked
+            ? 'Tap to see its status.'
+            : call.state === 'ACTIVE'
+              ? 'Call in progress.'
+              : 'A person at Rugo is creating your request and will update you here.'}
+        </Text>
+      )}
+      {onAllowProviders && !linked && !lookupOnly ? (
         <Button title="Allow Rugo to contact providers" icon="checkmark-circle-outline" onPress={onAllowProviders} />
       ) : null}
       <Text style={[styles.muted, { fontSize: 12 }]}>{new Date(call.startedAt).toLocaleString('en-IN')}</Text>

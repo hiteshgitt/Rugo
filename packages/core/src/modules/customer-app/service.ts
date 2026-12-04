@@ -145,6 +145,7 @@ export function createCustomerAppService(uow: UnitOfWork) {
           handedOver: c.handoffReason !== null,
           noted: c.draft,
           requestId: c.requestId,
+          found: c.found,
           questions: questions
             .filter((q) => q.conversationId === c.id)
             .map((q) => ({ id: q.id, shop: q.shop, question: q.question, status: q.status, answer: q.answer })),

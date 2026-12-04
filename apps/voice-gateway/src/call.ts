@@ -7,7 +7,13 @@ import {
   type LiveConversations,
   type RequestContext,
 } from '@rugo/core';
-import { WebSearchUnavailable, type BasketComparison, type PriceComparison, type StaysFound } from '@rugo/core';
+import {
+  WebSearchUnavailable,
+  type BasketComparison,
+  type CallFound,
+  type PriceComparison,
+  type StaysFound,
+} from '@rugo/core';
 import type { LiveHandlers, LiveSession, PlaceResult, PlaceReviews, ToolCall } from '@rugo/adapters';
 
 /** What the gateway needs from the outside world. Each is replaceable in tests. */
@@ -281,7 +287,11 @@ export class Call {
           response: { result: ok ? 'recorded' : 'refused: invalid details' },
         });
       } else if (call.name === 'search_places') {
-        responses.push({ id: call.id, name: call.name, response: await this.searchPlaces(call.args.query, call.args.near_me === true) });
+        responses.push({
+          id: call.id,
+          name: call.name,
+          response: await this.searchPlaces(call.args.query, call.args.near_me === true),
+        });
       } else if (call.name === 'compare_prices') {
         responses.push({
           id: call.id,
@@ -404,6 +414,17 @@ export class Call {
       };
     }
     this.d.client.event({ type: 'stays', place: place.trim().slice(0, 80), maxInr: budget, ...found });
+    this.keep('stays', {
+      place: place.trim().slice(0, 80),
+      maxInr: budget,
+      stays: found.stays.slice(0, 10).map((s) => ({
+        name: s.name,
+        priceInr: s.priceInr,
+        seller: s.seller,
+        url: s.url,
+        kind: s.kind,
+      })),
+    });
     return {
       budgetPerNight: budget,
       hotelsWithTheirOwnPrice: found.stays
@@ -413,6 +434,16 @@ export class Call {
         .filter((s) => s.kind === 'from')
         .map((s) => ({ what: s.name, from: s.priceInr, site: s.seller })),
     };
+  }
+
+  /** App calls only: keeps a result for the caller's app history. Never holds up the call. */
+  private keep<K extends keyof CallFound>(kind: K, value: NonNullable<CallFound[K]>): void {
+    if (!this.d.appCustomer || !this.id) return;
+    void this.d.live
+      .saveFound(this.id, kind, value)
+      .catch((error: unknown) =>
+        this.d.log('could not keep a call result', { kind, err: error instanceof Error ? error.message : 'error' }),
+      );
   }
 
   private async compareBasket(items: unknown): Promise<Record<string, unknown>> {
@@ -433,6 +464,18 @@ export class Call {
       return { result: 'prices could not be checked right now' };
     }
     this.d.client.event({ type: 'basket', ...found });
+    if (found.items.length - found.missing.length > 0)
+      this.keep('basket', {
+        items: found.items.map((i) => ({
+          item: i.item,
+          qty: i.qty,
+          seller: i.cheapest?.seller ?? null,
+          priceInr: i.cheapest?.priceInr ?? null,
+          url: i.cheapest?.url ?? null,
+        })),
+        cheapestTotal: found.cheapestTotal,
+        stores: found.stores.slice(0, 5),
+      });
     const [top] = found.stores;
     return {
       online:
@@ -442,7 +485,9 @@ export class Call {
             ? 'online search failed this time'
             : 'ok',
       cheapestTotalBuyingEachItemWhereCheapest: found.cheapestTotal,
-      storesWithMostItems: found.stores.slice(0, 3).map((s) => ({ store: s.seller, itemsFound: s.found, total: s.total })),
+      storesWithMostItems: found.stores
+        .slice(0, 3)
+        .map((s) => ({ store: s.seller, itemsFound: s.found, total: s.total })),
       itemsPriced: found.items.length - found.missing.length,
       itemsAsked: found.items.length,
       notFound: found.missing,
@@ -466,6 +511,23 @@ export class Call {
       return { result: 'prices could not be checked right now' };
     }
     this.d.client.event({ type: 'prices', ...found });
+    const offers = [
+      ...found.online.map((o) => ({
+        seller: o.seller,
+        title: o.title,
+        priceInr: o.priceInr,
+        url: o.url,
+        from: 'online',
+      })),
+      ...found.shops.map((s) => ({
+        seller: s.seller,
+        title: found.item,
+        priceInr: s.priceInr,
+        url: null,
+        from: s.from ?? 'shop',
+      })),
+    ].sort((a, b) => a.priceInr - b.priceInr);
+    if (offers.length) this.keep('prices', [{ item: found.item, offers: offers.slice(0, 6) }]);
     return {
       item: found.item,
       online:
@@ -485,7 +547,9 @@ export class Call {
             shop: s.seller,
             priceInr: s.priceInr,
             date: s.when,
-            from: { shop: 'the shop told Rugo', listed: "the shop's own price list", bill: "a customer's bill" }[s.from],
+            from: { shop: 'the shop told Rugo', listed: "the shop's own price list", bill: "a customer's bill" }[
+              s.from
+            ],
           }))
         : 'none yet',
     };
@@ -521,6 +585,16 @@ export class Call {
       return { result: "search failed; try once more or say Rugo's team will find options" };
     }
     this.d.client.event({ type: 'places', query, results });
+    if (results.length)
+      this.keep('places', {
+        query: query.trim().slice(0, 200),
+        results: results.slice(0, 5).map((r) => ({
+          name: r.name,
+          rating: r.rating,
+          address: r.address,
+          mapsUrl: r.mapsUrl,
+        })),
+      });
     if (results.length) this.lastResults = results;
     this.shownPlaces = [...new Set([...this.shownPlaces, ...results.map((r) => r.placeId)])].slice(0, 10);
     if (this.shownPlaces.length) await this.d.live.updateDraft(this.d.ctx, this.id, { placeIds: this.shownPlaces });

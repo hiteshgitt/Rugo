@@ -175,6 +175,7 @@ export function privacyRepository(tx: Tx): PrivacyRepository {
           .set({
             caller: null,
             draft: {},
+            found: {},
             state: 'ENDED',
             endedAt: sql`coalesce(${s.conversations.endedAt}, now())`,
             version: sql`${s.conversations.version} + 1`,

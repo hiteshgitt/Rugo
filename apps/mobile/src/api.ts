@@ -97,6 +97,26 @@ export interface Options {
   options: QuoteOption[];
 }
 
+export interface CallFound {
+  prices?: {
+    item: string;
+    offers: { seller: string; title: string; priceInr: number; url: string | null; from: string }[];
+  }[];
+  basket?: {
+    items: { item: string; qty: number; seller: string | null; priceInr: number | null; url: string | null }[];
+    cheapestTotal: number;
+    stores: { seller: string; total: number; found: number }[];
+  };
+  stays?: {
+    place: string;
+    maxInr: number;
+    stays: { name: string; priceInr: number; seller: string; url: string; kind: string }[];
+  };
+  places?: {
+    query: string;
+    results: { name: string; rating: number | null; address: string | null; mapsUrl: string | null }[];
+  };
+}
 export interface CallSummary {
   id: string;
   startedAt: string;
@@ -104,6 +124,8 @@ export interface CallSummary {
   handedOver: boolean;
   noted: Record<string, unknown>;
   requestId: string | null;
+  /** What Rugo looked up on the call: prices, a shopping list, hotels, places. */
+  found?: CallFound;
   /** Questions the caller asked Rugo to put to a business, and the answers. */
   questions?: {
     id: string;
@@ -153,9 +175,7 @@ export interface ListComparison {
   online_status: 'ok' | 'unavailable' | 'failed';
   checkedAt: string;
 }
-export type ListSource =
-  | { text: string }
-  | { image: { mimeType: 'image/jpeg' | 'application/pdf'; base64: string } };
+export type ListSource = { text: string } | { image: { mimeType: 'image/jpeg' | 'application/pdf'; base64: string } };
 
 export const NOTICE_VERSION = 'draft-1';
 
