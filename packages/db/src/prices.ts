@@ -1,5 +1,5 @@
 import type { PriceQuote, PriceRepository, ShopLink } from '@rugo/core';
-import { and, count, desc, eq, gte, ilike, inArray, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Tx } from './unit-of-work';
 import * as s from './schema';
 
@@ -14,6 +14,8 @@ const toLink = (r: typeof s.shopLinks.$inferSelect): ShopLink => ({
   createdAt: r.createdAt,
   revokedAt: r.revokedAt,
   lastUsedAt: r.lastUsedAt,
+  placeId: r.placeId,
+  telegramLinked: r.telegramChatId !== null,
 });
 const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -65,6 +67,43 @@ export function priceRepository(tx: Tx): PriceRepository {
         .where(and(eq(s.shopLinks.tokenHash, tokenHash), isNull(s.shopLinks.revokedAt)));
       return row ? toLink(row) : null;
     },
+    async liveLinkForPlace(placeId) {
+      const [row] = await tx
+        .select()
+        .from(s.shopLinks)
+        .where(and(eq(s.shopLinks.placeId, placeId), isNull(s.shopLinks.revokedAt)))
+        .orderBy(desc(s.shopLinks.createdAt))
+        .limit(1);
+      return row ? toLink(row) : null;
+    },
+    setTelegramCode: async (linkId, codeHash) =>
+      void (await tx.update(s.shopLinks).set({ telegramCodeHash: codeHash }).where(eq(s.shopLinks.id, linkId))),
+    async linkTelegram(codeHash, chatId) {
+      const [row] = await tx
+        .update(s.shopLinks)
+        .set({ telegramChatId: chatId, telegramCodeHash: null })
+        .where(and(eq(s.shopLinks.telegramCodeHash, codeHash), isNull(s.shopLinks.revokedAt)))
+        .returning();
+      return row ? toLink(row) : null;
+    },
+    unlinkTelegram: async (chatId) =>
+      void (await tx.update(s.shopLinks).set({ telegramChatId: null }).where(eq(s.shopLinks.telegramChatId, chatId))),
+    async questionsToNotify() {
+      const q = s.shopQuestions;
+      const l = s.shopLinks;
+      const rows = await tx
+        .select({ questionId: q.id, linkId: l.id, chatId: l.telegramChatId, shop: l.shop, question: q.question })
+        .from(q)
+        .innerJoin(l, and(eq(l.placeId, q.placeId), isNull(l.revokedAt), isNotNull(l.telegramChatId)))
+        .where(and(eq(q.status, 'open'), isNull(q.shopNotifiedAt)))
+        .limit(50);
+      return rows.flatMap((r) => (r.chatId ? [{ ...r, chatId: r.chatId }] : []));
+    },
+    markNotified: async (ids, at) =>
+      void (
+        ids.length &&
+        (await tx.update(s.shopQuestions).set({ shopNotifiedAt: at }).where(inArray(s.shopQuestions.id, ids)))
+      ),
     links: async () =>
       (await tx.select().from(s.shopLinks).orderBy(desc(s.shopLinks.createdAt)).limit(200)).map(toLink),
     revokeLink: async (id, at) =>

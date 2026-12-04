@@ -2,6 +2,7 @@ import { can } from '@rugo/core';
 import Link from 'next/link';
 import { humanise } from '../../../components/form-parts';
 import { BusinessCallTest } from '../../../components/business-call-test';
+import { InviteShop } from '../../../components/invite-shop';
 import { ShopAnswerForm } from '../../../components/shop-answer-form';
 import { StaffNav } from '../../../components/staff-nav';
 import { container } from '../../../server/container';
@@ -13,8 +14,10 @@ import { requireStaffPage } from '../../../server/session';
  */
 export default async function ShopQuestionsPage() {
   const { session, ctx } = await requireStaffPage();
-  const { conversations, placeDetails, voiceGateway } = container();
+  const { conversations, placeDetails, voiceGateway, prices } = container();
   const questions = await conversations.shopQuestions(ctx);
+  // Businesses that joined: their questions wait on their own page.
+  const joined = new Set((await prices.shopLinks(ctx)).flatMap((l) => (l.placeId && !l.revokedAt ? [l.placeId] : [])));
   const open = questions.filter((q) => q.status === 'open');
   const done = questions.filter((q) => q.status !== 'open').slice(0, 20);
   const contacts = new Map(
@@ -65,6 +68,18 @@ export default async function ShopQuestionsPage() {
                   Call
                 </Link>
               </p>
+              {joined.has(q.placeId) ? (
+                <p className="mt-1 text-sm">
+                  This business answers in Rugo: the question is on its page
+                  {q.shopNotifiedAt ? ' and it was told on Telegram' : ''}. Call only if it is slow.
+                </p>
+              ) : write ? (
+                <InviteShop
+                  placeId={q.placeId}
+                  shop={contact?.name ?? q.shop}
+                  pinCode={/\b[1-9]\d{5}\b/.exec(contact?.address ?? '')?.[0] ?? null}
+                />
+              ) : null}
               {write && <ShopAnswerForm key={q.aiAnswer?.at ?? 'none'} id={q.id} ai={q.aiAnswer} />}
               {write && voiceGateway ? <BusinessCallTest id={q.id} /> : null}
             </li>

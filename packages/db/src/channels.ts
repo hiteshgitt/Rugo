@@ -101,6 +101,15 @@ export function conversationRepository(tx: Tx): ConversationRepository {
       const [row] = await tx.select().from(s.shopQuestions).where(eq(s.shopQuestions.id, id)).for('update');
       return row ? toShopQuestion(row) : null;
     },
+    openQuestionsForPlace: async (placeId) =>
+      (
+        await tx
+          .select()
+          .from(s.shopQuestions)
+          .where(and(eq(s.shopQuestions.placeId, placeId), eq(s.shopQuestions.status, 'open')))
+          .orderBy(asc(s.shopQuestions.createdAt))
+          .limit(20)
+      ).map(toShopQuestion),
     startAiCall: async (id, at) =>
       void (await tx
         .update(s.shopQuestions)

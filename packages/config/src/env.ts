@@ -33,6 +33,11 @@ const schema = z
      * Header holding the caller's real IP, set by the proxy in front (e.g. `cf-connecting-ip` behind Cloudflare). Sign-in
      * rate limits use it. Set it only when every request comes through that proxy: anyone else could fake it.
      */
+    /** Username of Rugo's Telegram bot for shops (e.g. RugoShopsBot): shops link it to hear about new questions. */
+    SHOP_TELEGRAM_BOT_NAME: z
+      .string()
+      .regex(/^[A-Za-z0-9_]{5,32}$/)
+      .optional(),
     CLIENT_IP_HEADER: z
       .string()
       .regex(/^[a-z0-9-]{1,40}$/)
@@ -70,6 +75,11 @@ const workerSchema = z
     ALERT_TELEGRAM_CHAT_ID: z
       .string()
       .regex(/^-?\d{1,20}$/)
+      .optional(),
+    /** Rugo's Telegram bot for shops (separate from the alerts bot): tells shops about new customer questions. */
+    SHOP_TELEGRAM_BOT_TOKEN: z
+      .string()
+      .regex(/^\d+:[\w-]{30,}$/)
       .optional(),
     /** Dead-man's switch pinged every minute (e.g. Healthchecks.io); it alerts when the worker or server stops. */
     HEALTHCHECK_PING_URL: z.url({ protocol: /^https$/ }).optional(),

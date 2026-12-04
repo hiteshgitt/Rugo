@@ -780,6 +780,10 @@ export const shopQuestions = pgTable(
     answeredAt: ts('answered_at'),
     /** What Rugo's AI heard when it phoned the business; staff confirm it before the customer sees it. */
     aiAnswer: jsonb('ai_answer'),
+    /** The shop answered itself, on its own Rugo page. */
+    answeredByLink: uuid('answered_by_link').references(() => shopLinks.id, { onDelete: 'set null' }),
+    /** When the shop was told about the question (Telegram). */
+    shopNotifiedAt: ts('shop_notified_at'),
     aiAttempts: integer('ai_attempts').notNull().default(0),
     aiCalledAt: ts('ai_called_at'),
   },
@@ -812,9 +816,16 @@ export const shopLinks = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
     revokedAt: ts('revoked_at'),
     lastUsedAt: ts('last_used_at'),
+    /** The business on Google this link belongs to: its customer questions come to the shop's own page. */
+    placeId: text('place_id'),
+    /** Telegram chat the shop linked to get a message when a question arrives. */
+    telegramChatId: text('telegram_chat_id'),
+    /** Hash of the one-time code the shop sends the bot to link its chat. */
+    telegramCodeHash: text('telegram_code_hash'),
   },
   (t) => [
     uniqueIndex('shop_links_token').on(t.tokenHash),
+    index('shop_links_place').on(t.placeId),
     check('shop_links_lengths', sql`length(${t.shop}) <= 120 and length(coalesce(${t.area}, '')) <= 80`),
     check('shop_links_pin', sql`${t.pinCode} ~ '^[1-9][0-9]{5}$'`),
   ],

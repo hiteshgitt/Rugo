@@ -1,9 +1,11 @@
 import { createLogger, parseWorkerEnv } from '@rugo/config';
-import { createPing, createSimulatedMessages, createTelegramAlerts } from '@rugo/adapters';
+import { createPing, createSimulatedMessages, createTelegramAlerts, createTelegramBot } from '@rugo/adapters';
 import {
   createAlertNotifier,
   createConversationService,
   createInsightService,
+  createShopBot,
+  createShopInbox,
   createMessagingService,
   type RequestContext,
 } from '@rugo/core';
@@ -40,6 +42,10 @@ const notifier =
         { place: new URL(env.APP_URL).hostname },
       )
     : null;
+// Shops that joined hear about new customer questions on Telegram (free), through a bot separate from alerts.
+const shopBot = env.SHOP_TELEGRAM_BOT_TOKEN
+  ? createShopBot(createShopInbox(uow), createTelegramBot({ botToken: env.SHOP_TELEGRAM_BOT_TOKEN }))
+  : null;
 const ping = env.HEALTHCHECK_PING_URL ? createPing(env.HEALTHCHECK_PING_URL) : null;
 const tell = (what: string, send: () => Promise<unknown>) =>
   send().catch((err: unknown) => log.error({ err }, `could not send ${what}`));
@@ -105,6 +111,14 @@ const loops = Promise.all([
     const count = await purgeExpiredIdempotencyKeys(pool);
     if (count) log.info({ count }, 'expired idempotency keys purged');
   }),
+  ...(shopBot
+    ? [
+        loop('shop bot', 15_000, async () => {
+          const { linked, notified } = await shopBot.poll();
+          if (linked || notified) log.info({ linked, notified }, 'shop bot');
+        }),
+      ]
+    : []),
   loop('rate limit purge', PURGE_MS, async () => {
     const count = await purgeRateHits(pool);
     if (count) log.info({ count }, 'old rate limit records purged');
