@@ -103,6 +103,8 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
 
 export function createGateway(o: GatewayOptions): Server {
   let active = 0;
+  /** Accounts on a call now: one call each, so one account cannot fill every line or spend the model quota. */
+  const onCall = new Set<string>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const server = createServer((req, res) => {
     const ok = req.url === '/health';
@@ -125,7 +127,14 @@ export function createGateway(o: GatewayOptions): Server {
 
   /** Browser audio: the staff voice test, or a signed-in customer in the app (their verified number is the caller). */
   function browserCall(ws: WebSocket, ticket: CallTicket): void {
+    const account = `${ticket.kind}:${ticket.id}`;
+    if (onCall.has(account)) {
+      ws.close(1008, 'already on a call');
+      return;
+    }
     if (!track(ws)) return;
+    onCall.add(account);
+    ws.on('close', () => onCall.delete(account));
     const ctx = ctxFor(ticket.kind === 'customer' ? `customer:${ticket.id}` : ticket.id);
     const call = new Call({
       live: o.live,

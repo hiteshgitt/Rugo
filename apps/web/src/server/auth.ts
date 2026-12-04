@@ -31,7 +31,12 @@ export function createAuth(env: Env, db: Database, uow: UnitOfWork, log: Logger)
         rateLimit: schema.authRateLimits,
       },
     }),
-    advanced: { database: { generateId: 'uuid' } },
+    advanced: {
+      database: { generateId: 'uuid' },
+      // Behind Cloudflare, X-Forwarded-For carries whatever the client sent first, so a faked value makes every
+      // sign-in share one rate-limit bucket (anyone could lock staff out). The proxy's own header cannot be faked.
+      ...(env.CLIENT_IP_HEADER ? { ipAddress: { ipAddressHeaders: [env.CLIENT_IP_HEADER] } } : {}),
+    },
     // Staff accounts are created by an administrator only.
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     user: {
