@@ -136,6 +136,10 @@ export interface ShopQuestion {
   aiAnswer: AiAnswer | null;
   aiAttempts: number;
   aiCalledAt: Date | null;
+  /** The shop answered on its own Rugo page. */
+  answeredByLink: string | null;
+  /** When the shop was told on Telegram. */
+  shopNotifiedAt: Date | null;
 }
 
 /** The result of Rugo's AI phoning a business. */
@@ -189,8 +193,10 @@ export interface ConversationRepository {
   optOut(placeId: string, shop: string): Promise<void>;
   answerShopQuestion(
     id: string,
-    a: { status: 'answered' | 'unreachable'; answer: string | null; answeredBy: string },
+    a: { status: 'answered' | 'unreachable'; answer: string | null; answeredBy: string | null; answeredByLink?: string },
   ): Promise<void>;
+  /** Open questions about one business, oldest first. */
+  openQuestionsForPlace(placeId: string): Promise<ShopQuestion[]>;
   /** Applies a change and increments the version. */
   update(
     id: string,

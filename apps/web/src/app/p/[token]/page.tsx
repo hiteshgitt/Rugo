@@ -1,23 +1,32 @@
 import type { Metadata } from 'next';
+import { ShopInbox } from '../../../components/shop-inbox';
 import { ShopPriceList } from '../../../components/shop-price-list';
 import { container } from '../../../server/container';
 
-export const metadata: Metadata = { title: 'Your prices on Rugo', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Your shop on Rugo', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-/** A shop's private page for sending Rugo its prices. Opening it changes nothing. */
+/** A shop's private page: customer questions to answer, and its prices. Opening it changes nothing. */
 export default async function ShopPricesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const shop = /^[A-Za-z0-9_-]{43}$/.test(token) ? await container().prices.shopForLink(token) : null;
+  const { prices, shopInbox, env } = container();
+  const shop = /^[A-Za-z0-9_-]{43}$/.test(token) ? await prices.shopForLink(token) : null;
+  const questions = shop ? ((await shopInbox.questions(token)) ?? []) : [];
   return (
     <main className="mx-auto max-w-xl px-6 py-12">
       {shop ? (
         <>
-          <h1 className="mb-2 text-2xl font-semibold">Prices for {shop.shop}</h1>
+          <h1 className="mb-6 text-2xl font-semibold">{shop.shop} on Rugo</h1>
+          <ShopInbox
+            token={token}
+            questions={questions.map((q) => ({ ...q, askedAt: q.askedAt.toISOString() }))}
+            telegram={Boolean(env.SHOP_TELEGRAM_BOT_NAME)}
+          />
+          <h2 className="mb-2 text-xl font-semibold">Your prices</h2>
           <p className="mb-6 text-[#4A5160]">
-            {shop.area ? `${shop.area}. ` : ''}When people near you ask Rugo how much something costs, Rugo tells
-            them your price and your shop&apos;s name. Send your rate card or type your prices. You can send new
-            prices any time with this link.
+            {shop.area ? `${shop.area}. ` : ''}When people near you ask Rugo how much something costs, Rugo tells them
+            your price and your shop&apos;s name. Send your rate card or type your prices. You can send new prices any
+            time with this link.
           </p>
           <ShopPriceList token={token} />
         </>

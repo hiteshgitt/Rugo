@@ -44,6 +44,19 @@ export interface ShopLink {
   createdAt: Date;
   revokedAt: Date | null;
   lastUsedAt: Date | null;
+  /** The Google business it belongs to: customer questions about it go to the shop's page. */
+  placeId: string | null;
+  /** The shop gets a Telegram message when a question arrives. */
+  telegramLinked: boolean;
+}
+
+/** A customer question waiting on a shop that linked Telegram. */
+export interface ShopNotification {
+  questionId: string;
+  linkId: string;
+  chatId: string;
+  shop: string;
+  question: string;
 }
 
 /** Reads items and prices from a photo or typed text (Gemini, in the adapters). */
@@ -81,9 +94,19 @@ export interface PriceRepository {
     pinCode: string;
     tokenHash: string;
     createdBy: string;
+    placeId: string | null;
   }): Promise<ShopLink>;
   /** A link that is not revoked. */
   liveLink(tokenHash: string): Promise<ShopLink | null>;
+  /** The live link for a Google business, if it joined. */
+  liveLinkForPlace(placeId: string): Promise<ShopLink | null>;
+  setTelegramCode(linkId: string, codeHash: string): Promise<void>;
+  /** Links the chat to the live link with this code, and uses the code up. Null if no such code. */
+  linkTelegram(codeHash: string, chatId: string): Promise<ShopLink | null>;
+  unlinkTelegram(chatId: string): Promise<void>;
+  /** Open questions whose shop linked Telegram and was not told yet. */
+  questionsToNotify(): Promise<ShopNotification[]>;
+  markNotified(questionIds: string[], at: Date): Promise<void>;
   links(): Promise<ShopLink[]>;
   revokeLink(id: string, at: Date): Promise<boolean>;
   touchLink(id: string, at: Date): Promise<void>;
@@ -102,6 +125,11 @@ export const shopLinkInput = z.strictObject({
   shop: z.string().trim().min(2).max(120),
   area: z.string().trim().max(80).optional(),
   pinCode,
+  /** Google's id for the business, when inviting one that a caller asked about. */
+  placeId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,300}$/)
+    .optional(),
 });
 const priceItems = (max: number) =>
   z
@@ -254,7 +282,7 @@ export function createPriceService(
     /** A private link for one shop to send its prices. The token is shown once. */
     async createShopLink(ctx: RequestContext, input: unknown) {
       assertCan(ctx.actor, 'request:write');
-      const { shop, area, pinCode } = shopLinkInput.parse(input);
+      const { shop, area, pinCode, placeId } = shopLinkInput.parse(input);
       const token = randomBytes(32).toString('base64url');
       return uow.run(async (repos) => {
         const link = await repos.prices.addLink({
@@ -263,6 +291,7 @@ export function createPriceService(
           pinCode,
           tokenHash: hashToken(token),
           createdBy: ctx.actor.id,
+          placeId: placeId ?? null,
         });
         await audit(repos, ctx, 'shop_link.created', link.id);
         return { link, token };

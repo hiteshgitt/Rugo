@@ -26,6 +26,7 @@ import {
   createBasketComparer,
   createPriceService,
   createShoppingLists,
+  createShopInbox,
 } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
@@ -89,6 +90,7 @@ function build() {
     placeDetails,
     // Reading bills and price lists uses the gateway's Gemini key (free tier); off without it.
     prices: createPriceService(uow, undefined, reader),
+    shopInbox: createShopInbox(uow),
     simulated,
     voiceTest,
     appAuth,

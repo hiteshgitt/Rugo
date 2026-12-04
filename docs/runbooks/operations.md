@@ -53,6 +53,24 @@ If the console is unavailable: `update platform_controls set enabled = false whe
 | Follow-up due                          | Ask the customer for the outcome. Never mark complete without their confirmation.                                                                                                            |
 | Caller question to a business          | Staff > Shop questions: call the business (e.g. a hotel's rate tonight) and record the answer; it appears in the caller's app. Sent again whenever another arrives; urgent after 30 minutes. |
 
+## Shop inbox (businesses answer for free)
+
+On a question in **Staff > Shop questions**, after you have spoken to the business, press **Invite this business to
+answer in Rugo**. You get its private link once: share it on WhatsApp from your phone. From then on, customer
+questions about that business appear on its page; it answers there and the customer gets the answer straight away
+(prices go into the price book). The question still shows here, so call if the business is slow.
+
+Shops can press **Get new questions on Telegram** on their page to be messaged by Rugo's shop bot (free). To switch it
+on, create a second bot with @BotFather (e.g. RugoShopsBot; not the alerts bot) and add to `/opt/rugo/app.env`:
+
+```
+SHOP_TELEGRAM_BOT_TOKEN=...
+SHOP_TELEGRAM_BOT_NAME=RugoShopsBot
+```
+
+The message names the shop and the question only: never the customer or the shop's link. A shop sends /stop to end it.
+Turn a link off in Staff > Prices if it is misused.
+
 ## Rugo's AI phoning businesses
 
 When a caller asks Rugo to check with a business, the question appears in **Staff > Shop questions**. Rugo's AI can
