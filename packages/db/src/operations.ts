@@ -1,6 +1,7 @@
 import type {
   Control,
   ControlKey,
+  PilotMetrics,
   ControlRepository,
   HealthSignals,
   InsightRepository,
@@ -275,6 +276,54 @@ export function insightRepository(tx: Tx): InsightRepository {
         averageRating: m.average_rating === null ? null : n('average_rating'),
         ratings: n('ratings'),
         closeReasons: reasons.rows as Metrics['closeReasons'],
+      };
+    },
+    async pilot(since) {
+      // Real calls only: staff voice tests use their own providers.
+      const m = await rows<Record<string, string | null>>(sql`
+        with calls as (
+          select id, provider from conversations where started_at >= ${since} and provider in ('app', 'exotel')
+        ), qs as (
+          select q.* from shop_questions q join calls c on c.id = q.conversation_id
+        )
+        select
+          (select count(*) from calls where provider = 'app') as calls_app,
+          (select count(*) from calls where provider = 'exotel') as calls_phone,
+          (select count(distinct conversation_id) from qs) as calls_with_question,
+          (select count(*) from qs) as asked,
+          (select count(*) from qs where status = 'answered') as answered,
+          (select count(*) from qs where status = 'unreachable') as unreachable,
+          (select count(*) from qs where status = 'open') as open,
+          (select count(*) from qs where status = 'answered' and answered_by_link is not null) as by_shop,
+          (select count(*) from qs where status = 'answered' and answered_by_link is null) as by_staff,
+          (select count(*) from qs where status = 'answered' and answered_by_link is null
+             and ai_answer is not null and coalesce((ai_answer->>'test')::boolean, false) = false) as by_staff_from_ai,
+          (select percentile_cont(0.5) within group (order by extract(epoch from answered_at - created_at) / 60)
+             from qs where status = 'answered' and answered_at is not null) as median_minutes,
+          (select count(*) from qs where (answered_at is not null and answered_at - created_at > interval '30 minutes')
+             or (status = 'open' and now() - created_at > interval '30 minutes')) as over_30,
+          (select count(*) from shop_links where created_at >= ${since}) as invited,
+          (select count(distinct answered_by_link) from shop_questions
+             where answered_by_link is not null and answered_at >= ${since}) as answered_once,
+          (select count(*) from shop_links where revoked_at is null and telegram_chat_id is not null) as on_telegram`);
+      const sources = await tx.execute(sql`
+        select source, count(*)::int as count from price_quotes where observed_at >= ${since} group by 1 order by 2 desc`);
+      const n = (key: string) => Number(m[key] ?? 0);
+      return {
+        calls: { app: n('calls_app'), phone: n('calls_phone'), withQuestion: n('calls_with_question') },
+        questions: {
+          asked: n('asked'),
+          answered: n('answered'),
+          unreachable: n('unreachable'),
+          open: n('open'),
+          byShop: n('by_shop'),
+          byStaff: n('by_staff'),
+          byStaffFromAi: n('by_staff_from_ai'),
+          medianMinutes: m.median_minutes === null ? null : Math.round(n('median_minutes')),
+          over30Minutes: n('over_30'),
+        },
+        shops: { invited: n('invited'), answeredOnce: n('answered_once'), onTelegram: n('on_telegram') },
+        prices: sources.rows as PilotMetrics['prices'],
       };
     },
     async health(now) {

@@ -32,6 +32,29 @@ export interface Metrics {
   averageRating: number | null;
   ratings: number;
 }
+/** How the pilot is going: calls, questions to businesses and who answered them. Counts only, no personal data. */
+export interface PilotMetrics {
+  calls: { app: number; phone: number; withQuestion: number };
+  questions: {
+    asked: number;
+    answered: number;
+    unreachable: number;
+    open: number;
+    /** Answered by the business itself on its Rugo page. */
+    byShop: number;
+    /** Answered by staff, after phoning. */
+    byStaff: number;
+    /** Of those, where Rugo's AI had phoned and staff checked its answer. */
+    byStaffFromAi: number;
+    /** Median minutes from question to answer, for those answered. */
+    medianMinutes: number | null;
+    /** Answered after 30 minutes, or still waiting longer than that. */
+    over30Minutes: number;
+  };
+  shops: { invited: number; answeredOnce: number; onTelegram: number };
+  prices: { source: 'shop' | 'online' | 'listed' | 'bill'; count: number }[];
+}
+
 const ratio = (a: number, b: number): number | null => (b === 0 ? null : a / b);
 
 /** Formulas from the Technical Pack §13. Null means not enough data, never zero. */
@@ -121,6 +144,7 @@ export function alertsFor(h: HealthSignals): Alert[] {
 
 export interface InsightRepository {
   metrics(since: Date): Promise<Metrics>;
+  pilot(since: Date): Promise<PilotMetrics>;
   health(now: Date): Promise<HealthSignals>;
   addCost(c: z.infer<typeof costInput> & { requestId: string; recordedBy: string }): Promise<{ id: string }>;
   heartbeat(worker: string): Promise<void>;
@@ -132,6 +156,21 @@ export function createInsightService(uow: UnitOfWork, clock: () => Date = () => 
       assertCan(ctx.actor, 'metrics:read');
       const metrics = await uow.run((repos) => repos.insights.metrics(new Date(clock().getTime() - days * 86_400_000)));
       return { ...metrics, derived: derive(metrics) };
+    },
+    /** Pilot numbers for the last `days` days. */
+    async pilot(ctx: RequestContext, days: number) {
+      assertCan(ctx.actor, 'metrics:read');
+      const metrics = await uow.run((repos) => repos.insights.pilot(new Date(clock().getTime() - days * 86_400_000)));
+      const q = metrics.questions;
+      return {
+        ...metrics,
+        derived: {
+          answerRate: ratio(q.answered, q.asked),
+          /** Share of answers the business gave itself: work the free shop inbox took off the team. */
+          shopShare: ratio(q.byShop, q.answered),
+          questionRate: ratio(metrics.calls.withQuestion, metrics.calls.app + metrics.calls.phone),
+        },
+      };
     },
     async health(ctx: RequestContext) {
       if (ctx.actor.type !== 'system') assertCan(ctx.actor, 'ops:read');
