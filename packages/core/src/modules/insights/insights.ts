@@ -34,7 +34,8 @@ export interface Metrics {
 }
 /** How the pilot is going: calls, questions to businesses and who answered them. Counts only, no personal data. */
 export interface PilotMetrics {
-  calls: { app: number; phone: number; withQuestion: number };
+  /** `typed`: questions typed in the app (not calls). */
+  calls: { app: number; phone: number; withQuestion: number; typed: number };
   questions: {
     asked: number;
     answered: number;

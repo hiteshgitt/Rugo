@@ -17,7 +17,7 @@ const QUICK_ASKS: {
   icon: ComponentProps<typeof Ionicons>['name'];
   label: string;
   ask?: string;
-  to?: '/bill' | '/list';
+  to?: '/bill' | '/list' | '/ask';
 }[] = [
   { icon: 'snow-outline', label: 'AC repair', ask: 'My AC needs repair or servicing' },
   { icon: 'basket-outline', label: 'Kirana near me', ask: 'Find a kirana shop near me' },
@@ -25,6 +25,7 @@ const QUICK_ASKS: {
   { icon: 'medkit-outline', label: 'Medical store', ask: 'Find a medical store near me that is open now' },
   { icon: 'bed-outline', label: 'Hotels nearby', ask: 'Find good hotels near me' },
   { icon: 'pricetag-outline', label: 'Compare a price', ask: 'I want to compare the price of something' },
+  { icon: 'chatbubble-ellipses-outline', label: 'Ask a business', to: '/ask' },
   { icon: 'cart-outline', label: 'Shopping list', to: '/list' },
   { icon: 'receipt-outline', label: 'Share a bill', to: '/bill' },
   { icon: 'time-outline', label: 'Track my request' },

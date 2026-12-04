@@ -141,6 +141,13 @@
       "when": 1796410678425,
       "tag": "0019_answer_ratings",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796412126247,
+      "tag": "0020_typed_questions",
+      "breakpoints": true
     }
   ]
 }

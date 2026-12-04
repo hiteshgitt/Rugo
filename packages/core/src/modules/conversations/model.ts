@@ -49,7 +49,8 @@ export type HandoffReason = (typeof HANDOFF_REASONS)[number];
 
 export interface Conversation {
   id: string;
-  channel: 'phone' | 'sms' | 'whatsapp';
+  /** 'app' is a question typed in the app, not a call. */
+  channel: 'phone' | 'sms' | 'whatsapp' | 'app';
   provider: string;
   sessionRef: string;
   state: 'ACTIVE' | 'HANDOFF' | 'ENDED';

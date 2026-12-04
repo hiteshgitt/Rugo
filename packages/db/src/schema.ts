@@ -744,7 +744,7 @@ export const conversations = pgTable(
   },
   (t) => [
     uniqueIndex('conversations_session').on(t.provider, t.sessionRef),
-    check('conversations_channel', sql`${t.channel} in ('phone','sms','whatsapp')`),
+    check('conversations_channel', sql`${t.channel} in ('phone','sms','whatsapp','app')`),
     check('conversations_state', sql`${t.state} in ('ACTIVE','HANDOFF','ENDED')`),
     check('conversations_consent', sql`${t.consent} in ('pending','given','declined')`),
     check('conversations_no_caller_without_consent', sql`${t.consent} = 'given' or ${t.caller} is null`),
