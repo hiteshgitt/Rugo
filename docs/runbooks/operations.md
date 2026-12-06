@@ -53,6 +53,17 @@ If the console is unavailable: `update platform_controls set enabled = false whe
 | Follow-up due                          | Ask the customer for the outcome. Never mark complete without their confirmation.                                                                                                            |
 | Caller question to a business          | Staff > Shop questions: call the business (e.g. a hotel's rate tonight) and record the answer; it appears in the caller's app. Sent again whenever another arrives; urgent after 30 minutes. |
 
+## Pilot readiness and the weekly summary
+
+**Staff > Operations > Pilot readiness** lists what must be in place before real customers: settings it checks
+itself (test numbers off, worker running, alerts, health ping, last night's backup, shop bot, phone notifications,
+Places and Gemini keys) and items only a person can confirm (Gemini paid plan, a restore tested, the Android app
+built, translations checked, the lawyer's answers, where data is hosted). An admin presses **Mark as done**; their
+name and the date are kept. Everything should be ticked before the first real customer.
+
+Every Monday from 9:00 the alerts bot sends last week's numbers (calls, questions, who answered, helpful share,
+businesses marked wrong more than once). It needs the alerts bot set up; it is sent once a week.
+
 ## Shop inbox (businesses answer for free)
 
 On a question in **Staff > Shop questions**, after you have spoken to the business, press **Invite this business to

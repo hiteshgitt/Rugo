@@ -1,6 +1,7 @@
 import type {
   Control,
   ControlKey,
+  OpsMark,
   PilotMetrics,
   ControlRepository,
   HealthSignals,
@@ -389,6 +390,14 @@ export function insightRepository(tx: Tx): InsightRepository {
       return signals;
     },
     addCost: async (c) => one(await tx.insert(s.taskCosts).values(c).returning({ id: s.taskCosts.id })),
+    mark: async (key, detail) =>
+      void (await tx
+        .insert(s.opsMarks)
+        .values({ key, detail, at: new Date() })
+        .onConflictDoUpdate({ target: s.opsMarks.key, set: { detail, at: new Date() } })),
+    unmark: async (key) => void (await tx.delete(s.opsMarks).where(eq(s.opsMarks.key, key))),
+    marks: async () =>
+      (await tx.select().from(s.opsMarks)).map((m) => ({ ...m, detail: m.detail as OpsMark['detail'] })),
     heartbeat: async (worker) =>
       void (await tx
         .insert(s.workerHeartbeats)

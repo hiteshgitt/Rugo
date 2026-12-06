@@ -18,4 +18,7 @@ file="backups/rugo-$(date -u +%Y%m%dT%H%M%SZ).dump"
 # Separate lines: a failure inside an "a && b" list would neither stop the script nor trigger the alert.
 docker compose exec -T postgres pg_dump -U postgres -Fc rugo > "$file.partial"
 mv "$file.partial" "$file"
+# Recorded for Staff > Operations > Pilot readiness.
+docker compose exec -T postgres psql -U postgres -d rugo -q -c \
+  "insert into ops_marks (key, at) values ('backup', now()) on conflict (key) do update set at = now()"
 find backups -name 'rugo-*.dump' -mtime +7 -delete
