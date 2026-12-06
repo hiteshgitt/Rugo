@@ -976,6 +976,16 @@ export const taskCosts = pgTable(
   ],
 );
 
+/**
+ * Facts about how this deployment runs, for the pilot readiness page: what the worker has switched on, when the last
+ * backup finished, and checklist items a person confirmed. Settings only, never secrets or personal data.
+ */
+export const opsMarks = pgTable('ops_marks', {
+  key: text('key').primaryKey(),
+  at: ts('at').notNull().defaultNow(),
+  detail: jsonb('detail').notNull().default({}),
+});
+
 export const workerHeartbeats = pgTable('worker_heartbeats', {
   worker: text('worker').primaryKey(),
   seenAt: ts('seen_at').notNull(),

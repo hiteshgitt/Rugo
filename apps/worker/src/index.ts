@@ -42,13 +42,11 @@ const messaging = createMessagingService(uow, provider, env.APP_URL);
 const conversations = createConversationService(uow, null);
 const insights = createInsightService(uow);
 // Alerts reach a person through a Telegram bot when configured; otherwise logs only.
-const notifier =
+const alertChat =
   env.ALERT_TELEGRAM_BOT_TOKEN && env.ALERT_TELEGRAM_CHAT_ID
-    ? createAlertNotifier(
-        createTelegramAlerts({ botToken: env.ALERT_TELEGRAM_BOT_TOKEN, chatId: env.ALERT_TELEGRAM_CHAT_ID }),
-        { place: new URL(env.APP_URL).hostname },
-      )
+    ? createTelegramAlerts({ botToken: env.ALERT_TELEGRAM_BOT_TOKEN, chatId: env.ALERT_TELEGRAM_CHAT_ID })
     : null;
+const notifier = alertChat ? createAlertNotifier(alertChat, { place: new URL(env.APP_URL).hostname }) : null;
 // App users hear about their updates on their phone (Expo's free push service).
 const push = env.PUSH_ENABLED
   ? createPushNotifier(
@@ -110,6 +108,23 @@ const loops = Promise.all([
     if (count) log.info({ count }, 'outbox dispatched');
   }),
   loop('heartbeat', 30_000, () => insights.heartbeat('worker')),
+  // What is switched on, for Staff > Operations > Pilot readiness (settings only, never their values).
+  loop('setup record', 30 * 60_000, () =>
+    insights.recordWorkerSetup({
+      alerts: Boolean(notifier),
+      healthPing: Boolean(ping),
+      shopBot: Boolean(shopBot),
+      push: Boolean(push),
+    }),
+  ),
+  ...(alertChat
+    ? [
+        loop('weekly summary', 15 * 60_000, async () => {
+          const text = await insights.weeklySummaryDue();
+          if (text) await tell('weekly summary', () => alertChat(text));
+        }),
+      ]
+    : []),
   loop('alert check', 60_000, async () => {
     const { alerts } = await insights.health({ actor: { type: 'system', id: 'worker' }, requestId: randomUUID() });
     for (const alert of alerts) log.warn({ alert: alert.key, severity: alert.severity }, alert.text);

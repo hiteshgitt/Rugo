@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { RequestContext } from '../../shared/actor';
 import { AppError } from '../../shared/errors';
 import { runIdempotent } from '../../shared/idempotency';
-import type { UnitOfWork } from '../../shared/ports';
+import type { SafeMetadata, UnitOfWork } from '../../shared/ports';
+import type { OpsMark, WorkerSetup } from './readiness';
 import { assertCan } from '../access/permissions';
 
 export const costInput = z.strictObject({
@@ -68,6 +69,25 @@ export interface PilotMetrics {
 }
 
 const ratio = (a: number, b: number): number | null => (b === 0 ? null : a / b);
+const HOUR_MS = 3_600_000;
+const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
+
+/** The Monday message: counts and shares only. Business names appear only for those marked wrong (to check). */
+export function weeklySummary(p: PilotMetrics & { derived: Record<string, number | null> }): string {
+  const q = p.questions;
+  const lines = [
+    'Rugo: last 7 days',
+    `Calls: ${p.calls.app} in the app, ${p.calls.phone} on the phone line. Typed questions: ${p.calls.typed}.`,
+    `Questions to businesses: ${q.asked}. Answered ${q.answered} (${pct(p.derived.answerRate ?? null)}), could not reach ${q.unreachable}, waiting ${q.open}.`,
+    `Answered by the business itself: ${q.byShop} (${pct(p.derived.shopShare ?? null)}). By staff: ${q.byStaff}.`,
+    `Typical time to an answer: ${q.medianMinutes === null ? '–' : `${q.medianMinutes} min`}. Over 30 minutes: ${q.over30Minutes}.`,
+    `Customers said helpful: ${p.ratings.helpful}, wrong: ${p.ratings.wrong} (${pct(p.derived.helpfulRate ?? null)} helpful).`,
+    `Businesses: ${p.shops.invited} invited, ${p.shops.answeredOnce} answered, ${p.shops.onTelegram} on Telegram.`,
+  ];
+  if (p.wrongShops.length) lines.push(`Check: ${p.wrongShops.map((w) => `${w.shop} (${w.wrong} wrong)`).join(', ')}.`);
+  lines.push('Details: Staff > Metrics.');
+  return lines.join('\n');
+}
 
 /** Formulas from the Technical Pack §13. Null means not enough data, never zero. */
 export function derive(m: Metrics) {
@@ -160,9 +180,29 @@ export interface InsightRepository {
   health(now: Date): Promise<HealthSignals>;
   addCost(c: z.infer<typeof costInput> & { requestId: string; recordedBy: string }): Promise<{ id: string }>;
   heartbeat(worker: string): Promise<void>;
+  /** Facts about the deployment for the readiness page (settings only, never secrets). */
+  mark(key: string, detail: SafeMetadata): Promise<void>;
+  unmark(key: string): Promise<void>;
+  marks(): Promise<OpsMark[]>;
 }
 
 export function createInsightService(uow: UnitOfWork, clock: () => Date = () => new Date()) {
+  async function pilotFor(days: number) {
+    const metrics = await uow.run((repos) => repos.insights.pilot(new Date(clock().getTime() - days * 86_400_000)));
+    const q = metrics.questions;
+    return {
+      ...metrics,
+      derived: {
+        answerRate: ratio(q.answered, q.asked),
+        /** Share of answers the business gave itself: work the free shop inbox took off the team. */
+        shopShare: ratio(q.byShop, q.answered),
+        questionRate: ratio(metrics.calls.withQuestion, metrics.calls.app + metrics.calls.phone),
+        helpfulRate: ratio(metrics.ratings.helpful, metrics.ratings.helpful + metrics.ratings.wrong),
+        shopHelpfulRate: ratio(metrics.ratings.shopHelpful, metrics.ratings.shopRated),
+        staffHelpfulRate: ratio(metrics.ratings.staffHelpful, metrics.ratings.staffRated),
+      },
+    };
+  }
   return {
     async metrics(ctx: RequestContext, days: number) {
       assertCan(ctx.actor, 'metrics:read');
@@ -172,20 +212,21 @@ export function createInsightService(uow: UnitOfWork, clock: () => Date = () => 
     /** Pilot numbers for the last `days` days. */
     async pilot(ctx: RequestContext, days: number) {
       assertCan(ctx.actor, 'metrics:read');
-      const metrics = await uow.run((repos) => repos.insights.pilot(new Date(clock().getTime() - days * 86_400_000)));
-      const q = metrics.questions;
-      return {
-        ...metrics,
-        derived: {
-          answerRate: ratio(q.answered, q.asked),
-          /** Share of answers the business gave itself: work the free shop inbox took off the team. */
-          shopShare: ratio(q.byShop, q.answered),
-          questionRate: ratio(metrics.calls.withQuestion, metrics.calls.app + metrics.calls.phone),
-          helpfulRate: ratio(metrics.ratings.helpful, metrics.ratings.helpful + metrics.ratings.wrong),
-          shopHelpfulRate: ratio(metrics.ratings.shopHelpful, metrics.ratings.shopRated),
-          staffHelpfulRate: ratio(metrics.ratings.staffHelpful, metrics.ratings.staffRated),
-        },
-      };
+      return pilotFor(days);
+    },
+    /**
+     * Monday from 9:00 India time: last week's pilot numbers for the alerts chat, once a week (the database remembers,
+     * so restarts do not repeat it). Null at other times or once sent.
+     */
+    async weeklySummaryDue(): Promise<string | null> {
+      const now = clock();
+      const india = new Date(now.getTime() + 5.5 * HOUR_MS);
+      if (india.getUTCDay() !== 1 || india.getUTCHours() < 9) return null;
+      const week = india.toISOString().slice(0, 10);
+      const due = await uow.run((repos) =>
+        repos.limits.take(`weekly-summary:${week}`, new Date(now.getTime() - 8 * 86_400_000), 1),
+      );
+      return due ? weeklySummary(await pilotFor(7)) : null;
     },
     async health(ctx: RequestContext) {
       if (ctx.actor.type !== 'system') assertCan(ctx.actor, 'ops:read');
@@ -193,6 +234,8 @@ export function createInsightService(uow: UnitOfWork, clock: () => Date = () => 
       return { signals, alerts: alertsFor(signals) };
     },
     heartbeat: (worker: string) => uow.run((repos) => repos.insights.heartbeat(worker)),
+    /** The worker says what it has switched on, for the readiness page. */
+    recordWorkerSetup: (setup: WorkerSetup) => uow.run((repos) => repos.insights.mark('worker-setup', setup)),
     recordCost(ctx: RequestContext, requestId: string, input: z.infer<typeof costInput>, key: string | null) {
       assertCan(ctx.actor, 'request:write');
       return runIdempotent(

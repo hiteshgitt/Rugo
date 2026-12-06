@@ -29,6 +29,7 @@ import {
   createShoppingLists,
   createShopInbox,
   createTypedQuestions,
+  createReadiness,
 } from '@rugo/core';
 import { createDatabase, createUnitOfWork } from '@rugo/db';
 import { createAuth } from './auth';
@@ -97,6 +98,13 @@ function build() {
     voiceTest,
     appAuth,
     customerApp: createCustomerAppService(uow),
+    readiness: createReadiness(uow, {
+      testPhones: Boolean(env.APP_TEST_PHONES),
+      simulation: env.SIMULATION_ENABLED,
+      shopBotName: Boolean(env.SHOP_TELEGRAM_BOT_NAME),
+      placesKey: Boolean(env.GOOGLE_MAPS_API_KEY),
+      geminiKey: Boolean(env.GEMINI_API_KEY),
+    }),
     // Asking a business by typing in the app: Google Places search to pick it. Off without a key.
     typedQuestions: createTypedQuestions(
       uow,

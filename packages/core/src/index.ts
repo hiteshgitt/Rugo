@@ -26,6 +26,7 @@ export * from './modules/controls/controls';
 export * from './modules/privacy/privacy';
 export * from './modules/insights/insights';
 export * from './modules/insights/notifier';
+export * from './modules/insights/readiness';
 export * from './modules/app-auth/app-auth';
 export * from './modules/customer-app/service';
 export * from './modules/customer-app/updates';
