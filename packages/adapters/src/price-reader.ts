@@ -80,8 +80,7 @@ export function createPriceReader({
     const items: ReadPrices['items'] = [];
     for (const i of Array.isArray(parsed.items) ? parsed.items : []) {
       const name = clean(i.item, 160);
-      const price =
-        typeof i.price_inr === 'number' ? i.price_inr : Number(String(i.price_inr).replace(/[^\d.]/g, ''));
+      const price = typeof i.price_inr === 'number' ? i.price_inr : Number(String(i.price_inr).replace(/[^\d.]/g, ''));
       if (!name || name.length < 2 || !Number.isFinite(price) || price < 1 || price > 10_000_000) continue;
       items.push({ item: name, priceInr: Math.round(price * 100) / 100 });
       if (items.length === 40) break;

@@ -76,7 +76,13 @@ export function createPlacesSearch({ apiKey, fetch: fetchFn = fetch }: { apiKey:
       method: 'POST',
       ...(signal ? { signal } : {}),
       headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': FIELDS },
-      body: JSON.stringify({ textQuery: query.slice(0, 200), languageCode: 'en', regionCode: 'IN', maxResultCount: 5, ...where }),
+      body: JSON.stringify({
+        textQuery: query.slice(0, 200),
+        languageCode: 'en',
+        regionCode: 'IN',
+        maxResultCount: 5,
+        ...where,
+      }),
     });
     if (!response.ok) throw new Error(`Places returned ${response.status}`);
     return ((await response.json()) as { places?: ApiPlace[] }).places ?? [];

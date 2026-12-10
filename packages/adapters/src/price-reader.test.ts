@@ -50,9 +50,9 @@ describe('reading prices from a bill or price list', () => {
       items: [{ item: 'Gas refill', priceInr: 2500 }],
     });
     expect(typed.sent[0]).toContain('Gas refill 2500');
-    expect((await createPriceReader({ apiKey: 'k', fetch: gemini('no idea').fn })('list', { text: 'x' })).items).toEqual(
-      [],
-    );
+    expect(
+      (await createPriceReader({ apiKey: 'k', fetch: gemini('no idea').fn })('list', { text: 'x' })).items,
+    ).toEqual([]);
     await expect(
       createPriceReader({ apiKey: 'k', fetch: gemini('', 429).fn })('list', { text: 'x' }),
     ).rejects.toBeInstanceOf(ReaderBusy);

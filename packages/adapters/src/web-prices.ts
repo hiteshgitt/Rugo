@@ -58,10 +58,35 @@ Rules:
 - Include prices above the budget too; they are filtered later. If none, reply {"stays":[]}.`;
 
 /** Price trackers and review sites: they are not where you buy, and their prices are often old. */
-const NOT_SELLERS = ['mysmartprice.com', 'gadgets360.com', 'smartprix.com', '91mobiles.com', 'buyhatke.com',
-  'keepa.com', 'youtube.com', 'reddit.com', 'quora.com', 'instagram.com', 'facebook.com', 'x.com', 'indiamart.com',
-  'tradeindia.com', 'grabon.in', 'cashkaro.com', 'desidime.com', 'pinterest.com', 'wikipedia.org', 'medium.com',
-  'indiatimes.com', 'moneycontrol.com', 'ndtv.com', 'news18.com', 'livemint.com', 'hindustantimes.com', 'financialexpress.com'];
+const NOT_SELLERS = [
+  'mysmartprice.com',
+  'gadgets360.com',
+  'smartprix.com',
+  '91mobiles.com',
+  'buyhatke.com',
+  'keepa.com',
+  'youtube.com',
+  'reddit.com',
+  'quora.com',
+  'instagram.com',
+  'facebook.com',
+  'x.com',
+  'indiamart.com',
+  'tradeindia.com',
+  'grabon.in',
+  'cashkaro.com',
+  'desidime.com',
+  'pinterest.com',
+  'wikipedia.org',
+  'medium.com',
+  'indiatimes.com',
+  'moneycontrol.com',
+  'ndtv.com',
+  'news18.com',
+  'livemint.com',
+  'hindustantimes.com',
+  'financialexpress.com',
+];
 /** Coupon, deal, cashback and price-tracking sites, by name. */
 const NOT_SELLER_WORDS = /coupon|deal|cashback|pricehistory|pricebefore|pricee|compare|offerz|savings/;
 const isSeller = (url: string) => {
@@ -156,7 +181,10 @@ export function parseOffers(text: string): { offers?: unknown[] } {
  * half or over 1.6 times the median. Similar ones are kept, as they are shown as similar with their size.
  */
 export function withoutOutliers(offers: WebOffer[]): WebOffer[] {
-  const same = offers.filter((o) => o.match === 'same').map((o) => o.priceInr).sort((a, b) => a - b);
+  const same = offers
+    .filter((o) => o.match === 'same')
+    .map((o) => o.priceInr)
+    .sort((a, b) => a - b);
   if (same.length < 3) return offers;
   const median = same[Math.floor(same.length / 2)] ?? 0;
   return offers.filter((o) => o.match !== 'same' || (o.priceInr >= median / 2 && o.priceInr <= median * 1.6));
@@ -241,7 +269,14 @@ export function createWebPrices({
     if (!lists.some((l) => l.hits.length)) return found;
     const text = await gemini(PROMPT(lists), OFFERS_SCHEMA, signal);
     let parsed: {
-      offers?: { item?: unknown; source?: unknown; title?: unknown; price_inr?: unknown; note?: unknown; match?: unknown }[];
+      offers?: {
+        item?: unknown;
+        source?: unknown;
+        title?: unknown;
+        price_inr?: unknown;
+        note?: unknown;
+        match?: unknown;
+      }[];
     } = {};
     parsed = parseOffers(text) as typeof parsed;
     const used = new Set<string>();
@@ -264,11 +299,19 @@ export function createWebPrices({
         match: o.match === 'similar' ? 'similar' : 'same',
       });
     }
-    return found.map((offers) => withoutOutliers(offers).sort((a, b) => a.priceInr - b.priceInr).slice(0, 8));
+    return found.map((offers) =>
+      withoutOutliers(offers)
+        .sort((a, b) => a.priceInr - b.priceInr)
+        .slice(0, 8),
+    );
   };
 
   /** One item. Groceries search quick-commerce and grocery stores only; services search without "buy online". */
-  const prices = async (item: string, signal?: AbortSignal, kind: PriceKind | boolean = 'product'): Promise<WebPrices> => {
+  const prices = async (
+    item: string,
+    signal?: AbortSignal,
+    kind: PriceKind | boolean = 'product',
+  ): Promise<WebPrices> => {
     const { query, hits } = await search(item, kind === true ? 'grocery' : kind === false ? 'product' : kind, signal);
     const [offers = []] = await read([{ item, hits }], signal);
     return { offers, searches: [query], checkedAt: new Date().toISOString() };
@@ -395,4 +438,3 @@ const STAYS_SCHEMA = {
   },
   required: ['stays'],
 };
-
