@@ -36,7 +36,6 @@ Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mod
 The staff voice test is on (`VOICE_TEST_ENABLED=true` and `GEMINI_API_KEY` added to `app.env` by hand; see
 [voice test](voice-test.md)). Free-tier Gemini: test speech only.
 
-
 ## Deploy a new version
 
 ```bash
