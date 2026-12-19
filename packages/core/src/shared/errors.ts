@@ -22,8 +22,19 @@ export const ERROR_STATUS = {
 
 export type ErrorCode = keyof typeof ERROR_STATUS;
 
+const BRAND = Symbol.for('rugo.AppError');
+
 /** An expected failure. `message` and `details` are shown to the caller: no personal data. */
 export class AppError extends Error {
+  /**
+   * Next.js can bundle this package more than once (route and server-component layers), giving two `AppError`
+   * classes. A plain `instanceof` then fails across copies and an expected error becomes a 500, so the check
+   * looks for a shared brand instead.
+   */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[BRAND] === true;
+  }
+  readonly [BRAND] = true;
   override readonly name = 'AppError';
   constructor(
     readonly code: ErrorCode,
