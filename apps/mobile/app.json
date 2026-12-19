@@ -17,7 +17,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "in.rugo.app"
+      "package": "in.rugo.app",
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -57,7 +64,16 @@
     },
     "extra": {
       "apiUrl": "https://rugo.ruyalab.com",
-      "supportPhone": ""
-    }
+      "supportPhone": "",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "27d1c9d6-cb9b-4947-8062-a112e1c1f4ce"
+      }
+    },
+    "owner": "hiteshgml"
   }
 }
