@@ -1,7 +1,7 @@
 import { APP_NOTICE_VERSION, createAppAuth, type StaffRole } from '@rugo/core';
 import { createUnitOfWork, schema } from '@rugo/db';
 import { and, eq } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { POST as start } from '../../apps/web/src/app/api/v1/app/auth/start/route';
 import { POST as verify } from '../../apps/web/src/app/api/v1/app/auth/verify/route';
@@ -17,11 +17,16 @@ import { GET as myPrivacy } from '../../apps/web/src/app/api/v1/app/privacy/rout
 import { POST as exportMine } from '../../apps/web/src/app/api/v1/app/privacy/export/route';
 import { POST as eraseMine } from '../../apps/web/src/app/api/v1/app/privacy/erasure/route';
 import { PUT as setConsent } from '../../apps/web/src/app/api/v1/app/consents/route';
+import { GET as whatsappHello, POST as whatsappHook } from '../../apps/web/src/app/api/v1/webhooks/whatsapp/route';
 
 // Talk to Rugo needs the voice gateway configured; set before the container is first built.
 process.env.VOICE_TEST_ENABLED = 'true';
 process.env.GEMINI_API_KEY = 'test-only-key-not-used-0000';
 process.env.VOICE_GATEWAY_SECRET = 'test-only-gateway-secret-0000000000';
+// WhatsApp webhook (made-up values). Local sign-in still shows codes (SIMULATION_ENABLED), so /auth/start is unchanged.
+process.env.WHATSAPP_NUMBER = '919000000001';
+process.env.WHATSAPP_APP_SECRET = 'test-only-whatsapp-app-secret';
+process.env.WHATSAPP_VERIFY_TOKEN = 'test-only-whatsapp-verify-token';
 
 const { db, pool } = container();
 const uow = createUnitOfWork(db);
@@ -460,6 +465,7 @@ describe('customer app sign-in', () => {
     });
     const started = await appAuth.start({ phone: '9000000099' });
     expect(started).not.toHaveProperty('devCode');
+    if (!('challengeId' in started)) throw new Error('expected a code challenge');
     const r = await appAuth.verify({
       challengeId: started.challengeId,
       code: '246810',
@@ -467,6 +473,134 @@ describe('customer app sign-in', () => {
     });
     expect(r.token.length).toBeGreaterThan(20);
     await expect(appAuth.start({ phone: newNumber() })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+
+  it('with Firebase, other numbers sign in through the app; test numbers still use their code', async () => {
+    const proofs = new Map<string, { uid: string; phone: string }>();
+    const appAuth = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      testPhones: { numbers: ['+919000000099'], code: '246810' },
+      firebase: { verify: async (idToken) => proofs.get(idToken) ?? null },
+    });
+    expect(await appAuth.start({ phone: '9000000099' })).toHaveProperty('challengeId');
+    const phone = newNumber();
+    expect(await appAuth.start({ phone: phone.slice(3) })).toEqual({ method: 'firebase', phone });
+
+    // Firebase proved the number on the phone; a new number still has to accept the privacy notice.
+    const idToken = `firebase-token-${randomUUID()}`;
+    proofs.set(idToken, { uid: `uid-${randomUUID()}`, phone });
+    await expect(appAuth.signInWithFirebase({ idToken })).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    const first = await appAuth.signInWithFirebase({ idToken, acceptNotice: APP_NOTICE_VERSION });
+    expect(first.created).toBe(true);
+    expect(await appAuth.authenticate(first.token)).toMatchObject({ actor: { id: first.customerId } });
+    const [consent] = await db
+      .select()
+      .from(schema.consentRecords)
+      .where(eq(schema.consentRecords.customerId, first.customerId));
+    expect(consent?.evidenceRef).toMatch(/^app-sign-in:firebase:uid-/);
+
+    // Signing in again finds the same account.
+    const again = await appAuth.signInWithFirebase({ idToken });
+    expect(again).toMatchObject({ customerId: first.customerId, created: false });
+
+    // A token Firebase did not issue, or for a number outside India, is refused.
+    await expect(appAuth.signInWithFirebase({ idToken: 'forged-token-000000000000' })).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
+    });
+    const abroad = `firebase-token-${randomUUID()}`;
+    proofs.set(abroad, { uid: 'uid-abroad', phone: '+14155550123' });
+    await expect(
+      appAuth.signInWithFirebase({ idToken: abroad, acceptNotice: APP_NOTICE_VERSION }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_REQUEST' });
+  });
+
+  it('with WhatsApp, other numbers prove themselves by sending the code to Rugo', async () => {
+    const appAuth = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      testPhones: { numbers: ['+919000000099'], code: '246810' },
+      whatsapp: { number: '919000000001' },
+      firebase: { verify: async () => null },
+    });
+    // Test numbers keep their fixed code; WhatsApp comes before Firebase for everyone else.
+    expect(await appAuth.start({ phone: '9000000099' })).toHaveProperty('challengeId');
+    const phone = newNumber();
+    const started = await appAuth.start({ phone });
+    if (!('method' in started) || started.method !== 'whatsapp') throw new Error('expected WhatsApp');
+    expect(started.code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+    expect(started.link).toBe(
+      `https://wa.me/919000000001?text=${encodeURIComponent(`Rugo sign-in code: ${started.code}`)}`,
+    );
+    const check = (extra: object = {}) =>
+      appAuth.checkWhatsApp({ challengeId: started.challengeId, code: started.code, ...extra });
+
+    // The app knows its code, so typing a code in, or asking before the message arrives, does not sign in.
+    await expect(
+      appAuth.verify({ challengeId: started.challengeId, code: '123456', acceptNotice: APP_NOTICE_VERSION }),
+    ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(await check()).toEqual({ status: 'waiting' });
+
+    // The code from another number proves nothing; from the right number it proves the sign-in once.
+    const digits = phone.slice(1);
+    expect(await appAuth.proveWhatsApp('919811111111', `Rugo sign-in code: ${started.code}`)).toBe('no-match');
+    expect(await appAuth.proveWhatsApp(digits, 'hello')).toBe('no-code');
+    expect(await appAuth.proveWhatsApp(digits, 'Rugo sign-in code: AAAA-BBBB')).toBe('no-match');
+    expect(await check()).toEqual({ status: 'waiting' });
+    expect(await appAuth.proveWhatsApp(digits, `rugo sign-in code: ${started.code.toLowerCase()}`)).toBe('proven');
+    expect(await appAuth.proveWhatsApp(digits, `Rugo sign-in code: ${started.code}`)).toBe('repeat');
+
+    // A wrong code from the app is refused; then the new number accepts the notice and is signed in, once.
+    await expect(appAuth.checkWhatsApp({ challengeId: started.challengeId, code: 'AAAA-BBBB' })).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
+    });
+    await expect(check()).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    const done = await check({ acceptNotice: APP_NOTICE_VERSION });
+    if (done.status !== 'signed-in') throw new Error('expected a session');
+    expect(done.created).toBe(true);
+    expect(await appAuth.authenticate(done.token)).toMatchObject({ actor: { id: done.customerId } });
+    await expect(check({ acceptNotice: APP_NOTICE_VERSION })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+  });
+
+  it('the WhatsApp webhook accepts only Meta-signed messages, and proves the sender', async () => {
+    const hello = (token: string) =>
+      whatsappHello(
+        new Request(
+          `http://localhost:3000/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=42`,
+        ),
+      );
+    const ok = await hello('test-only-whatsapp-verify-token');
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe('42');
+    expect((await hello('wrong')).status).toBe(403);
+
+    // A WhatsApp sign-in made directly with the deployment's secret (its /auth/start shows codes locally).
+    const appAuth = createAppAuth(uow, {
+      pepper: `app-sign-in:${process.env.AUTH_SECRET}`,
+      sender: null,
+      whatsapp: { number: '919000000001' },
+    });
+    const phone = newNumber();
+    const started = await appAuth.start({ phone });
+    if (!('method' in started) || started.method !== 'whatsapp') throw new Error('expected WhatsApp');
+    const text = { body: `Rugo sign-in code: ${started.code}` };
+    const payload = JSON.stringify({
+      entry: [{ changes: [{ value: { messages: [{ id: 'wamid.t', from: phone.slice(1), type: 'text', text }] } }] }],
+    });
+    const hook = (signature: string) =>
+      whatsappHook(
+        new Request('http://localhost:3000/api/v1/webhooks/whatsapp', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-hub-signature-256': signature },
+          body: payload,
+        }),
+      );
+    const check = () => appAuth.checkWhatsApp({ challengeId: started.challengeId, code: started.code });
+    expect((await hook('sha256=forged')).status).toBe(403);
+    expect(await check()).toEqual({ status: 'waiting' });
+    const signed = `sha256=${createHmac('sha256', 'test-only-whatsapp-app-secret').update(payload).digest('hex')}`;
+    expect((await hook(signed)).status).toBe(200);
+    await expect(check()).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
   });
 
   it('is not usable by a staff role', async () => {

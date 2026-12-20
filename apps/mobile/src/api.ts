@@ -196,8 +196,13 @@ export type ListSource = { text: string } | { image: { mimeType: 'image/jpeg' | 
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
+  /** A Rugo code challenge, or { method: 'firebase' } when Firebase sends the code (numbers not on the test list). */
   startSignIn: (phone: string) =>
-    call<{ challengeId: string; expiresInSeconds: number; devCode?: string }>('/auth/start', {
+    call<
+      | { challengeId: string; expiresInSeconds: number; devCode?: string }
+      | { method: 'whatsapp'; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | { method: 'firebase'; phone: string }
+    >('/auth/start', {
       method: 'POST',
       auth: false,
       body: JSON.stringify({ phone }),
@@ -207,6 +212,20 @@ export const api = {
       method: 'POST',
       auth: false,
       body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
+    }),
+  /** Whether the WhatsApp message with this code has reached Rugo; signs in once it has. */
+  whatsappCheck: (challengeId: string, code: string, acceptNotice: boolean) =>
+    call<{ status: 'waiting' } | { status: 'signed-in'; token: string; created: boolean }>('/auth/whatsapp', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
+    }),
+  /** Firebase's proof of the number, after Firebase checked the code on the phone. */
+  firebaseSignIn: (idToken: string, acceptNotice: boolean) =>
+    call<{ token: string; created: boolean }>('/auth/firebase', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ idToken, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
     }),
   signOut: () => call<unknown>('/auth/sign-out', { method: 'POST', body: '{}' }),
   me: () => call<Profile>('/me'),

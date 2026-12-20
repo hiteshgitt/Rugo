@@ -2,6 +2,8 @@ import { createLogger, parseEnv } from '@rugo/config';
 import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
+  createFirebasePhoneVerifier,
+  createWhatsAppReplies,
   createPlaceDetails,
   createPlacesSearch,
   createPriceReader,
@@ -66,10 +68,28 @@ function build() {
           url: env.VOICE_GATEWAY_URL ?? `${env.APP_URL.replace(/^http/, 'ws')}/live`,
         }
       : null;
-  // Customer app sign-in. No code sender is connected yet: only test numbers, or local development, can sign in.
+  // Customer app sign-in. Rugo sends no codes itself: test numbers use a fixed code; every other number sends a
+  // code to Rugo's WhatsApp number (free), or, without WhatsApp, signs in with Firebase (paid SMS).
+  const whatsapp =
+    env.WHATSAPP_NUMBER && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN
+      ? {
+          number: env.WHATSAPP_NUMBER,
+          appSecret: env.WHATSAPP_APP_SECRET,
+          verifyToken: env.WHATSAPP_VERIFY_TOKEN,
+          replies:
+            env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID
+              ? createWhatsAppReplies({
+                  accessToken: env.WHATSAPP_ACCESS_TOKEN,
+                  phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+                })
+              : null,
+        }
+      : null;
   const appAuth = createAppAuth(uow, {
     pepper: `app-sign-in:${env.AUTH_SECRET}`,
     sender: null,
+    whatsapp: whatsapp ? { number: whatsapp.number } : null,
+    firebase: env.FIREBASE_PROJECT_ID ? createFirebasePhoneVerifier({ projectId: env.FIREBASE_PROJECT_ID }) : null,
     revealCodes: env.SIMULATION_ENABLED,
     ...(env.APP_TEST_PHONES && env.APP_TEST_CODE
       ? { testPhones: { numbers: env.APP_TEST_PHONES.split(',').map((n) => n.trim()), code: env.APP_TEST_CODE } }
@@ -97,6 +117,7 @@ function build() {
     simulated,
     voiceTest,
     appAuth,
+    whatsapp,
     customerApp: createCustomerAppService(uow),
     readiness: createReadiness(uow, {
       testPhones: Boolean(env.APP_TEST_PHONES),

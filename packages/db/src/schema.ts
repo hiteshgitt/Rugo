@@ -167,6 +167,10 @@ export const customerSignInCodes = pgTable(
     id: id(),
     phone: text('phone').notNull(),
     codeHash: text('code_hash').notNull(),
+    /** 'code': Rugo sent the code and the caller types it. 'whatsapp': the caller sends the code to Rugo on WhatsApp. */
+    method: text('method').notNull().default('code'),
+    /** When Rugo's WhatsApp number received the code from this number. */
+    provenAt: ts('proven_at'),
     attempts: integer('attempts').notNull().default(0),
     expiresAt: ts('expires_at').notNull(),
     consumedAt: ts('consumed_at'),
@@ -175,6 +179,7 @@ export const customerSignInCodes = pgTable(
   (t) => [
     index('customer_sign_in_codes_phone').on(t.phone, t.createdAt),
     check('customer_sign_in_codes_attempts', sql`${t.attempts} between 0 and 10`),
+    check('customer_sign_in_codes_method', sql`${t.method} in ('code', 'whatsapp')`),
   ],
 );
 
