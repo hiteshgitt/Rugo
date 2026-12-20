@@ -460,6 +460,7 @@ describe('customer app sign-in', () => {
     });
     const started = await appAuth.start({ phone: '9000000099' });
     expect(started).not.toHaveProperty('devCode');
+    if (!('challengeId' in started)) throw new Error('expected a code challenge');
     const r = await appAuth.verify({
       challengeId: started.challengeId,
       code: '246810',
@@ -467,6 +468,46 @@ describe('customer app sign-in', () => {
     });
     expect(r.token.length).toBeGreaterThan(20);
     await expect(appAuth.start({ phone: newNumber() })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+
+  it('with Firebase, other numbers sign in through the app; test numbers still use their code', async () => {
+    const proofs = new Map<string, { uid: string; phone: string }>();
+    const appAuth = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      testPhones: { numbers: ['+919000000099'], code: '246810' },
+      firebase: { verify: async (idToken) => proofs.get(idToken) ?? null },
+    });
+    expect(await appAuth.start({ phone: '9000000099' })).toHaveProperty('challengeId');
+    const phone = newNumber();
+    expect(await appAuth.start({ phone: phone.slice(3) })).toEqual({ method: 'firebase', phone });
+
+    // Firebase proved the number on the phone; a new number still has to accept the privacy notice.
+    const idToken = `firebase-token-${randomUUID()}`;
+    proofs.set(idToken, { uid: `uid-${randomUUID()}`, phone });
+    await expect(appAuth.signInWithFirebase({ idToken })).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    const first = await appAuth.signInWithFirebase({ idToken, acceptNotice: APP_NOTICE_VERSION });
+    expect(first.created).toBe(true);
+    expect(await appAuth.authenticate(first.token)).toMatchObject({ actor: { id: first.customerId } });
+    const [consent] = await db
+      .select()
+      .from(schema.consentRecords)
+      .where(eq(schema.consentRecords.customerId, first.customerId));
+    expect(consent?.evidenceRef).toMatch(/^app-sign-in:firebase:uid-/);
+
+    // Signing in again finds the same account.
+    const again = await appAuth.signInWithFirebase({ idToken });
+    expect(again).toMatchObject({ customerId: first.customerId, created: false });
+
+    // A token Firebase did not issue, or for a number outside India, is refused.
+    await expect(appAuth.signInWithFirebase({ idToken: 'forged-token-000000000000' })).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
+    });
+    const abroad = `firebase-token-${randomUUID()}`;
+    proofs.set(abroad, { uid: 'uid-abroad', phone: '+14155550123' });
+    await expect(
+      appAuth.signInWithFirebase({ idToken: abroad, acceptNotice: APP_NOTICE_VERSION }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_REQUEST' });
   });
 
   it('is not usable by a staff role', async () => {

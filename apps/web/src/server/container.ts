@@ -2,6 +2,7 @@ import { createLogger, parseEnv } from '@rugo/config';
 import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
+  createFirebasePhoneVerifier,
   createPlaceDetails,
   createPlacesSearch,
   createPriceReader,
@@ -66,10 +67,12 @@ function build() {
           url: env.VOICE_GATEWAY_URL ?? `${env.APP_URL.replace(/^http/, 'ws')}/live`,
         }
       : null;
-  // Customer app sign-in. No code sender is connected yet: only test numbers, or local development, can sign in.
+  // Customer app sign-in. Rugo sends no codes itself: test numbers use a fixed code, and with a Firebase project
+  // every other number signs in through Firebase phone sign-in in the app (Firebase sends and bills the SMS).
   const appAuth = createAppAuth(uow, {
     pepper: `app-sign-in:${env.AUTH_SECRET}`,
     sender: null,
+    firebase: env.FIREBASE_PROJECT_ID ? createFirebasePhoneVerifier({ projectId: env.FIREBASE_PROJECT_ID }) : null,
     revealCodes: env.SIMULATION_ENABLED,
     ...(env.APP_TEST_PHONES && env.APP_TEST_CODE
       ? { testPhones: { numbers: env.APP_TEST_PHONES.split(',').map((n) => n.trim()), code: env.APP_TEST_CODE } }

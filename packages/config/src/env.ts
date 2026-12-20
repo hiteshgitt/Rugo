@@ -23,6 +23,14 @@ const schema = z
       .string()
       .regex(/^\d{6}$/)
       .optional(),
+    /**
+     * Firebase project id (as in the Firebase console's URL). With it, numbers that are not test numbers sign in to
+     * the customer app through Firebase phone sign-in; without it, only test numbers can.
+     */
+    FIREBASE_PROJECT_ID: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/)
+      .optional(),
     /** Where browsers reach the gateway. Defaults to /live on the app's own address. */
     VOICE_GATEWAY_URL: z.url({ protocol: /^wss?$/ }).optional(),
     /** Google Places details: business phone numbers for staff answering shop questions. */

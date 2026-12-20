@@ -5,12 +5,22 @@ import { Orb } from '../src/orb';
 import { api, ApiError } from '../src/api';
 import { useAuth } from '../src/auth';
 import { useI18n, type Language } from '../src/i18n';
+import {
+  firebaseProblem,
+  firebaseProof,
+  firebaseReady,
+  sendFirebaseCode,
+  type Confirmation,
+} from '../src/firebase-phone';
 import { Backdrop, Button, ErrorText, Field, Muted, styles } from '../src/ui';
 
+/** A Rugo code (test numbers) or a Firebase code (every other number, sent and checked by Firebase). */
 type Step =
   | { name: 'phone' }
   | { name: 'code'; challengeId: string; hint?: string }
-  | { name: 'notice'; challengeId: string; code: string };
+  | { name: 'firebase-code'; confirmation: Confirmation; e164: string }
+  | { name: 'notice'; challengeId: string; code: string }
+  | { name: 'firebase-notice'; idToken: string };
 
 const LANGUAGES: { code: Language; label: string }[] = [
   { code: 'mr', label: 'मराठी' },
@@ -41,25 +51,63 @@ export default function SignIn() {
     }
   }
 
+  /** Firebase's errors as the caller's own words, shown like the server's. */
+  const firebaseError = (e: unknown) => new ApiError('FIREBASE', t(firebaseProblem(e)), 0);
+
   const sendCode = () =>
     run(async () => {
       const r = await api.startSignIn(phone);
       setCode('');
+      if ('method' in r) {
+        if (!firebaseReady) throw new ApiError('OUTDATED', t('Update the Rugo app to sign in with this number.'), 0);
+        const confirmation = await sendFirebaseCode(r.phone).catch((e: unknown) => {
+          throw firebaseError(e);
+        });
+        return setStep({ name: 'firebase-code', confirmation, e164: r.phone });
+      }
       setStep({ name: 'code', challengeId: r.challengeId, ...(r.devCode ? { hint: r.devCode } : {}) });
+    });
+
+  /** After either kind of code: keep the session, and set up a new account's language. */
+  async function signedIn(r: { token: string; created: boolean }) {
+    await signedInWith(r.token);
+    // A new account starts in the language chosen here, and a language tapped here replaces an existing
+    // account's (the profile is what Rugo speaks on calls).
+    if ((r.created && language !== 'en') || picked) {
+      await api.updateMe({ preferredLanguage: language }).catch(() => undefined);
+      setLanguage(language);
+    }
+    router.replace(r.created ? '/profile' : '/home');
+  }
+
+  /** Firebase's proof of the number goes to Rugo; a new number is asked to accept the notice first. */
+  const finishFirebase = (idToken: string, acceptNotice: boolean) =>
+    run(async () => {
+      try {
+        await signedIn(await api.firebaseSignIn(idToken, acceptNotice));
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') setStep({ name: 'firebase-notice', idToken });
+        else throw e;
+      }
+    });
+
+  const verifyFirebase = (confirmation: Confirmation, e164: string, value: string) =>
+    run(async () => {
+      const idToken = await firebaseProof(confirmation, value, e164).catch((e: unknown) => {
+        throw firebaseError(e);
+      });
+      try {
+        await signedIn(await api.firebaseSignIn(idToken, false));
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') setStep({ name: 'firebase-notice', idToken });
+        else throw e;
+      }
     });
 
   const verify = (challengeId: string, value: string, acceptNotice: boolean) =>
     run(async () => {
       try {
-        const r = await api.verifySignIn(challengeId, value, acceptNotice);
-        await signedInWith(r.token);
-        // A new account starts in the language chosen here, and a language tapped here replaces an existing
-        // account's (the profile is what Rugo speaks on calls).
-        if ((r.created && language !== 'en') || picked) {
-          await api.updateMe({ preferredLanguage: language }).catch(() => undefined);
-          setLanguage(language);
-        }
-        router.replace(r.created ? '/profile' : '/home');
+        await signedIn(await api.verifySignIn(challengeId, value, acceptNotice));
       } catch (e) {
         if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED')
           setStep({ name: 'notice', challengeId, code: value });
@@ -116,14 +164,14 @@ export default function SignIn() {
               />
             </View>
           )}
-          {step.name === 'code' && (
+          {(step.name === 'code' || step.name === 'firebase-code') && (
             <View>
               <Muted>
                 {t('Enter the 6-digit code sent to {phone}. Rugo will never ask you to say a code on a call.', {
                   phone,
                 })}
               </Muted>
-              {step.hint ? <Muted>{`Development code: ${step.hint}`}</Muted> : null}
+              {step.name === 'code' && step.hint ? <Muted>{`Development code: ${step.hint}`}</Muted> : null}
               <View style={{ height: 16 }} />
               <Field
                 label={t('Code')}
@@ -137,7 +185,11 @@ export default function SignIn() {
               <ErrorText>{error}</ErrorText>
               <Button
                 title={t('Continue')}
-                onPress={() => verify(step.challengeId, code, false)}
+                onPress={() =>
+                  step.name === 'code'
+                    ? verify(step.challengeId, code, false)
+                    : verifyFirebase(step.confirmation, step.e164, code)
+                }
                 busy={busy}
                 disabled={code.length !== 6}
               />
@@ -145,7 +197,7 @@ export default function SignIn() {
               <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
             </View>
           )}
-          {step.name === 'notice' && (
+          {(step.name === 'notice' || step.name === 'firebase-notice') && (
             <View style={{ gap: 12 }}>
               <Text style={styles.heading}>{t('Before we create your account')}</Text>
               <Text style={styles.body}>
@@ -159,7 +211,11 @@ export default function SignIn() {
               <ErrorText>{error}</ErrorText>
               <Button
                 title={t('I agree, create my account')}
-                onPress={() => verify(step.challengeId, step.code, true)}
+                onPress={() =>
+                  step.name === 'notice'
+                    ? verify(step.challengeId, step.code, true)
+                    : finishFirebase(step.idToken, true)
+                }
                 busy={busy}
               />
               <Button title={t('Cancel')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />

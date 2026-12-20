@@ -196,17 +196,28 @@ export type ListSource = { text: string } | { image: { mimeType: 'image/jpeg' | 
 export const NOTICE_VERSION = 'draft-1';
 
 export const api = {
+  /** A Rugo code challenge, or { method: 'firebase' } when Firebase sends the code (numbers not on the test list). */
   startSignIn: (phone: string) =>
-    call<{ challengeId: string; expiresInSeconds: number; devCode?: string }>('/auth/start', {
-      method: 'POST',
-      auth: false,
-      body: JSON.stringify({ phone }),
-    }),
+    call<{ challengeId: string; expiresInSeconds: number; devCode?: string } | { method: 'firebase'; phone: string }>(
+      '/auth/start',
+      {
+        method: 'POST',
+        auth: false,
+        body: JSON.stringify({ phone }),
+      },
+    ),
   verifySignIn: (challengeId: string, code: string, acceptNotice: boolean) =>
     call<{ token: string; created: boolean }>('/auth/verify', {
       method: 'POST',
       auth: false,
       body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
+    }),
+  /** Firebase's proof of the number, after Firebase checked the code on the phone. */
+  firebaseSignIn: (idToken: string, acceptNotice: boolean) =>
+    call<{ token: string; created: boolean }>('/auth/firebase', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ idToken, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
     }),
   signOut: () => call<unknown>('/auth/sign-out', { method: 'POST', body: '{}' }),
   me: () => call<Profile>('/me'),

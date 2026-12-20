@@ -95,10 +95,20 @@ export interface OtpSender {
   send(phone: string, code: string): Promise<void>;
 }
 
+/**
+ * Checks a Firebase phone sign-in token from the app: Firebase sent the SMS and checked the code on the phone.
+ * Returns the Firebase user id and the number it proved, or null for anything not valid for this project.
+ */
+export interface FirebasePhoneVerifier {
+  verify(idToken: string): Promise<{ uid: string; phone: string } | null>;
+}
+
 export interface AppAuthOptions {
   /** Server secret: codes are kept as HMACs, so a leaked table cannot be brute-forced offline. */
   pepper: string;
   sender: OtpSender | null;
+  /** With no sender, numbers other than test numbers sign in through Firebase in the app. */
+  firebase?: FirebasePhoneVerifier | null;
   /** Numbers that always use a fixed code and send nothing: for app review and demos with made-up data. */
   testPhones?: { numbers: readonly string[]; code: string };
   /** Local development only: return the code in the response. */
@@ -109,6 +119,11 @@ export interface AppAuthOptions {
 }
 
 export const startSignInInput = z.strictObject({ phone: z.string().max(32) });
+export const firebaseSignInInput = z.strictObject({
+  idToken: z.string().min(20).max(4096),
+  /** Required only when the number is new to Rugo. */
+  acceptNotice: z.literal(APP_NOTICE_VERSION).optional(),
+});
 export const verifySignInInput = z.strictObject({
   challengeId: z.uuid(),
   code: z.string().regex(/^\d{6}$/),
@@ -193,10 +208,14 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
     async start(
       input: unknown,
       ip: string | null = null,
-    ): Promise<{ challengeId: string; expiresInSeconds: number; devCode?: string }> {
+    ): Promise<
+      { challengeId: string; expiresInSeconds: number; devCode?: string } | { method: 'firebase'; phone: string }
+    > {
       const { phone: raw } = startSignInInput.parse(input);
       const phone = normalizeIndianMobile(raw);
       const isTest = testNumbers.has(phone);
+      // Firebase sends the SMS from the app and checks the code there; the app then calls signInWithFirebase.
+      if (!isTest && !o.sender && !o.revealCodes && o.firebase) return { method: 'firebase', phone };
       if (!isTest && !o.sender && !o.revealCodes) throw new AppError('UNAVAILABLE', 'Sign-in codes cannot be sent yet');
       const code = isTest && o.testPhones ? o.testPhones.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
       const salt = randomUUID();
@@ -255,6 +274,35 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       });
       if (!outcome.ok) throw new AppError('UNAUTHENTICATED', 'The code is wrong or has expired');
       return { token, customerId: outcome.customerId, expiresAt: outcome.expiresAt, created: outcome.created };
+    },
+
+    /**
+     * Signs in with a Firebase phone sign-in: the token proves the number, so the account is found or created
+     * exactly as after a Rugo code. Firebase limits and bills the SMS; Rugo keeps only the Firebase user id as
+     * evidence of the sign-in.
+     */
+    async signInWithFirebase(
+      input: unknown,
+    ): Promise<{ token: string; customerId: string; expiresAt: Date; created: boolean }> {
+      if (!o.firebase) throw new AppError('UNAVAILABLE', 'Sign-in with Firebase is not switched on');
+      const { idToken, acceptNotice } = firebaseSignInInput.parse(input);
+      const proved = await o.firebase.verify(idToken);
+      if (!proved) throw new AppError('UNAUTHENTICATED', 'The sign-in has expired; ask for a new code');
+      let phone: string;
+      try {
+        phone = normalizeIndianMobile(proved.phone);
+      } catch {
+        throw new AppError('UNSUPPORTED_REQUEST', 'Only Indian mobile numbers can sign in');
+      }
+      const token = randomBytes(32).toString('base64url');
+      const outcome = await uow.run(async (repos) => {
+        const { customerId, created } = await resolveCustomer(repos, phone, `firebase:${proved.uid}`, acceptNotice);
+        const expiresAt = new Date(now().getTime() + SESSION_TTL_MS);
+        await repos.appAuth.createSession({ customerId, tokenHash: sha256(token), expiresAt });
+        await audit(repos, ctxFor(customerId), created ? 'customer.created_in_app' : 'customer.signed_in', customerId);
+        return { customerId, created, expiresAt };
+      });
+      return { token, ...outcome };
     },
 
     /** The signed-in customer, or null. A revoked, expired or erased account never authenticates. */
