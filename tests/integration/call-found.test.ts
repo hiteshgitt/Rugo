@@ -63,3 +63,35 @@ describe('call results in the app', () => {
     expect(row?.found).toEqual({});
   });
 });
+
+describe('the previous call, for a call that dropped', () => {
+  const places = {
+    query: 'pathology lab near Parvani clinic Ravet',
+    results: [{ name: 'SP Hitech Pathology', rating: 4.6, address: 'Mukai Chowk, Ravet', mapsUrl: null }],
+  };
+
+  it("tells a new call what the last one was about: the caller's last words and the places found", async () => {
+    const { callId, ctx } = await appCall('given');
+    await uow.run(async (repos) => {
+      await repos.conversations.addTurn(callId, { role: 'customer', text: 'pathology lab near Kiwale' });
+      await repos.conversations.addTurn(callId, { role: 'agent', text: 'Here are three labs.' });
+      await repos.conversations.addTurn(callId, { role: 'customer', text: 'the one near Parvani clinic' });
+    });
+    await live.saveFound(callId, 'places', places);
+
+    const brief = await app.previousCall(ctx, new Date(Date.now() + 3 * 60_000));
+    expect(brief).toContain('started 3 minutes ago');
+    expect(brief).toContain('pathology lab near Kiwale | the one near Parvani clinic');
+    expect(brief).not.toContain('Here are three labs');
+    expect(brief).toContain('SP Hitech Pathology (Mukai Chowk, Ravet)');
+  });
+
+  it('says nothing about a call from more than 20 minutes ago, or one where nothing was said', async () => {
+    const { callId, ctx } = await appCall('given');
+    await uow.run((repos) => repos.conversations.addTurn(callId, { role: 'customer', text: 'hello' }));
+    expect(await app.previousCall(ctx, new Date(Date.now() + 21 * 60_000))).toBeNull();
+
+    const quiet = await appCall('given');
+    expect(await app.previousCall(quiet.ctx)).toBeNull();
+  });
+});

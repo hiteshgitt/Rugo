@@ -57,7 +57,7 @@ export default function Talk() {
       // Wait briefly for the area lookup; never hold the call up for it.
       const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 5_000))]);
       place.current = currentPlace();
-      reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined);
+      reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined, language);
     } catch (e) {
       reply = { error: e instanceof ApiError ? e.message : t('Could not start the call') };
     }
@@ -87,7 +87,10 @@ export default function Talk() {
       ref={view}
       source={{ uri: `${API_URL}/talk?start=1&lang=${language}` }}
       onMessage={(e) => void onMessage(e)}
-      originWhitelist={[API_URL]}
+      // Every link reaches onShouldStartLoadWithRequest below. A narrower list sends other links to the library's
+      // own handler, which asks Linking.canOpenURL first; Android 11+ answers no without declared <queries>, so
+      // shop, Maps and call links did nothing when tapped.
+      originWhitelist={['*']}
       mediaPlaybackRequiresUserAction={false}
       allowsInlineMediaPlayback
       mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
@@ -95,8 +98,8 @@ export default function Talk() {
       setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={(request) => {
         if (request.url.startsWith(API_URL)) return true;
-        // Calls, Maps and store links open in the dialler, Maps or the browser.
-        if (/^(tel:|https:\/\/)/.test(request.url)) void Linking.openURL(request.url);
+        // Calls, Maps and shop links open in the dialler, Maps, the shop's app or the browser.
+        if (/^(tel:|https:\/\/)/.test(request.url)) void Linking.openURL(request.url).catch(() => undefined);
         return false;
       }}
       style={styles.screen}

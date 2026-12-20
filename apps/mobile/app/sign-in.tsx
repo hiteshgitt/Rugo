@@ -26,6 +26,8 @@ export default function SignIn() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** Tapped a language here: it is saved to the account, new or existing, instead of the account's older one. */
+  const [picked, setPicked] = useState(false);
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
@@ -51,8 +53,9 @@ export default function SignIn() {
       try {
         const r = await api.verifySignIn(challengeId, value, acceptNotice);
         await signedInWith(r.token);
-        // A new account starts in the language chosen here (the profile is what Rugo speaks on calls).
-        if (r.created && language !== 'en') {
+        // A new account starts in the language chosen here, and a language tapped here replaces an existing
+        // account's (the profile is what Rugo speaks on calls).
+        if ((r.created && language !== 'en') || picked) {
           await api.updateMe({ preferredLanguage: language }).catch(() => undefined);
           setLanguage(language);
         }
@@ -80,7 +83,10 @@ export default function SignIn() {
                     <Button
                       title={l.label}
                       kind={language === l.code ? 'primary' : 'quiet'}
-                      onPress={() => setLanguage(l.code)}
+                      onPress={() => {
+                        setLanguage(l.code);
+                        setPicked(true);
+                      }}
                     />
                   </View>
                 ))}

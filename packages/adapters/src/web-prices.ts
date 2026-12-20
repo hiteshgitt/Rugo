@@ -30,6 +30,9 @@ export const GROCERY_STORES = [
   'dmart.in',
 ];
 
+/** The ten-minute delivery apps, searched on their own so the big marketplaces do not crowd them out. */
+export const QUICK_COMMERCE = ['blinkit.com', 'zeptonow.com', 'swiggy.com'];
+
 /** Hotel booking sites in India. */
 export const STAY_SITES = [
   'makemytrip.com',
@@ -209,10 +212,8 @@ export function createWebPrices({
 }) {
   if (!apiKey) throw new Error('GEMINI_API_KEY is required');
 
-  const search = async (item: string, kind: PriceKind, signal?: AbortSignal) => {
-    if (!searchKey) throw new WebSearchUnavailable('no search key');
-    const grocery = kind === 'grocery';
-    const query = `${item.slice(0, 160)} ${{ grocery: 'price', service: 'price', product: 'price in India buy online' }[kind]}`;
+  /** One Tavily search; only https pages of real sellers, trimmed. */
+  const tavily = async (query: string, max: number, domains: string[] | null, signal?: AbortSignal) => {
     const searched = await fetchFn('https://api.tavily.com/search', {
       method: 'POST',
       ...(signal ? { signal } : {}),
@@ -220,20 +221,42 @@ export function createWebPrices({
       body: JSON.stringify({
         query,
         search_depth: 'basic',
-        max_results: grocery ? 10 : 8,
+        max_results: max,
         include_answer: false,
-        ...(grocery ? { include_domains: GROCERY_STORES } : {}),
+        ...(domains ? { include_domains: domains } : {}),
       }),
     });
     // 401 bad key, 429 too fast, 432/433 free searches used up.
     if ([401, 403, 429, 432, 433].includes(searched.status))
       throw new WebSearchUnavailable(`search status ${searched.status}`);
     if (!searched.ok) throw new Error(`Search returned ${searched.status}`);
-    const hits = (((await searched.json()) as { results?: Partial<SearchHit>[] }).results ?? [])
+    return (((await searched.json()) as { results?: Partial<SearchHit>[] }).results ?? [])
       .filter((h): h is SearchHit => typeof h.url === 'string' && h.url.startsWith('https://') && !!h.content)
       .filter((h) => isSeller(h.url))
-      .map((h) => ({ url: h.url, title: String(h.title ?? '').slice(0, 200), content: h.content.slice(0, 1200) }))
-      .slice(0, 10);
+      .map((h) => ({ url: h.url, title: String(h.title ?? '').slice(0, 200), content: h.content.slice(0, 1200) }));
+  };
+
+  const search = async (item: string, kind: PriceKind, signal?: AbortSignal) => {
+    if (!searchKey) throw new WebSearchUnavailable('no search key');
+    const query = `${item.slice(0, 160)} ${{ grocery: 'price', service: 'price', product: 'price in India buy online' }[kind]}`;
+    if (kind !== 'grocery') return { query, hits: (await tavily(query, 8, null, signal)).slice(0, 10) };
+    // Quick commerce gets a search of its own: in one search across every store, Flipkart and Amazon pages take
+    // most of the ten places and Blinkit, Zepto and Instamart rarely show.
+    const [quick, rest] = await Promise.allSettled([
+      tavily(query, 8, QUICK_COMMERCE, signal),
+      tavily(
+        query,
+        8,
+        GROCERY_STORES.filter((d) => !QUICK_COMMERCE.includes(d)),
+        signal,
+      ),
+    ]);
+    if (quick.status === 'rejected' && rest.status === 'rejected') throw quick.reason;
+    const found = [
+      ...(quick.status === 'fulfilled' ? quick.value.slice(0, 6) : []),
+      ...(rest.status === 'fulfilled' ? rest.value : []),
+    ];
+    const hits = found.filter((h, i) => found.findIndex((x) => x.url === h.url) === i).slice(0, 10);
     return { query, hits };
   };
 

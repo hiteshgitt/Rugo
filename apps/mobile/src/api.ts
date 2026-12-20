@@ -213,13 +213,15 @@ export const api = {
   updateMe: (change: Partial<Pick<Profile, 'displayName' | 'preferredLanguage' | 'city' | 'pinCode'>>) =>
     call<Profile>('/me', { method: 'PATCH', body: JSON.stringify(change) }),
   /** One-minute ticket for one Talk to Rugo call. */
+  /** `language`: what the app shows now, so Rugo greets in it even if the profile says otherwise. */
   voiceTicket: (
     place: { area?: string; city?: string; pinCode?: string; lat?: number; lng?: number } | null,
     ask?: string,
+    language?: Profile['preferredLanguage'],
   ) =>
     call<{ url: string; ticket: string }>('/voice-ticket', {
       method: 'POST',
-      body: JSON.stringify({ ...(place ? { place } : {}), ...(ask ? { ask } : {}) }),
+      body: JSON.stringify({ ...(place ? { place } : {}), ...(ask ? { ask } : {}), ...(language ? { language } : {}) }),
     }),
   requests: () => call<RequestSummary[]>('/requests'),
   calls: () => call<CallSummary[]>('/calls'),

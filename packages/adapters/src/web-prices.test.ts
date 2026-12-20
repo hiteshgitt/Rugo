@@ -101,12 +101,45 @@ describe('online prices', () => {
       ],
       [['bigbasket.com', 455, 'similar']],
     ]);
+    // Two searches per item: the quick-commerce apps, then the other grocery stores.
     const searches = sent.filter((x) => x.url.includes('tavily'));
-    expect(searches).toHaveLength(2);
+    expect(searches).toHaveLength(4);
     expect(JSON.parse(searches[0]?.body ?? '{}')).toMatchObject({
       include_domains: expect.arrayContaining(['blinkit.com']),
     });
     expect(sent.filter((x) => x.url.includes('generativelanguage'))).toHaveLength(1);
+  });
+
+  it('searches quick commerce on its own, so Flipkart and Amazon pages cannot crowd out Blinkit and Zepto', async () => {
+    const sent: string[] = [];
+    const flipkart = Array.from({ length: 8 }, (_, i) => ({
+      url: `https://www.flipkart.com/mix-${i}`,
+      title: `Mix ${i}`,
+      content: `₹${300 + i}`,
+    }));
+    const quick = [
+      { url: 'https://blinkit.com/prn/trail-mix', title: 'Trail Mix 400 g', content: 'Trail Mix 400 g ₹319' },
+      { url: 'https://www.zeptonow.com/pn/farmley-mix', title: 'Farmley Mix 200 g', content: 'Farmley Mix ₹249' },
+    ];
+    const fn = (async (url: string, init: RequestInit) => {
+      if (url.includes('tavily')) {
+        const { include_domains: domains } = JSON.parse(String(init.body)) as { include_domains: string[] };
+        sent.push(domains.join(','));
+        return new Response(JSON.stringify({ results: domains.includes('blinkit.com') ? quick : flipkart }));
+      }
+      const reply = `{"offers":[{"source":0,"title":"Trail Mix 400 g","price_inr":319,"note":""},
+        {"source":1,"title":"Farmley Mix 200 g","price_inr":249,"note":""},
+        {"source":2,"title":"Mix 0","price_inr":300,"note":""}]}`;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }));
+    }) as unknown as typeof fetch;
+    const found = await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fn })(
+      'mixed dry fruits',
+      undefined,
+      'grocery',
+    );
+    expect(found.offers.map((o) => o.seller).sort()).toEqual(['blinkit.com', 'flipkart.com', 'zeptonow.com']);
+    expect(sent).toEqual(['blinkit.com,zeptonow.com,swiggy.com', expect.stringContaining('flipkart.com')]);
+    expect(sent[1]).not.toContain('blinkit.com');
   });
 
   it('lists stays in budget from pages about the town only, never a number repeated beside many hotels', async () => {

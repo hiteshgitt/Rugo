@@ -26,6 +26,8 @@ export interface CustomerExtras {
   recent?: string | null;
   /** The quick ask the caller tapped to start the call, e.g. "Kirana near me". */
   ask?: string | null;
+  /** What their previous call, minutes ago, was about, so a call that dropped can carry on. */
+  previous?: string | null;
 }
 export type CallTicket =
   | { kind: 'staff'; id: string }
@@ -41,6 +43,7 @@ export type CallTicket =
       language: string | null;
       recent: string | null;
       ask: string | null;
+      previous: string | null;
     };
 
 const sign = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
@@ -78,6 +81,7 @@ export const createCustomerVoiceTicket = (
       ...(extras.language ? { language: extras.language } : {}),
       ...(extras.recent ? { recent: extras.recent.slice(0, 200) } : {}),
       ...(extras.ask ? { ask: extras.ask.slice(0, 80) } : {}),
+      ...(extras.previous ? { previous: extras.previous.slice(0, 900) } : {}),
     },
     now,
   );
@@ -103,6 +107,7 @@ export function verifyCallTicket(secret: string, ticket: string, now = Date.now(
         language: typeof t.language === 'string' ? t.language : null,
         recent: typeof t.recent === 'string' ? t.recent : null,
         ask: typeof t.ask === 'string' ? t.ask : null,
+        previous: typeof t.previous === 'string' ? t.previous : null,
       };
     if (t.kind === 'business-test' && typeof t.staffId === 'string' && typeof t.questionId === 'string')
       return { kind: 'business-test', id: t.staffId, questionId: t.questionId };
