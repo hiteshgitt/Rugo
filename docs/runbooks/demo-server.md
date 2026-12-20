@@ -1,16 +1,24 @@
 # Demo server (Oracle, test data only)
 
-Set up 2026-11-26 at `https://rugo.ruyalab.com`. **Not for real customers**: one 1 GB server, database on the same
-machine, backups on the same disk. Real customers need the managed setup in the [hosting plan](../planning/hosting-plan.md).
+Set up 2026-11-26 at `https://rugo.ruyalab.com`; moved 2026-12-11 to a larger server. **Not for real customers**: one
+server, database on the same machine, backups on the same disk. Real customers need the managed setup in the
+[hosting plan](../planning/hosting-plan.md).
 
 ## Where it is
 
-- Oracle account (home region Mumbai), compartment **`rugo`**, kept apart from the account's other projects.
-- Quota **`rugo-free-only`** allows one Always Free `VM.Standard.E2.1.Micro` and 50 GB of disk in `rugo`; every paid
-  server type is set to zero, so nothing in `rugo` can be billed by mistake. Other Oracle services are not covered by
-  the quota; do not create any in `rugo`.
-- Network `rugo-vcn`: the only open port is SSH (22), from the founder's office IP. No web ports are open.
-- Server `rugo-demo`, Ubuntu 24.04, 2 GB swap, Docker. SSH: `ssh rugo-demo` (key `~/.ssh/rugo_demo_oracle`).
+- Oracle account (home region Mumbai), server **`rugo-demo-arm`** (root compartment): Always Free `VM.Standard.A1.Flex`,
+  3 CPUs (ARM, aarch64), 18 GB memory, 48 GB disk, Ubuntu, Docker. SSH: `ssh rugo-demo` (`ubuntu@130.210.16.136`, key
+  `~/.ssh/ruyaflow_oracle`). Do not grow it: with `ruyalab-apps` it uses the account's whole free ARM allowance
+  (4 CPUs / 24 GB), and the account is pay-as-you-go.
+- This server ran the HYRIX self-hosted model (`hyrix-llm`) until 2026-12-11; HYRIX is on hold and its model, setup
+  script and secrets are kept on the founder's machine (`~/hyrix-llm/`). Restoring HYRIX there means sharing the server.
+- Network: the VM's security list (`vcn-20261030-1154`) is shared with `ruyalab-apps` and `ruyalab-micro`, so leave it
+  alone. It allows SSH from anywhere; the server's own firewall (`/etc/iptables/rules.v4`) then admits SSH only from
+  the office IPs 27.107.42.238 and 103.182.146.9 (the office switches lines), 223.238.183.185 and the VCN
+  (10.0.0.0/16). If SSH times out, check the current IP (`curl -4 ifconfig.me`), add it to that file and the live
+  rules (or use the Oracle serial console). Postgres is on loopback only. No web ports are needed.
+- Old server: the 1 GB `rugo-demo` (`VM.Standard.E2.1.Micro`, compartment **`rugo`**, quota `rugo-free-only`) was
+  stopped 2026-12-11 with its data intact (`ssh rugo-demo-old` when started). Delete it after a week if not needed.
 - Web traffic arrives through **Cloudflare Tunnel `rugo-demo`** (id `d7449753-…`): the server connects out to
   Cloudflare, and Cloudflare serves HTTPS for `rugo.ruyalab.com` (a proxied CNAME to the tunnel). The tunnel's
   credentials file is `/opt/rugo/tunnel.json` (mode 400); it can run only this tunnel. Revoke it by deleting the tunnel.
@@ -28,16 +36,14 @@ Secrets are made on the server by `setup.sh` (`.env`, `app.env`, `jobs.env`, mod
 The staff voice test is on (`VOICE_TEST_ENABLED=true` and `GEMINI_API_KEY` added to `app.env` by hand; see
 [voice test](voice-test.md)). Free-tier Gemini: test speech only.
 
-SSH is allowed from the office IPs (27.107.42.238 and 103.182.146.9; the office switches between two lines) and
-223.238.183.185 (added 2026-12-05). If it times out, check the current IP (`curl -4 ifconfig.me`) and update the
-port 22 rules in `rugo-sl` (Oracle).
-
 ## Deploy a new version
 
 ```bash
+# The server is ARM: build there (native, a few minutes) rather than on an x86 machine.
 V=$(git rev-parse --short HEAD)
-for t in web worker voice-gateway; do docker build --target $t -t rugo-$t:$V .; done
-docker save rugo-web:$V rugo-worker:$V rugo-voice-gateway:$V | gzip -1 | ssh rugo-demo 'gunzip | docker load'
+ssh rugo-demo 'rm -rf /opt/rugo/src && mkdir /opt/rugo/src'
+git archive HEAD | ssh rugo-demo 'tar -x -C /opt/rugo/src'
+ssh rugo-demo "cd /opt/rugo/src && for t in web worker voice-gateway; do docker build --target \$t -t rugo-\$t:$V . || exit 1; done"
 scp infra/demo/{compose.yaml,cloudflared.yml,setup.sh,backup.sh} rugo-demo:/opt/rugo/
 ssh rugo-demo "/opt/rugo/setup.sh $V"   # bootstrap (idempotent), migrate, restart
 ```
@@ -61,7 +67,8 @@ database. Restore by hand with `pg_restore` into a fresh database; not yet rehea
 
 ## Removing it
 
-Delete the `rugo` compartment's server, then network, then the compartment and the quota. Delete the `rugo-demo`
+Stop the stack (`docker compose down` in `/opt/rugo`) on `rugo-demo-arm`. Delete the old server in the `rugo`
+compartment, then its network, then the compartment and the quota. Delete the `rugo-demo`
 tunnel and the `rugo` DNS record in Cloudflare, and the `rugo-demo` entry in `~/.ssh/config`.
 
 ## Note for the other tunnel on this machine

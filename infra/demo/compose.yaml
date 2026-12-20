@@ -1,4 +1,4 @@
-# Demo on one small server (Oracle Always Free, 1 GB). Test data only; see docs/runbooks/demo-server.md.
+# Demo on one server (Oracle Always Free ARM, 3 CPUs / 18 GB). Test data only; see docs/runbooks/demo-server.md.
 name: rugo
 services:
   postgres:
@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-    command: postgres -c shared_buffers=64MB -c max_connections=30 -c work_mem=2MB -c maintenance_work_mem=32MB
+    command: postgres -c shared_buffers=1GB -c effective_cache_size=3GB -c max_connections=60 -c work_mem=8MB -c maintenance_work_mem=256MB
     # Reachable from the server itself only (SSH tunnel for admin scripts); never from the internet.
     ports: ['127.0.0.1:5432:5432']
     volumes: ['pgdata:/var/lib/postgresql']
@@ -15,44 +15,44 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
-    mem_limit: 300m
+    mem_limit: 4g
 
   web:
     image: rugo-web:${RUGO_VERSION:?}
     restart: unless-stopped
     env_file: app.env
     environment:
-      NODE_OPTIONS: --max-old-space-size=256
+      NODE_OPTIONS: --max-old-space-size=1536
     read_only: true
     tmpfs: ['/tmp', '/app/apps/web/.next/cache']
     depends_on:
       postgres: { condition: service_healthy }
-    mem_limit: 400m
+    mem_limit: 2g
 
   worker:
     image: rugo-worker:${RUGO_VERSION:?}
     restart: unless-stopped
     env_file: app.env
     environment:
-      NODE_OPTIONS: --max-old-space-size=192
+      NODE_OPTIONS: --max-old-space-size=1024
     read_only: true
     tmpfs: ['/tmp']
     depends_on:
       postgres: { condition: service_healthy }
-    mem_limit: 300m
+    mem_limit: 1536m
 
   voice-gateway:
     image: rugo-voice-gateway:${RUGO_VERSION:?}
     restart: unless-stopped
     env_file: app.env
     environment:
-      NODE_OPTIONS: --max-old-space-size=160
+      NODE_OPTIONS: --max-old-space-size=1024
     read_only: true
     tmpfs: ['/tmp']
     volumes: ['script_audio:/data/script-audio']
     depends_on:
       postgres: { condition: service_healthy }
-    mem_limit: 220m
+    mem_limit: 1536m
 
   cloudflared:
     image: cloudflare/cloudflared:2026.11.2
@@ -65,7 +65,7 @@ services:
       - ./tunnel.json:/etc/cloudflared/tunnel.json:ro
     depends_on: [web, voice-gateway]
     read_only: true
-    mem_limit: 100m
+    mem_limit: 256m
 
 volumes:
   pgdata:
