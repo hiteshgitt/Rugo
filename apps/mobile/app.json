@@ -19,6 +19,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "in.rugo.app",
       "permissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
@@ -49,15 +50,19 @@
       ],
       "expo-secure-store",
       "expo-status-bar",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Rugo uses the microphone only while you talk to Rugo in the app."
+        }
+      ],
       "expo-asset",
       "expo-font",
       [
         "expo-image-picker",
         {
           "cameraPermission": "Rugo uses the camera only when you photograph a bill to share its prices.",
-          "photosPermission": "Rugo opens a photo only when you choose a bill to share its prices.",
-          "microphonePermission": false
+          "photosPermission": "Rugo opens a photo only when you choose a bill to share its prices."
         }
       ],
       [
