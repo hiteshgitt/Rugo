@@ -63,9 +63,7 @@ export function BasketCard({ info }: { info: BasketInfo }) {
                 </span>
               ) : null}
             </span>
-            <span className="text-[#22252E]">
-              {i.cheapest ? inr(i.cheapest.priceInr * (i.qty ?? 1)) : 'not found'}
-            </span>
+            <span className="text-[#22252E]">{i.cheapest ? inr(i.cheapest.priceInr * (i.qty ?? 1)) : 'not found'}</span>
           </li>
         ))}
       </ul>

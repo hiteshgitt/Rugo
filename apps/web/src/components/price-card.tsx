@@ -35,9 +35,7 @@ export function PriceCard({ info }: { info: PriceComparisonInfo }) {
             : 'No online prices found this time.'}
         </p>
       )}
-      <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#6A7180]">
-        Shops near you
-      </h3>
+      <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#6A7180]">Shops near you</h3>
       {info.shops.length ? (
         <ul className="mt-1 space-y-1">
           {info.shops.map((s) => (
