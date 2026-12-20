@@ -12,13 +12,19 @@ const INK = '#000000';
 
 /** The mark in a 100×100 box; `white` and `red` set its two colours. */
 const mark = (white, red, id) => `
-  <defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
-    <rect width="100" height="100" fill="#fff"/>
-    <line x1="26" y1="24" x2="84" y2="84" stroke="#000" stroke-width="15" stroke-linecap="round"/>
-    <circle cx="84" cy="84" r="24.5" fill="#000"/>
-  </mask></defs>
-  <rect width="100" height="100" rx="22" fill="${white}" mask="url(#${id})"/>
-  <circle cx="84" cy="84" r="18" fill="${red}"/>`;
+  <defs><mask id="${id}" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">
+    <rect x="-10" y="-10" width="120" height="120" fill="#fff"/>
+    <line x1="22" y1="20" x2="57" y2="56" stroke="#000" stroke-width="19" stroke-linecap="round"/>
+  </mask>
+  <filter id="${id}s" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="5"/>
+    <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -11.5"/>
+  </filter></defs>
+  <g filter="url(#${id}s)"><g fill="${white}" mask="url(#${id})">
+    <rect x="-1.5" y="-1.5" width="59" height="103" rx="25"/>
+    <rect x="-1.5" y="-1.5" width="103" height="54" rx="27"/>
+  </g></g>
+  <circle cx="81" cy="80" r="18.5" fill="${red}"/>`;
 
 /** An SVG of `size` px with the mark at `scale` of it, centred, on `bg` (null = transparent). */
 const svg = (size, scale, bg, white = '#FFFFFF', red = RED) => {
