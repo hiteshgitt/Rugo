@@ -20,6 +20,6 @@ describe('AppError', () => {
   it('does not match other errors', () => {
     expect(new Error('x') instanceof AppError).toBe(false);
     expect(Object.assign(new Error('x'), { name: 'AppError' }) instanceof AppError).toBe(false);
-    expect(null instanceof AppError).toBe(false);
+    expect(AppError[Symbol.hasInstance](null)).toBe(false);
   });
 });

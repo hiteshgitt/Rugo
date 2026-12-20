@@ -31,7 +31,7 @@ export class AppError extends Error {
    * classes. A plain `instanceof` then fails across copies and an expected error becomes a 500, so the check
    * looks for a shared brand instead.
    */
-  static [Symbol.hasInstance](value: unknown): boolean {
+  static override [Symbol.hasInstance](value: unknown): boolean {
     return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[BRAND] === true;
   }
   readonly [BRAND] = true;
