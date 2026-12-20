@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360">
+    <g transform="translate(10 8)">
+      <path fill="#000000" d="
+        M66 0 H251 C301 0 342 41 342 91
+        C342 141 301 182 251 182
+        C225 182 204 171 188 151 L91 31
+        C78 15 58 13 44 26 C30 39 32 59 48 72
+        L165 161 C180 173 190 192 190 213 V250
+        C190 300 149 341 99 341 C49 341 8 300 8 250
+        V66 C8 30 30 0 66 0 Z"/>
+      <circle cx="278" cy="275" r="66" fill="#FF4B2B"/>
+    </g><text x="405" y="238" fill="#000000" font-family="Arial, Helvetica, sans-serif" font-size="154" font-weight="700" letter-spacing="1">RUGO</text></svg>
