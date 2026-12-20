@@ -30,7 +30,12 @@ export function StaysCard({ info }: { info: StaysInfo }) {
                 <a className="text-[#3A2F8F] underline" href={h.url} rel="noreferrer" target="_blank">
                   Book on {site(h.seller)}
                 </a>
-                <a className="text-[#3A2F8F] underline" href={maps(h.name, info.place)} rel="noreferrer" target="_blank">
+                <a
+                  className="text-[#3A2F8F] underline"
+                  href={maps(h.name, info.place)}
+                  rel="noreferrer"
+                  target="_blank"
+                >
                   Photos on Google Maps
                 </a>
               </div>
