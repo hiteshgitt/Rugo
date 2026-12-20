@@ -20,7 +20,8 @@ async function staffTicket(): Promise<Ticket> {
 }
 
 export function LiveVoiceTest() {
-  const { lines, draft, places, reviews, asked, prices, basket, stays, status, call, hangUp } = useLiveCall(staffTicket);
+  const { lines, draft, places, reviews, asked, prices, basket, stays, status, call, hangUp } =
+    useLiveCall(staffTicket);
   const [phone, setPhone] = useState(true);
   return (
     <section aria-label="Live test call">
