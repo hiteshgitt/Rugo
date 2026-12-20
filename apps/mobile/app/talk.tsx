@@ -57,7 +57,7 @@ export default function Talk() {
       // Wait briefly for the area lookup; never hold the call up for it.
       const where = await Promise.race([place.current, new Promise<null>((r) => setTimeout(() => r(null), 5_000))]);
       place.current = currentPlace();
-      reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined);
+      reply = await api.voiceTicket(where, typeof ask === 'string' ? ask.slice(0, 80) : undefined, language);
     } catch (e) {
       reply = { error: e instanceof ApiError ? e.message : t('Could not start the call') };
     }

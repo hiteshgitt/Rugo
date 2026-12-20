@@ -32,15 +32,18 @@ describe('voice tickets', () => {
       language: null,
       recent: null,
       ask: null,
+      previous: null,
     });
     const rich = createCustomerVoiceTicket(secret, 'c', '+919812345678', {
       name: 'Asha',
       pinCode: '411045',
       place: { area: 'Baner', city: 'Pune', pinCode: '411045' },
       ask: 'Find a kirana shop near me',
+      previous: 'Their previous call started 2 minutes ago and may have dropped.',
     });
     expect(verifyCallTicket(secret, rich)).toMatchObject({
       ask: 'Find a kirana shop near me',
+      previous: 'Their previous call started 2 minutes ago and may have dropped.',
       name: 'Asha',
       pinCode: '411045',
       place: { area: 'Baner', city: 'Pune', pinCode: '411045' },

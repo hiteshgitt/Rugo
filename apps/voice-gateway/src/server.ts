@@ -74,14 +74,17 @@ const clean = (value: string | null | undefined, max = 80) =>
 export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' }>): string {
   const name = clean(ticket.name);
   const pin = clean(ticket.pinCode);
+  const previous = clean(ticket.previous, 900);
   const place = [clean(ticket.place?.area), clean(ticket.place?.city), clean(ticket.place?.pinCode)]
     .filter(Boolean)
     .join(', ');
   return [
     'The caller is signed in to the Rugo app and has already agreed to Rugo keeping what they share.',
-    name
-      ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help today. Do not ask for their name.`
-      : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help today. Ask their name naturally later and record it with record_details.",
+    previous
+      ? `They are calling back. ${previous} Do not introduce yourself again or ask how you can help: welcome them back in one short sentence${name ? ` by name (${name})` : ''} and offer to carry on with what they were asking. The places named here are what they meant: use these names and addresses rather than guessing at a similar-sounding name.`
+      : name
+        ? `Their name is ${name}. Start with a short greeting by name and say you are Rugo's AI assistant, then ask how you can help today. Do not ask for their name.`
+        : "Rugo does not know their name yet. Start with a short greeting, say you are Rugo's AI assistant, and ask how you can help today. Ask their name naturally later and record it with record_details.",
     place
       ? `Their phone says they are near ${place} right now. This is where they are today: for anything near them, use it, not their saved PIN code or past requests. For a home visit, confirm the address ("Is it in ${place}?"); the caller's answer decides. AC repair visits are only in Pune.`
       : pin
@@ -90,7 +93,7 @@ export function appCallerContext(ticket: Extract<CallTicket, { kind: 'customer' 
     ticket.language === 'mr' || ticket.language === 'hi'
       ? `Greet them in ${ticket.language === 'mr' ? 'Marathi' : 'Hindi'}, their chosen language; after that, follow the language they speak.`
       : '',
-    clean(ticket.recent, 200)
+    !previous && clean(ticket.recent, 200)
       ? `Their most recent request with Rugo: ${clean(ticket.recent, 200)}. After the greeting, ask whether they are calling about that or about something new.`
       : '',
     ticket.place?.lat !== undefined
@@ -232,11 +235,24 @@ export function createGateway(o: GatewayOptions): Server {
     o.log('info', ticket.kind === 'customer' ? 'app call started' : 'browser call started', {
       requestId: ctx.requestId,
     });
+    // Who ended it: the caller tapping End, Rugo finishing the call, or the connection dropping (network, the app
+    // put in the background). Without this a dropped call looks the same as a finished one.
+    let endedBy: 'caller' | null = null;
     ws.on('message', (data, binary) => {
       if (binary) call.audio(Buffer.from(data as Buffer));
-      else if (String(data) === '{"type":"hangup"}') call.hangUp();
+      else if (String(data) === '{"type":"hangup"}') {
+        endedBy = 'caller';
+        call.hangUp();
+      }
     });
-    ws.on('close', () => call.hangUp());
+    ws.on('close', (code) => {
+      o.log('info', ticket.kind === 'customer' ? 'app call ended' : 'browser call ended', {
+        requestId: ctx.requestId,
+        endedBy: endedBy ?? (call.isOver() ? 'rugo' : 'connection'),
+        code,
+      });
+      call.hangUp();
+    });
     call.start();
   }
 

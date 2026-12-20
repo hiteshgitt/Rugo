@@ -6,6 +6,9 @@ import { currentConsents } from '../consent/consent';
 import { APP_NOTICE_VERSION } from '../app-auth/app-auth';
 import { STATE_UPDATES, customerUpdates } from './updates';
 
+/** A new call within this long of the last one is told what that call was about. */
+const PREVIOUS_CALL_MS = 20 * 60_000;
+
 /** Consents a customer may give or withdraw in the app. Keeping their details (service delivery) is withdrawn by
  * deleting the account instead. */
 export const appConsentInput = z.strictObject({
@@ -174,6 +177,36 @@ export function createCustomerAppService(uow: UnitOfWork) {
         return what
           ? `a call on ${call.startedAt.toISOString().slice(0, 10)} about: ${what}; Rugo's team is still working on it`
           : null;
+      });
+    },
+
+    /**
+     * What the customer's previous app call was about, when it started in the last 20 minutes (a call lasts at most
+     * 10), so a call that dropped can carry on where it stopped: their last few words and the places Rugo found.
+     * Null when there is no such call.
+     */
+    async previousCall(ctx: RequestContext, now = new Date()): Promise<string | null> {
+      const id = ownId(ctx);
+      return uow.run(async (repos) => {
+        const [last] = await repos.conversations.listAppCalls(id);
+        if (!last || now.getTime() - last.startedAt.getTime() > PREVIOUS_CALL_MS) return null;
+        const said = (await repos.conversations.turns(last.id))
+          .filter((t) => t.role === 'customer')
+          .slice(-3)
+          .map((t) => t.text.trim().slice(0, 120));
+        const places = last.found.places;
+        const found = places?.results
+          .slice(0, 5)
+          .map((p) => (p.address ? `${p.name} (${p.address.slice(0, 80)})` : p.name));
+        if (!said.length && !found?.length) return null;
+        const minutes = Math.max(1, Math.round((now.getTime() - last.startedAt.getTime()) / 60_000));
+        return [
+          `Their previous call started ${minutes} minute${minutes === 1 ? '' : 's'} ago and may have dropped.`,
+          said.length ? `Their last words on it: ${said.join(' | ')}.` : '',
+          found?.length ? `Rugo had searched for ${places!.query} and found: ${found.join('; ')}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
       });
     },
 

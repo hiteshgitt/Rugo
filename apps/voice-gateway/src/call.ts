@@ -149,6 +149,11 @@ export class Call {
     else if (this.phase === 'live') this.model?.sendAudio(pcm);
   }
 
+  /** True once Rugo has ended the call (a last line, a handoff or a failure), before the connection closes. */
+  isOver(): boolean {
+    return this.phase === 'ended';
+  }
+
   hangUp(): void {
     this.serial(async () => {
       if (this.phase === 'ended') return;
