@@ -29,6 +29,22 @@ export function appAuthRepository(tx: Tx): AppAuthRepository {
         .set({ attempts: sql`least(${codes.attempts} + 1, 10)` })
         .where(eq(codes.id, id));
     },
+    async openWhatsAppChallenges(phone, now) {
+      return tx
+        .select({ id: codes.id, codeHash: codes.codeHash, provenAt: codes.provenAt })
+        .from(codes)
+        .where(
+          and(eq(codes.phone, phone), eq(codes.method, 'whatsapp'), isNull(codes.consumedAt), gt(codes.expiresAt, now)),
+        )
+        .orderBy(sql`${codes.createdAt} desc`)
+        .limit(5);
+    },
+    async markProven(id, at) {
+      await tx
+        .update(codes)
+        .set({ provenAt: at })
+        .where(and(eq(codes.id, id), isNull(codes.provenAt)));
+    },
     async consumeChallenge(id) {
       await tx.update(codes).set({ consumedAt: new Date() }).where(eq(codes.id, id));
     },

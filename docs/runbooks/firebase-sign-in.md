@@ -1,6 +1,6 @@
 # Firebase phone sign-in (customer app)
 
-Lets any Indian mobile number register in the app. Firebase sends the SMS and checks the code on the phone; Rugo's
+Lets any Indian mobile number register in the app, at a cost per SMS. WhatsApp sign-in (`whatsapp-sign-in.md`) is free and is used instead when both are set up. Firebase sends the SMS and checks the code on the phone; Rugo's
 server then checks Firebase's signed proof of the number (`packages/adapters/src/firebase-token.ts`) and starts its
 own session. Test numbers (`APP_TEST_PHONES`) keep their fixed code and never use Firebase.
 

@@ -24,6 +24,24 @@ const schema = z
       .regex(/^\d{6}$/)
       .optional(),
     /**
+     * Free sign-in through WhatsApp (Meta's WhatsApp Cloud API). On when the number, app secret and verify token
+     * are all set. WHATSAPP_NUMBER: Rugo's WhatsApp business number in digits with the country code (919…).
+     */
+    WHATSAPP_NUMBER: z
+      .string()
+      .regex(/^[1-9]\d{9,14}$/)
+      .optional(),
+    /** Meta app secret: checks that webhook deliveries come from Meta. */
+    WHATSAPP_APP_SECRET: z.string().min(16).optional(),
+    /** Any long random text, entered in Meta's webhook settings too. */
+    WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+    /** Optional: reply "go back to the app" on WhatsApp. Needs both. */
+    WHATSAPP_ACCESS_TOKEN: z.string().min(20).optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z
+      .string()
+      .regex(/^\d{5,20}$/)
+      .optional(),
+    /**
      * Firebase project id (as in the Firebase console's URL). With it, numbers that are not test numbers sign in to
      * the customer app through Firebase phone sign-in; without it, only test numbers can.
      */

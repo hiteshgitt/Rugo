@@ -14,6 +14,11 @@ import { normalizeIndianMobile } from '../identity/phone';
 /** Privacy notice a new app customer accepts. Must match docs/legal/privacy-notice.md. */
 export const APP_NOTICE_VERSION = 'draft-1';
 const CODE_TTL_MS = 5 * 60_000;
+/** Time to switch to WhatsApp, send the message and come back. */
+const WHATSAPP_TTL_MS = 10 * 60_000;
+/** WhatsApp codes: 8 characters without look-alikes (0/O, 1/I/L), shown as ABCD-EFGH. */
+const WHATSAPP_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const WHATSAPP_CODE = /\b([A-HJKMNP-Z2-9]{4})-([A-HJKMNP-Z2-9]{4})\b/;
 const MAX_ATTEMPTS = 5;
 const CODES_PER_WINDOW = 3;
 const WINDOW_MS = 15 * 60_000;
@@ -32,6 +37,8 @@ export interface SignInChallenge {
   id: string;
   phone: string;
   codeHash: string;
+  method: string;
+  provenAt: Date | null;
   attempts: number;
   expiresAt: Date;
   consumedAt: Date | null;
@@ -53,7 +60,15 @@ export interface CustomerSession {
 
 export interface AppAuthRepository {
   countChallengesSince(phone: string, since: Date): Promise<number>;
-  createChallenge(c: { phone: string; codeHash: string; expiresAt: Date }): Promise<{ id: string }>;
+  createChallenge(c: {
+    phone: string;
+    codeHash: string;
+    expiresAt: Date;
+    method?: 'code' | 'whatsapp';
+  }): Promise<{ id: string }>;
+  /** WhatsApp challenges for this number that are not used or expired yet, newest first. */
+  openWhatsAppChallenges(phone: string, now: Date): Promise<{ id: string; codeHash: string; provenAt: Date | null }[]>;
+  markProven(id: string, at: Date): Promise<void>;
   lockChallenge(id: string): Promise<SignInChallenge | null>;
   recordAttempt(id: string): Promise<void>;
   consumeChallenge(id: string): Promise<void>;
@@ -107,7 +122,12 @@ export interface AppAuthOptions {
   /** Server secret: codes are kept as HMACs, so a leaked table cannot be brute-forced offline. */
   pepper: string;
   sender: OtpSender | null;
-  /** With no sender, numbers other than test numbers sign in through Firebase in the app. */
+  /**
+   * Free sign-in through WhatsApp: the app opens WhatsApp with a code typed in, the caller sends it to Rugo's
+   * WhatsApp business number, and that message proves the number. Used for numbers that are not test numbers.
+   */
+  whatsapp?: { number: string } | null;
+  /** With no sender and no WhatsApp, numbers other than test numbers sign in through Firebase in the app. */
   firebase?: FirebasePhoneVerifier | null;
   /** Numbers that always use a fixed code and send nothing: for app review and demos with made-up data. */
   testPhones?: { numbers: readonly string[]; code: string };
@@ -121,6 +141,12 @@ export interface AppAuthOptions {
 export const startSignInInput = z.strictObject({ phone: z.string().max(32) });
 export const firebaseSignInInput = z.strictObject({
   idToken: z.string().min(20).max(4096),
+  /** Required only when the number is new to Rugo. */
+  acceptNotice: z.literal(APP_NOTICE_VERSION).optional(),
+});
+export const whatsappCheckInput = z.strictObject({
+  challengeId: z.uuid(),
+  code: z.string().regex(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/),
   /** Required only when the number is new to Rugo. */
   acceptNotice: z.literal(APP_NOTICE_VERSION).optional(),
 });
@@ -142,6 +168,11 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
   const now = o.now ?? (() => new Date());
   const codeHash = (challengeSalt: string, code: string) =>
     createHmac('sha256', o.pepper).update(`${challengeSalt}:${code}`).digest('hex');
+  const whatsappCode = () => {
+    const pick = () => WHATSAPP_ALPHABET[randomInt(0, WHATSAPP_ALPHABET.length)] ?? 'A';
+    const four = () => Array.from({ length: 4 }, pick).join('');
+    return `${four()}-${four()}`;
+  };
   const testNumbers = new Set((o.testPhones?.numbers ?? []).map((n) => normalizeIndianMobile(n)));
 
   const audit = (repos: Repositories, ctx: RequestContext, action: string, objectId: string, objectType = 'customer') =>
@@ -209,15 +240,25 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       input: unknown,
       ip: string | null = null,
     ): Promise<
-      { challengeId: string; expiresInSeconds: number; devCode?: string } | { method: 'firebase'; phone: string }
+      | { challengeId: string; expiresInSeconds: number; devCode?: string }
+      | { method: 'whatsapp'; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | { method: 'firebase'; phone: string }
     > {
       const { phone: raw } = startSignInInput.parse(input);
       const phone = normalizeIndianMobile(raw);
       const isTest = testNumbers.has(phone);
+      const method =
+        isTest || o.sender || o.revealCodes ? 'code' : o.whatsapp ? 'whatsapp' : o.firebase ? 'firebase' : null;
       // Firebase sends the SMS from the app and checks the code there; the app then calls signInWithFirebase.
-      if (!isTest && !o.sender && !o.revealCodes && o.firebase) return { method: 'firebase', phone };
-      if (!isTest && !o.sender && !o.revealCodes) throw new AppError('UNAVAILABLE', 'Sign-in codes cannot be sent yet');
-      const code = isTest && o.testPhones ? o.testPhones.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
+      if (method === 'firebase') return { method, phone };
+      if (!method) throw new AppError('UNAVAILABLE', 'Sign-in codes cannot be sent yet');
+      const code =
+        method === 'whatsapp'
+          ? whatsappCode()
+          : isTest && o.testPhones
+            ? o.testPhones.code
+            : String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const ttl = method === 'whatsapp' ? WHATSAPP_TTL_MS : CODE_TTL_MS;
       const salt = randomUUID();
       const { id } = await uow.run(async (repos) => {
         const recent = await repos.appAuth.countChallengesSince(phone, new Date(now().getTime() - WINDOW_MS));
@@ -241,9 +282,20 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
         return repos.appAuth.createChallenge({
           phone,
           codeHash: `${salt}.${codeHash(salt, code)}`,
-          expiresAt: new Date(now().getTime() + CODE_TTL_MS),
+          expiresAt: new Date(now().getTime() + ttl),
+          method,
         });
       });
+      if (method === 'whatsapp' && o.whatsapp) {
+        const text = `Rugo sign-in code: ${code}`;
+        return {
+          method,
+          challengeId: id,
+          code,
+          link: `https://wa.me/${o.whatsapp.number}?text=${encodeURIComponent(text)}`,
+          expiresInSeconds: ttl / 1000,
+        };
+      }
       if (!isTest && o.sender) await o.sender.send(phone, code);
       return {
         challengeId: id,
@@ -259,7 +311,9 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       // A wrong code is recorded in its own transaction, so the attempt counts even though the call fails.
       const outcome = await uow.run(async (repos) => {
         const c = await repos.appAuth.lockChallenge(challengeId);
-        if (!c || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS) return { ok: false as const };
+        // A WhatsApp code is known to the app that asked for it, so only a WhatsApp message can complete it.
+        if (!c || c.method !== 'code' || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS)
+          return { ok: false as const };
         const [salt = '', hash = ''] = c.codeHash.split('.');
         if (!sameHash(codeHash(salt, code), hash)) {
           await repos.appAuth.recordAttempt(challengeId);
@@ -274,6 +328,75 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       });
       if (!outcome.ok) throw new AppError('UNAUTHENTICATED', 'The code is wrong or has expired');
       return { token, customerId: outcome.customerId, expiresAt: outcome.expiresAt, created: outcome.created };
+    },
+
+    /**
+     * A WhatsApp message to Rugo's business number (from the webhook, after its signature was checked). If it
+     * carries the code of an open WhatsApp sign-in for the number it came from, that sign-in is proved.
+     * `from`: WhatsApp's id of the sender, the number in digits (e.g. 919812345678).
+     */
+    /** 'repeat': Meta delivered the same message again, or the caller sent it twice. */
+    async proveWhatsApp(from: string, text: string): Promise<'proven' | 'repeat' | 'no-match' | 'no-code'> {
+      const found = WHATSAPP_CODE.exec(text.toUpperCase());
+      if (!found) return 'no-code';
+      let phone: string;
+      try {
+        phone = normalizeIndianMobile(from);
+      } catch {
+        return 'no-match';
+      }
+      const code = `${found[1]}-${found[2]}`;
+      return uow.run(async (repos) => {
+        for (const c of await repos.appAuth.openWhatsAppChallenges(phone, now())) {
+          const [salt = '', hash = ''] = c.codeHash.split('.');
+          if (sameHash(codeHash(salt, code), hash)) {
+            if (c.provenAt) return 'repeat' as const;
+            await repos.appAuth.markProven(c.id, now());
+            return 'proven' as const;
+          }
+        }
+        return 'no-match' as const;
+      });
+    },
+
+    /**
+     * The app asks, every few seconds, whether its WhatsApp message has arrived. Only the app that started the
+     * sign-in knows both the challenge id and the code. Once proved, signs in as after a typed code.
+     */
+    async checkWhatsApp(
+      input: unknown,
+    ): Promise<
+      | { status: 'waiting' }
+      | { status: 'signed-in'; token: string; customerId: string; expiresAt: Date; created: boolean }
+    > {
+      const { challengeId, code, acceptNotice } = whatsappCheckInput.parse(input);
+      const token = randomBytes(32).toString('base64url');
+      const outcome = await uow.run(async (repos) => {
+        const c = await repos.appAuth.lockChallenge(challengeId);
+        if (!c || c.method !== 'whatsapp' || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS)
+          return { ok: false as const };
+        const [salt = '', hash = ''] = c.codeHash.split('.');
+        if (!sameHash(codeHash(salt, code), hash)) {
+          await repos.appAuth.recordAttempt(challengeId);
+          return { ok: false as const };
+        }
+        if (!c.provenAt) return { ok: 'waiting' as const };
+        const { customerId, created } = await resolveCustomer(repos, c.phone, `whatsapp:${challengeId}`, acceptNotice);
+        await repos.appAuth.consumeChallenge(challengeId);
+        const expiresAt = new Date(now().getTime() + SESSION_TTL_MS);
+        await repos.appAuth.createSession({ customerId, tokenHash: sha256(token), expiresAt });
+        await audit(repos, ctxFor(customerId), created ? 'customer.created_in_app' : 'customer.signed_in', customerId);
+        return { ok: true as const, customerId, created, expiresAt };
+      });
+      if (outcome.ok === 'waiting') return { status: 'waiting' };
+      if (!outcome.ok) throw new AppError('UNAUTHENTICATED', 'The sign-in has expired; start again');
+      return {
+        status: 'signed-in',
+        token,
+        customerId: outcome.customerId,
+        expiresAt: outcome.expiresAt,
+        created: outcome.created,
+      };
     },
 
     /**

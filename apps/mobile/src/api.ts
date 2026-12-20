@@ -198,16 +198,24 @@ export const NOTICE_VERSION = 'draft-1';
 export const api = {
   /** A Rugo code challenge, or { method: 'firebase' } when Firebase sends the code (numbers not on the test list). */
   startSignIn: (phone: string) =>
-    call<{ challengeId: string; expiresInSeconds: number; devCode?: string } | { method: 'firebase'; phone: string }>(
-      '/auth/start',
-      {
-        method: 'POST',
-        auth: false,
-        body: JSON.stringify({ phone }),
-      },
-    ),
+    call<
+      | { challengeId: string; expiresInSeconds: number; devCode?: string }
+      | { method: 'whatsapp'; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | { method: 'firebase'; phone: string }
+    >('/auth/start', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ phone }),
+    }),
   verifySignIn: (challengeId: string, code: string, acceptNotice: boolean) =>
     call<{ token: string; created: boolean }>('/auth/verify', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
+    }),
+  /** Whether the WhatsApp message with this code has reached Rugo; signs in once it has. */
+  whatsappCheck: (challengeId: string, code: string, acceptNotice: boolean) =>
+    call<{ status: 'waiting' } | { status: 'signed-in'; token: string; created: boolean }>('/auth/whatsapp', {
       method: 'POST',
       auth: false,
       body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
