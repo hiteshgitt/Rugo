@@ -16,8 +16,8 @@ export default async function PricesPage() {
       <StaffNav name={session.name} role={session.actor.role} />
       <h1 className="text-2xl font-semibold">Price book</h1>
       <p className="my-4">
-        Every price Rugo has learned: from shops by phone, shops&apos; own price lists, customers&apos; bills and
-        online searches during calls. Rugo uses them to compare prices for the next caller near the same PIN code.
+        Every price Rugo has learned: from shops by phone, shops&apos; own price lists, customers&apos; bills and online
+        searches during calls. Rugo uses them to compare prices for the next caller near the same PIN code.
       </p>
       <h2 className="mt-6 mb-2 text-lg font-semibold">Shop price links</h2>
       <p className="mb-3 text-sm">

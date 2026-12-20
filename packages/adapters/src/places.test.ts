@@ -61,10 +61,16 @@ describe('Google Places search', () => {
     const fn = (async (_url: string, init: RequestInit) => {
       calls.push(String(init.body));
       n += 1;
-      const places = n === 1 ? [] : [{ id: 'p', displayName: { text: 'Sai' }, location: { latitude: 18.57, longitude: 73.79 } }];
+      const places =
+        n === 1 ? [] : [{ id: 'p', displayName: { text: 'Sai' }, location: { latitude: 18.57, longitude: 73.79 } }];
       return new Response(JSON.stringify({ places }));
     }) as unknown as typeof fetch;
-    const found = await createPlacesSearch({ apiKey: 'k', fetch: fn })('kirana', undefined, { lat: 18.56, lng: 73.79 }, true);
+    const found = await createPlacesSearch({ apiKey: 'k', fetch: fn })(
+      'kirana',
+      undefined,
+      { lat: 18.56, lng: 73.79 },
+      true,
+    );
     const low = JSON.parse(calls[0] ?? '{}').locationRestriction.rectangle.low;
     expect(low.latitude).toBeCloseTo(18.515, 6);
     expect(low.longitude).toBeCloseTo(73.743, 6);

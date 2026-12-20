@@ -16,8 +16,7 @@ function fake(reply: string, searchStatus = 200, hits: object[] = results) {
   const sent: { url: string; body: string }[] = [];
   const fn = (async (url: string, init: RequestInit) => {
     sent.push({ url, body: String(init.body) });
-    if (url.includes('tavily'))
-      return new Response(JSON.stringify({ results: hits }), { status: searchStatus });
+    if (url.includes('tavily')) return new Response(JSON.stringify({ results: hits }), { status: searchStatus });
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }));
   }) as unknown as typeof fetch;
   return { fn, sent };
@@ -41,7 +40,14 @@ describe('online prices', () => {
         note: 'Free delivery',
         match: 'same',
       },
-      { seller: 'croma.com', title: 'Voltas 1.5 Ton', priceInr: 36490, url: 'https://www.croma.com/voltas', note: null, match: 'same' },
+      {
+        seller: 'croma.com',
+        title: 'Voltas 1.5 Ton',
+        priceInr: 36490,
+        url: 'https://www.croma.com/voltas',
+        note: null,
+        match: 'same',
+      },
     ]);
     expect(found.searches).toEqual(['Voltas 1.5 ton AC price in India buy online']);
     // The insecure result never reaches the model.
@@ -49,10 +55,12 @@ describe('online prices', () => {
   });
 
   it('is off without a search key or when the free searches are used up, and copes with replies that are not JSON', async () => {
-    await expect(createWebPrices({ apiKey: 'k', fetch: fake('').fn })('x')).rejects.toBeInstanceOf(WebSearchUnavailable);
-    await expect(
-      createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fake('', 432).fn })('x'),
-    ).rejects.toBeInstanceOf(WebSearchUnavailable);
+    await expect(createWebPrices({ apiKey: 'k', fetch: fake('').fn })('x')).rejects.toBeInstanceOf(
+      WebSearchUnavailable,
+    );
+    await expect(createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fake('', 432).fn })('x')).rejects.toBeInstanceOf(
+      WebSearchUnavailable,
+    );
     expect((await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fake('Sorry').fn })('x')).offers).toEqual([]);
     const empty = fake('{}', 200, []);
     expect((await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: empty.fn })('x')).offers).toEqual([]);
@@ -95,14 +103,24 @@ describe('online prices', () => {
     ]);
     const searches = sent.filter((x) => x.url.includes('tavily'));
     expect(searches).toHaveLength(2);
-    expect(JSON.parse(searches[0]?.body ?? '{}')).toMatchObject({ include_domains: expect.arrayContaining(['blinkit.com']) });
+    expect(JSON.parse(searches[0]?.body ?? '{}')).toMatchObject({
+      include_domains: expect.arrayContaining(['blinkit.com']),
+    });
     expect(sent.filter((x) => x.url.includes('generativelanguage'))).toHaveLength(1);
   });
 
   it('lists stays in budget from pages about the town only, never a number repeated beside many hotels', async () => {
     const pages = [
-      { url: 'https://www.goibibo.com/hotels/hotels-in-tuljapur', title: 'Hotels in Tuljapur', content: 'Parmeshwar Lodge ₹1,208 per night. Deals start at ₹1116. Sai Residency ₹2,400. 121 reviews' },
-      { url: 'https://www.makemytrip.com/hotels/latur-hotels.html', title: 'Hotels in Latur', content: 'Latur Inn ₹900' },
+      {
+        url: 'https://www.goibibo.com/hotels/hotels-in-tuljapur',
+        title: 'Hotels in Tuljapur',
+        content: 'Parmeshwar Lodge ₹1,208 per night. Deals start at ₹1116. Sai Residency ₹2,400. 121 reviews',
+      },
+      {
+        url: 'https://www.makemytrip.com/hotels/latur-hotels.html',
+        title: 'Hotels in Latur',
+        content: 'Latur Inn ₹900',
+      },
     ];
     const reply = JSON.stringify({
       stays: [
@@ -116,7 +134,9 @@ describe('online prices', () => {
     const fn = (async (url: string) =>
       url.includes('tavily')
         ? new Response(JSON.stringify({ results: pages }))
-        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))) as unknown as typeof fetch;
+        : new Response(
+            JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }),
+          )) as unknown as typeof fetch;
     const found = await createWebPrices({ apiKey: 'k', searchKey: 't', fetch: fn }).stays('Tuljapur', 1500);
     expect(found.stays.map((x) => [x.kind, x.name, x.priceInr, x.seller])).toEqual([
       ['from', 'Hotels in Tuljapur', 1116, 'goibibo.com'],
