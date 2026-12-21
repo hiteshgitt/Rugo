@@ -369,7 +369,9 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     const u = pointsMat.uniforms;
     u.uTime!.value = time;
     u.uMorph!.value = m;
-    u.uBurst!.value = state.burst;
+    // A scattered orb hands over to the network as you scroll: the scatter fades out by morph 0.85.
+    const burst = state.burst * (1 - Math.min(1, m / 0.85));
+    u.uBurst!.value = burst;
     u.uScale!.value = anchorScale;
     u.uFade!.value = state.fade;
     linksMat.uniforms.uAlpha!.value = Math.max(0, (m - 0.55) / 0.45) * 0.16 * state.fade;
@@ -377,7 +379,7 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     streakUniforms.uAlpha.value = (0.35 + 0.45 * (1 - m)) * state.fade * streakFloor;
     glow.position.set(orbPos.x, orbPos.y, -0.5);
     glow.scale.setScalar(anchorScale * 4.2);
-    glowMat.uniforms.uAlpha!.value = 0.55 * (1 - m) * state.fade * (1 + state.burst * 0.8);
+    glowMat.uniforms.uAlpha!.value = 0.55 * (1 - m) * state.fade * (1 + burst * 0.8);
 
     renderer.render(scene, camera);
   };
