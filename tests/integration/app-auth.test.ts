@@ -632,6 +632,10 @@ describe('customer app sign-in', () => {
     expect(await appAuth.openTelegram('555', startText.replace(started.code, 'AAAA-BBBB'))).toBe('invalid');
     expect(await appAuth.openTelegram('555', startText)).toBe('ask-contact');
     expect(await check()).toEqual({ status: 'waiting' });
+    // Typing the number instead of tapping the button is pointed back to the button, and proves nothing.
+    expect(await appAuth.openTelegram('555', phone.slice(3))).toBe('use-button');
+    expect(await appAuth.openTelegram('556', phone.slice(3))).toBe('not-start');
+    expect(await check()).toEqual({ status: 'waiting' });
 
     // Someone else's contact card, or the account's number when it is not the one typed, proves nothing.
     expect(await appAuth.proveTelegram('555', { userId: '777', phone })).toBe('not-own');
