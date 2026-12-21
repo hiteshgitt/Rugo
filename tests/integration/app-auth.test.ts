@@ -18,6 +18,7 @@ import { POST as exportMine } from '../../apps/web/src/app/api/v1/app/privacy/ex
 import { POST as eraseMine } from '../../apps/web/src/app/api/v1/app/privacy/erasure/route';
 import { PUT as setConsent } from '../../apps/web/src/app/api/v1/app/consents/route';
 import { GET as whatsappHello, POST as whatsappHook } from '../../apps/web/src/app/api/v1/webhooks/whatsapp/route';
+import { POST as telegramHook } from '../../apps/web/src/app/api/v1/webhooks/telegram-sign-in/route';
 
 // Talk to Rugo needs the voice gateway configured; set before the container is first built.
 process.env.VOICE_TEST_ENABLED = 'true';
@@ -27,6 +28,10 @@ process.env.VOICE_GATEWAY_SECRET = 'test-only-gateway-secret-0000000000';
 process.env.WHATSAPP_NUMBER = '919000000001';
 process.env.WHATSAPP_APP_SECRET = 'test-only-whatsapp-app-secret';
 process.env.WHATSAPP_VERIFY_TOKEN = 'test-only-whatsapp-verify-token';
+// Telegram sign-in bot (made-up values; the bot's replies go to a stubbed Telegram below).
+process.env.SIGNIN_TELEGRAM_BOT_TOKEN = '123456:test-only-token-test-only-token-00';
+process.env.SIGNIN_TELEGRAM_BOT_NAME = 'RugoTestBot';
+process.env.SIGNIN_TELEGRAM_WEBHOOK_SECRET = 'test-only-telegram-webhook-secret';
 
 const { db, pool } = container();
 const uow = createUnitOfWork(db);
@@ -533,7 +538,7 @@ describe('customer app sign-in', () => {
       `https://wa.me/919000000001?text=${encodeURIComponent(`Rugo sign-in code: ${started.code}`)}`,
     );
     const check = (extra: object = {}) =>
-      appAuth.checkWhatsApp({ challengeId: started.challengeId, code: started.code, ...extra });
+      appAuth.checkProof({ challengeId: started.challengeId, code: started.code, ...extra });
 
     // The app knows its code, so typing a code in, or asking before the message arrives, does not sign in.
     await expect(
@@ -551,7 +556,7 @@ describe('customer app sign-in', () => {
     expect(await appAuth.proveWhatsApp(digits, `Rugo sign-in code: ${started.code}`)).toBe('repeat');
 
     // A wrong code from the app is refused; then the new number accepts the notice and is signed in, once.
-    await expect(appAuth.checkWhatsApp({ challengeId: started.challengeId, code: 'AAAA-BBBB' })).rejects.toMatchObject({
+    await expect(appAuth.checkProof({ challengeId: started.challengeId, code: 'AAAA-BBBB' })).rejects.toMatchObject({
       code: 'UNAUTHENTICATED',
     });
     await expect(check()).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
@@ -595,12 +600,101 @@ describe('customer app sign-in', () => {
           body: payload,
         }),
       );
-    const check = () => appAuth.checkWhatsApp({ challengeId: started.challengeId, code: started.code });
+    const check = () => appAuth.checkProof({ challengeId: started.challengeId, code: started.code });
     expect((await hook('sha256=forged')).status).toBe(403);
     expect(await check()).toEqual({ status: 'waiting' });
     const signed = `sha256=${createHmac('sha256', 'test-only-whatsapp-app-secret').update(payload).digest('hex')}`;
     expect((await hook(signed)).status).toBe(200);
     await expect(check()).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+  });
+
+  it('offers WhatsApp and Telegram, and Telegram proves only the account’s own, typed number', async () => {
+    const appAuth = createAppAuth(uow, {
+      pepper: 'test-pepper',
+      sender: null,
+      whatsapp: { number: '919000000001' },
+      telegram: { botName: 'RugoTestBot' },
+    });
+    const phone = newNumber();
+    expect(await appAuth.start({ phone })).toEqual({ method: 'choose', options: ['whatsapp', 'telegram'] });
+    expect(await appAuth.start({ phone, method: 'whatsapp' })).toMatchObject({ method: 'whatsapp' });
+    const started = await appAuth.start({ phone, method: 'telegram' });
+    if (!('method' in started) || started.method !== 'telegram') throw new Error('expected Telegram');
+    const startText = `/start ${started.challengeId.replaceAll('-', '')}_${started.code}`;
+    expect(started.link).toBe(`https://t.me/RugoTestBot?start=${startText.slice(7)}`);
+    expect(started.link.split('start=')[1]?.length).toBeLessThanOrEqual(64);
+    const check = (extra: object = {}) =>
+      appAuth.checkProof({ challengeId: started.challengeId, code: started.code, ...extra });
+
+    // Opening the bot ties the sign-in to that Telegram account; junk links and plain messages do not.
+    expect(await appAuth.openTelegram('555', '/start nonsense')).toBe('invalid');
+    expect(await appAuth.openTelegram('555', 'hello')).toBe('not-start');
+    expect(await appAuth.openTelegram('555', startText.replace(started.code, 'AAAA-BBBB'))).toBe('invalid');
+    expect(await appAuth.openTelegram('555', startText)).toBe('ask-contact');
+    expect(await check()).toEqual({ status: 'waiting' });
+
+    // Someone else's contact card, or the account's number when it is not the one typed, proves nothing.
+    expect(await appAuth.proveTelegram('555', { userId: '777', phone })).toBe('not-own');
+    expect(await appAuth.proveTelegram('555', { userId: null, phone })).toBe('not-own');
+    expect(await appAuth.proveTelegram('555', { userId: '555', phone: '+919811111111' })).toBe('other-number');
+    expect(await appAuth.proveTelegram('666', { userId: '666', phone })).toBe('no-match');
+    expect(await check()).toEqual({ status: 'waiting' });
+    // Telegram sends numbers without the plus.
+    expect(await appAuth.proveTelegram('555', { userId: '555', phone: phone.slice(1) })).toBe('proven');
+    expect(await appAuth.proveTelegram('555', { userId: '555', phone })).toBe('repeat');
+    expect(await appAuth.openTelegram('555', startText)).toBe('done');
+
+    await expect(check()).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    const done = await check({ acceptNotice: APP_NOTICE_VERSION });
+    expect(done).toMatchObject({ status: 'signed-in', created: true });
+    await expect(check({ acceptNotice: APP_NOTICE_VERSION })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(
+      appAuth.verify({ challengeId: started.challengeId, code: '123456', acceptNotice: APP_NOTICE_VERSION }),
+    ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+  });
+
+  it('the Telegram webhook needs the secret, and answers in the bot', async () => {
+    const appAuth = createAppAuth(uow, {
+      pepper: `app-sign-in:${process.env.AUTH_SECRET}`,
+      sender: null,
+      telegram: { botName: 'RugoTestBot' },
+    });
+    const phone = newNumber();
+    const started = await appAuth.start({ phone });
+    if (!('method' in started) || started.method !== 'telegram') throw new Error('expected Telegram');
+    const sent: { chat_id: string; text: string; reply_markup?: { keyboard?: unknown } }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).startsWith('https://api.telegram.org/')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response('{"ok":true}');
+      }
+      return realFetch(url, init);
+    }) as typeof fetch;
+    try {
+      const hook = (message: object, secret = 'test-only-telegram-webhook-secret') =>
+        telegramHook(
+          new Request('http://localhost:3000/api/v1/webhooks/telegram-sign-in', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': secret },
+            body: JSON.stringify({ update_id: 1, message }),
+          }),
+        );
+      const from = { id: 4242, is_bot: false, first_name: 'T' };
+      const chat = { id: 4242, type: 'private' };
+      const link = `/start ${started.challengeId.replaceAll('-', '')}_${started.code}`;
+      expect((await hook({ from, chat, text: link }, 'wrong-secret-wrong-secret-x')).status).toBe(403);
+      expect(sent).toHaveLength(0);
+      expect((await hook({ from, chat, text: link })).status).toBe(200);
+      expect(sent[0]?.reply_markup?.keyboard).toEqual([[{ text: 'Share my phone number', request_contact: true }]]);
+      expect((await hook({ from, chat, contact: { phone_number: phone.slice(1), user_id: 4242 } })).status).toBe(200);
+      expect(sent[1]?.text).toMatch(/^Thank you, your number is confirmed/);
+      await expect(appAuth.checkProof({ challengeId: started.challengeId, code: started.code })).rejects.toMatchObject({
+        code: 'CONSENT_REQUIRED',
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('is not usable by a staff role', async () => {

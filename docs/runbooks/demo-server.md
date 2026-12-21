@@ -44,7 +44,7 @@ V=$(git rev-parse --short HEAD)
 ssh rugo-demo 'rm -rf /opt/rugo/src && mkdir /opt/rugo/src'
 git archive HEAD | ssh rugo-demo 'tar -x -C /opt/rugo/src'
 ssh rugo-demo "cd /opt/rugo/src && for t in web worker voice-gateway; do docker build --target \$t -t rugo-\$t:$V . || exit 1; done"
-scp infra/demo/{compose.yaml,cloudflared.yml,setup.sh,backup.sh} rugo-demo:/opt/rugo/
+scp infra/demo/{compose.yaml,cloudflared.yml,setup.sh,backup.sh,whatsapp-setup.sh,telegram-setup.sh} rugo-demo:/opt/rugo/
 ssh rugo-demo "/opt/rugo/setup.sh $V"   # bootstrap (idempotent), migrate, restart
 ```
 

@@ -24,6 +24,23 @@ const schema = z
       .regex(/^\d{6}$/)
       .optional(),
     /**
+     * Rugo's Telegram sign-in bot (its own bot, made with @BotFather): free sign-in for the customer app. On when
+     * all three are set. The webhook secret is any 24+ letters/digits, also given to Telegram's setWebhook.
+     */
+    SIGNIN_TELEGRAM_BOT_TOKEN: z
+      .string()
+      .regex(/^\d+:[\w-]{30,}$/)
+      .optional(),
+    /** The bot's username, without @ (e.g. RugoSignInBot). */
+    SIGNIN_TELEGRAM_BOT_NAME: z
+      .string()
+      .regex(/^[A-Za-z][\w]{3,31}$/)
+      .optional(),
+    SIGNIN_TELEGRAM_WEBHOOK_SECRET: z
+      .string()
+      .regex(/^[\w-]{24,256}$/)
+      .optional(),
+    /**
      * Free sign-in through WhatsApp (Meta's WhatsApp Cloud API). On when the number, app secret and verify token
      * are all set. WHATSAPP_NUMBER: Rugo's WhatsApp business number in digits with the country code (919…).
      */

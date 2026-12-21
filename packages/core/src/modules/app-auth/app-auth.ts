@@ -64,11 +64,18 @@ export interface AppAuthRepository {
     phone: string;
     codeHash: string;
     expiresAt: Date;
-    method?: 'code' | 'whatsapp';
+    method?: 'code' | 'whatsapp' | 'telegram';
   }): Promise<{ id: string }>;
   /** WhatsApp challenges for this number that are not used or expired yet, newest first. */
   openWhatsAppChallenges(phone: string, now: Date): Promise<{ id: string; codeHash: string; provenAt: Date | null }[]>;
   markProven(id: string, at: Date): Promise<void>;
+  /** Telegram: the account that opened this sign-in in the bot; only its shared number can prove it. */
+  attachTelegram(id: string, telegramUserId: string): Promise<void>;
+  /** The newest open Telegram sign-in opened by this Telegram account. */
+  openTelegramChallenge(
+    telegramUserId: string,
+    now: Date,
+  ): Promise<{ id: string; phone: string; provenAt: Date | null } | null>;
   lockChallenge(id: string): Promise<SignInChallenge | null>;
   recordAttempt(id: string): Promise<void>;
   consumeChallenge(id: string): Promise<void>;
@@ -127,6 +134,11 @@ export interface AppAuthOptions {
    * WhatsApp business number, and that message proves the number. Used for numbers that are not test numbers.
    */
   whatsapp?: { number: string } | null;
+  /**
+   * Free sign-in through Telegram: the app opens Rugo's sign-in bot, which asks the person to share their phone
+   * number; Telegram passes on the number of their own (verified) Telegram account.
+   */
+  telegram?: { botName: string } | null;
   /** With no sender and no WhatsApp, numbers other than test numbers sign in through Firebase in the app. */
   firebase?: FirebasePhoneVerifier | null;
   /** Numbers that always use a fixed code and send nothing: for app review and demos with made-up data. */
@@ -138,13 +150,17 @@ export interface AppAuthOptions {
   now?: () => Date;
 }
 
-export const startSignInInput = z.strictObject({ phone: z.string().max(32) });
+export const startSignInInput = z.strictObject({
+  phone: z.string().max(32),
+  /** How to prove the number, when Rugo offers more than one way (the start answer lists them). */
+  method: z.enum(['whatsapp', 'telegram']).optional(),
+});
 export const firebaseSignInInput = z.strictObject({
   idToken: z.string().min(20).max(4096),
   /** Required only when the number is new to Rugo. */
   acceptNotice: z.literal(APP_NOTICE_VERSION).optional(),
 });
-export const whatsappCheckInput = z.strictObject({
+export const proofCheckInput = z.strictObject({
   challengeId: z.uuid(),
   code: z.string().regex(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/),
   /** Required only when the number is new to Rugo. */
@@ -241,24 +257,37 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
       ip: string | null = null,
     ): Promise<
       | { challengeId: string; expiresInSeconds: number; devCode?: string }
-      | { method: 'whatsapp'; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | {
+          method: 'whatsapp' | 'telegram';
+          challengeId: string;
+          code: string;
+          link: string;
+          expiresInSeconds: number;
+        }
+      | { method: 'choose'; options: ('whatsapp' | 'telegram')[] }
       | { method: 'firebase'; phone: string }
     > {
-      const { phone: raw } = startSignInInput.parse(input);
+      const { phone: raw, method: asked } = startSignInInput.parse(input);
       const phone = normalizeIndianMobile(raw);
       const isTest = testNumbers.has(phone);
+      // Free ways for numbers that are not test numbers, in the order the app shows them.
+      const offered = [...(o.whatsapp ? ['whatsapp' as const] : []), ...(o.telegram ? ['telegram' as const] : [])];
+      if (asked && !offered.includes(asked) && !isTest)
+        throw new AppError('UNAVAILABLE', 'This way of signing in is not switched on');
+      if (!isTest && !o.sender && !o.revealCodes && !asked && offered.length > 1)
+        return { method: 'choose', options: offered };
       const method =
-        isTest || o.sender || o.revealCodes ? 'code' : o.whatsapp ? 'whatsapp' : o.firebase ? 'firebase' : null;
+        isTest || o.sender || o.revealCodes ? 'code' : (asked ?? offered[0] ?? (o.firebase ? 'firebase' : null));
       // Firebase sends the SMS from the app and checks the code there; the app then calls signInWithFirebase.
       if (method === 'firebase') return { method, phone };
       if (!method) throw new AppError('UNAVAILABLE', 'Sign-in codes cannot be sent yet');
       const code =
-        method === 'whatsapp'
+        method !== 'code'
           ? whatsappCode()
           : isTest && o.testPhones
             ? o.testPhones.code
             : String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const ttl = method === 'whatsapp' ? WHATSAPP_TTL_MS : CODE_TTL_MS;
+      const ttl = method === 'code' ? CODE_TTL_MS : WHATSAPP_TTL_MS;
       const salt = randomUUID();
       const { id } = await uow.run(async (repos) => {
         const recent = await repos.appAuth.countChallengesSince(phone, new Date(now().getTime() - WINDOW_MS));
@@ -286,6 +315,16 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
           method,
         });
       });
+      if (method === 'telegram' && o.telegram) {
+        // Telegram start links allow [A-Za-z0-9_-] up to 64 characters: the challenge id and the code fit.
+        return {
+          method,
+          challengeId: id,
+          code,
+          link: `https://t.me/${o.telegram.botName}?start=${id.replaceAll('-', '')}_${code}`,
+          expiresInSeconds: ttl / 1000,
+        };
+      }
       if (method === 'whatsapp' && o.whatsapp) {
         const text = `Rugo sign-in code: ${code}`;
         return {
@@ -360,20 +399,71 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
     },
 
     /**
-     * The app asks, every few seconds, whether its WhatsApp message has arrived. Only the app that started the
+     * Someone opened Rugo's sign-in bot from the app's link ("/start <challenge>_<code>"). Ties the sign-in to
+     * their Telegram account, so only that account's shared number can prove it.
+     * 'ask-contact': ask them to share their number. 'done': already proved. 'invalid': expired, used, or not a
+     * Rugo link.
+     */
+    async openTelegram(
+      telegramUserId: string,
+      text: string,
+    ): Promise<'ask-contact' | 'done' | 'invalid' | 'not-start'> {
+      const found = /^\/start(?:@\w+)?\s+([0-9a-f]{32})_([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})$/.exec(text.trim());
+      if (!found?.[1] || !found[2]) return text.trim().startsWith('/start') ? 'invalid' : 'not-start';
+      const hex = found[1];
+      const challengeId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      const code = found[2];
+      return uow.run(async (repos) => {
+        const c = await repos.appAuth.lockChallenge(challengeId);
+        if (!c || c.method !== 'telegram' || c.consumedAt || c.expiresAt <= now()) return 'invalid';
+        const [salt = '', hash = ''] = c.codeHash.split('.');
+        if (!sameHash(codeHash(salt, code), hash)) return 'invalid';
+        if (c.provenAt) return 'done';
+        await repos.appAuth.attachTelegram(challengeId, telegramUserId);
+        return 'ask-contact';
+      });
+    },
+
+    /**
+     * The person shared a phone number in the bot. It proves their sign-in only if it is their own Telegram
+     * account's number (Telegram sets the contact's user id) and the number they typed in the app.
+     */
+    async proveTelegram(
+      telegramUserId: string,
+      contact: { userId: string | null; phone: string },
+    ): Promise<'proven' | 'repeat' | 'not-own' | 'other-number' | 'no-match'> {
+      if (contact.userId !== telegramUserId) return 'not-own';
+      let phone: string;
+      try {
+        phone = normalizeIndianMobile(contact.phone);
+      } catch {
+        return 'other-number';
+      }
+      return uow.run(async (repos) => {
+        const c = await repos.appAuth.openTelegramChallenge(telegramUserId, now());
+        if (!c) return 'no-match' as const;
+        if (c.phone !== phone) return 'other-number' as const;
+        if (c.provenAt) return 'repeat' as const;
+        await repos.appAuth.markProven(c.id, now());
+        return 'proven' as const;
+      });
+    },
+
+    /**
+     * The app asks, every few seconds, whether WhatsApp or Telegram has proved the number. Only the app that started the
      * sign-in knows both the challenge id and the code. Once proved, signs in as after a typed code.
      */
-    async checkWhatsApp(
+    async checkProof(
       input: unknown,
     ): Promise<
       | { status: 'waiting' }
       | { status: 'signed-in'; token: string; customerId: string; expiresAt: Date; created: boolean }
     > {
-      const { challengeId, code, acceptNotice } = whatsappCheckInput.parse(input);
+      const { challengeId, code, acceptNotice } = proofCheckInput.parse(input);
       const token = randomBytes(32).toString('base64url');
       const outcome = await uow.run(async (repos) => {
         const c = await repos.appAuth.lockChallenge(challengeId);
-        if (!c || c.method !== 'whatsapp' || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS)
+        if (!c || c.method === 'code' || c.consumedAt || c.expiresAt <= now() || c.attempts >= MAX_ATTEMPTS)
           return { ok: false as const };
         const [salt = '', hash = ''] = c.codeHash.split('.');
         if (!sameHash(codeHash(salt, code), hash)) {
@@ -381,7 +471,12 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
           return { ok: false as const };
         }
         if (!c.provenAt) return { ok: 'waiting' as const };
-        const { customerId, created } = await resolveCustomer(repos, c.phone, `whatsapp:${challengeId}`, acceptNotice);
+        const { customerId, created } = await resolveCustomer(
+          repos,
+          c.phone,
+          `${c.method}:${challengeId}`,
+          acceptNotice,
+        );
         await repos.appAuth.consumeChallenge(challengeId);
         const expiresAt = new Date(now().getTime() + SESSION_TTL_MS);
         await repos.appAuth.createSession({ customerId, tokenHash: sha256(token), expiresAt });

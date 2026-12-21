@@ -194,18 +194,24 @@ export interface ListComparison {
 export type ListSource = { text: string } | { image: { mimeType: 'image/jpeg' | 'application/pdf'; base64: string } };
 
 export const NOTICE_VERSION = 'draft-1';
+/** Free ways to prove a number: a message to Rugo on WhatsApp, or sharing the number with Rugo's Telegram bot. */
+export type Channel = 'whatsapp' | 'telegram';
 
 export const api = {
-  /** A Rugo code challenge, or { method: 'firebase' } when Firebase sends the code (numbers not on the test list). */
-  startSignIn: (phone: string) =>
+  /**
+   * A Rugo code challenge (test numbers), a WhatsApp or Telegram sign-in, a choice between them ('choose': ask
+   * again with `method`), or { method: 'firebase' } when Firebase sends the code.
+   */
+  startSignIn: (phone: string, method?: Channel) =>
     call<
       | { challengeId: string; expiresInSeconds: number; devCode?: string }
-      | { method: 'whatsapp'; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | { method: Channel; challengeId: string; code: string; link: string; expiresInSeconds: number }
+      | { method: 'choose'; options: Channel[] }
       | { method: 'firebase'; phone: string }
     >('/auth/start', {
       method: 'POST',
       auth: false,
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify({ phone, ...(method ? { method } : {}) }),
     }),
   verifySignIn: (challengeId: string, code: string, acceptNotice: boolean) =>
     call<{ token: string; created: boolean }>('/auth/verify', {
@@ -213,9 +219,9 @@ export const api = {
       auth: false,
       body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),
     }),
-  /** Whether the WhatsApp message with this code has reached Rugo; signs in once it has. */
-  whatsappCheck: (challengeId: string, code: string, acceptNotice: boolean) =>
-    call<{ status: 'waiting' } | { status: 'signed-in'; token: string; created: boolean }>('/auth/whatsapp', {
+  /** Whether WhatsApp or Telegram has proved the number yet; signs in once it has. */
+  proofCheck: (challengeId: string, code: string, acceptNotice: boolean) =>
+    call<{ status: 'waiting' } | { status: 'signed-in'; token: string; created: boolean }>('/auth/check', {
       method: 'POST',
       auth: false,
       body: JSON.stringify({ challengeId, code, ...(acceptNotice ? { acceptNotice: NOTICE_VERSION } : {}) }),

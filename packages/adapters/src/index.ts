@@ -28,3 +28,4 @@ export * from './telegram-alerts';
 export * from './expo-push';
 export * from './firebase-token';
 export * from './whatsapp';
+export * from './telegram-sign-in';

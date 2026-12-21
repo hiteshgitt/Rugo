@@ -37,7 +37,8 @@ came from the number being signed in. The app, which checks every few seconds, i
 
 ## Switch on (developer)
 
-Add to `/opt/rugo/app.env` (secrets: the founder pastes them on the server), then restart web
+Easiest: `ssh -t rugo-demo /opt/rugo/whatsapp-setup.sh` (asks for the values, keeps them on the server, restarts web
+and checks the webhook). By hand: add to `/opt/rugo/app.env` (secrets: the founder pastes them on the server), then restart web
 (`docker compose up -d web`):
 
 ```

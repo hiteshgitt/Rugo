@@ -39,6 +39,25 @@ export function appAuthRepository(tx: Tx): AppAuthRepository {
         .orderBy(sql`${codes.createdAt} desc`)
         .limit(5);
     },
+    async attachTelegram(id, telegramUserId) {
+      await tx.update(codes).set({ channelRef: telegramUserId }).where(eq(codes.id, id));
+    },
+    async openTelegramChallenge(telegramUserId, now) {
+      const [row] = await tx
+        .select({ id: codes.id, phone: codes.phone, provenAt: codes.provenAt })
+        .from(codes)
+        .where(
+          and(
+            eq(codes.channelRef, telegramUserId),
+            eq(codes.method, 'telegram'),
+            isNull(codes.consumedAt),
+            gt(codes.expiresAt, now),
+          ),
+        )
+        .orderBy(sql`${codes.createdAt} desc`)
+        .limit(1);
+      return row ?? null;
+    },
     async markProven(id, at) {
       await tx
         .update(codes)
