@@ -1,0 +1,57 @@
+# Builds the customer app's preview APK on GitHub's runners (free for this public repo), without using the Expo
+# plan's monthly cloud builds. Same as `eas build --profile preview`, run with --local: the APK is signed with the
+# keystore kept on Expo's servers, so it installs over earlier builds.
+# Start it from the Actions tab (Android APK → Run workflow) or `gh workflow run android-apk.yml`.
+# Needs the repo secret EXPO_TOKEN (an expo.dev access token for the account that owns @hiteshgml/rugo).
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: apps/mobile/package-lock.json }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      # Compiling the native libraries (Skia) needs more memory than the runner's RAM alone.
+      - name: Add swap
+        working-directory: .
+        run: |
+          sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile
+          sudo mkswap /swapfile >/dev/null && sudo swapon /swapfile
+          free -g
+
+      - run: npm ci
+
+      - name: Build APK
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "Add the EXPO_TOKEN repo secret first."; exit 1; }
+          npx --yes eas-cli@latest build --platform android --profile preview --local --non-interactive \
+            --output "$GITHUB_WORKSPACE/rugo-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rugo-apk-${{ github.sha }}
+          path: rugo-*.apk
+          retention-days: 30
+          if-no-files-found: error
