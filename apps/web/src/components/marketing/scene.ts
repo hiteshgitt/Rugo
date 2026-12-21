@@ -5,6 +5,8 @@
  * Everything is drawn on one fixed canvas; the page's content sits above it.
  */
 
+import { structureTargets } from './structure';
+
 export interface SceneState {
   /** 0 = orb, 1 = network. Driven by scroll. */
   morph: number;
@@ -12,6 +14,8 @@ export interface SceneState {
   fade: number;
   /** 0..1: the orb bursting apart after a tap. */
   burst: number;
+  /** 0..1: the burst particles settling into the "how Rugo works" structure. */
+  form: number;
   /** The element the orb sits on. */
   anchor: Element | null;
   /** Pointer position, -1..1. */
@@ -28,14 +32,22 @@ const POINTS_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uMorph;
 uniform float uBurst;
+uniform float uForm;
 uniform float uScale;
 uniform float uPx;
 uniform vec3 uOrb;
 uniform vec2 uTilt;
 attribute vec3 aNet;
 attribute float aRnd;
+attribute vec3 aSA;
+attribute vec3 aSB;
+attribute float aST;
+attribute float aSKind;
+attribute float aSTint;
 varying float vRnd;
 varying float vAlpha;
+varying float vTint;
+varying float vForm;
 
 mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
@@ -51,6 +63,24 @@ void main() {
   p = rotX(uTilt.y * 0.45 + 0.3) * rotY(uTime * 0.12 + uTilt.x * 0.6) * p;
   vec3 orb = uOrb + p * uScale;
 
+  // Structure: still nodes, particles flowing along each connection, and the privacy ring turning slowly.
+  vec3 s;
+  float flow = 1.0;
+  if (aSKind < 0.5) {
+    s = aSA + vec3(0.0, 0.0, sin(uTime * 0.8 + aRnd * 30.0) * 0.02);
+  } else if (aSKind < 1.5) {
+    float ph = fract(aST + uTime * 0.22);
+    s = mix(aSA, aSB, ph);
+    flow = 0.35 + 0.65 * sin(ph * 3.14159);
+  } else {
+    float ang = aSA.x + uTime * 0.07;
+    s = vec3(cos(ang), sin(ang), 0.0) * aSA.y;
+    flow = 0.55;
+  }
+  s = rotX(uTilt.y * 0.18) * rotY(uTilt.x * 0.25) * s;
+  float fm = smoothstep(aRnd * 0.35, aRnd * 0.35 + 0.65, uForm);
+  orb = mix(orb, uOrb + s * uScale, fm);
+
   vec3 drift = vec3(sin(uTime * 0.2 + aRnd * 6.28), cos(uTime * 0.17 + aRnd * 9.0), 0.0) * 0.08;
   vec3 net = aNet + drift + vec3(uTilt * (0.25 - aNet.z * 0.06), 0.0);
 
@@ -60,20 +90,27 @@ void main() {
   gl_Position = projectionMatrix * mv;
   gl_PointSize = mix(1.5, 2.6, fract(aRnd * 13.7)) * uPx / -mv.z;
   vRnd = aRnd;
-  vAlpha = mix(1.0, 0.5 + 0.5 * sin(uTime * 1.4 + aRnd * 40.0), m) * (1.0 + uBurst * 0.8);
-  gl_PointSize *= 1.0 + uBurst * 0.9;
+  float loose = uBurst * (1.0 - fm);
+  vAlpha = mix(1.0, 0.5 + 0.5 * sin(uTime * 1.4 + aRnd * 40.0), m) * (1.0 + loose * 0.8) * mix(1.0, flow * 1.5, fm);
+  gl_PointSize *= 1.0 + loose * 0.9 + fm * 0.35;
+  vTint = aSTint;
+  vForm = fm * (1.0 - m);
 }`;
 
 const POINTS_FRAGMENT = /* glsl */ `
 uniform float uFade;
 varying float vRnd;
 varying float vAlpha;
+varying float vTint;
+varying float vForm;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   float a = smoothstep(0.5, 0.0, d);
   vec3 col = mix(vec3(0.541, 0.588, 1.0), vec3(1.0), smoothstep(0.55, 1.0, vRnd));
-  if (vRnd > 0.968) col = vec3(1.0, 0.294, 0.169);
+  if (vRnd > 0.968 && vForm < 0.5) col = vec3(1.0, 0.294, 0.169);
+  vec3 tint = vTint < 0.5 ? vec3(0.62, 0.67, 1.0) : vTint < 1.5 ? vec3(1.0) : vec3(1.0, 0.5, 0.36);
+  col = mix(col, tint, vForm);
   gl_FragColor = vec4(col, a * vAlpha * uFade);
 }`;
 
@@ -188,6 +225,12 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
   points.setAttribute('position', new THREE.BufferAttribute(sphere, 3));
   points.setAttribute('aNet', new THREE.BufferAttribute(net, 3));
   points.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 1));
+  const st = structureTargets(count);
+  points.setAttribute('aSA', new THREE.BufferAttribute(st.a, 3));
+  points.setAttribute('aSB', new THREE.BufferAttribute(st.b, 3));
+  points.setAttribute('aST', new THREE.BufferAttribute(st.t, 1));
+  points.setAttribute('aSKind', new THREE.BufferAttribute(st.kind, 1));
+  points.setAttribute('aSTint', new THREE.BufferAttribute(st.tint, 1));
   const tilt = new THREE.Vector2();
   const orbPos = new THREE.Vector3();
   const pointsMat = keep(
@@ -198,6 +241,7 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uBurst: { value: 0 },
+        uForm: { value: 0 },
         uScale: { value: 1 },
         uPx: { value: 20 },
         uOrb: { value: orbPos },
@@ -370,8 +414,10 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     u.uTime!.value = time;
     u.uMorph!.value = m;
     // A scattered orb hands over to the network as you scroll: the scatter fades out by morph 0.85.
-    const burst = state.burst * (1 - Math.min(1, m / 0.85));
+    const handOver = 1 - Math.min(1, m / 0.85);
+    const burst = state.burst * handOver;
     u.uBurst!.value = burst;
+    u.uForm!.value = state.form * handOver;
     u.uScale!.value = anchorScale;
     u.uFade!.value = state.fade;
     linksMat.uniforms.uAlpha!.value = Math.max(0, (m - 0.55) / 0.45) * 0.16 * state.fade;
