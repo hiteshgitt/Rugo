@@ -350,7 +350,8 @@ export default function HomePage() {
           <h2 data-reveal className="max-w-3xl text-display font-semibold">
             Rugo is in a closed pilot in Pune.
           </h2>
-          <p data-reveal className="max-w-2xl text-lead text-white/85">
+          {/* No reveal animation: the pilot status must never be hidden (e2e checks it). */}
+          <p className="max-w-2xl text-lead text-white/85">
             Rugo is not taking requests from the public yet. We are starting with a small group, so every request gets
             proper care. The Android app and the Rugo phone line will open to more people after the pilot.
           </p>
