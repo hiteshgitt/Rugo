@@ -7,6 +7,7 @@ import Lenis from 'lenis';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { HeroOrb } from './hero-orb';
+import { HUB, NODES, RING } from './structure';
 import { useMotionPaused } from './motion';
 import type { SceneState } from './scene';
 
@@ -20,35 +21,107 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   return <WebGL.Provider value={{ on, set }}>{children}</WebGL.Provider>;
 }
 
+/** Label placement around a node: centred above it on phones; beside or above it on desktop. */
+const LABEL_SIDE = {
+  left: 'lg:-translate-x-[calc(100%_+_1rem)] lg:-translate-y-1/2 lg:text-right',
+  right: 'lg:translate-x-4 lg:-translate-y-1/2',
+  top: 'lg:-translate-x-1/2 lg:-translate-y-[calc(100%_+_1rem)]',
+} as const;
+
+/** The structure's labels, laid over the particles (hidden until the structure forms). */
+function StructureLabels({ name }: { name: string }) {
+  // Each label is two boxes: the outer one is placed (CSS translate), the inner one is animated by GSAP, which would
+  // otherwise replace the CSS translate with its own transform.
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+        <span
+          data-orb-label={name}
+          className="pill-light invisible block rounded-full px-3 py-1 text-center opacity-0 lg:px-4 lg:py-1.5"
+        >
+          <span className="block text-sm font-bold tracking-[0.12em] lg:text-base">{HUB.title.toUpperCase()}</span>
+          <span className="hidden text-xs whitespace-nowrap text-deep/80 lg:block">{HUB.note}</span>
+        </span>
+      </span>
+      {NODES.map((n) => (
+        <span
+          key={n.key}
+          className={cn('absolute -translate-x-1/2 -translate-y-[calc(100%_+_0.625rem)]', n.at, LABEL_SIDE[n.side])}
+        >
+          <span
+            data-orb-label={name}
+            className="glass invisible block rounded-xl px-2.5 py-1.5 text-center opacity-0 lg:text-left"
+          >
+            <span className="block text-xs font-semibold whitespace-nowrap lg:text-sm">{n.title}</span>
+            <span className="hidden text-xs whitespace-nowrap text-white/70 lg:block">{n.note}</span>
+          </span>
+        </span>
+      ))}
+      <span className="absolute top-[-2%] left-1/2 hidden -translate-x-1/2 lg:block">
+        <span
+          data-orb-label={name}
+          className="invisible block text-xs tracking-[0.14em] whitespace-nowrap text-white/60 uppercase opacity-0"
+        >
+          {RING.note}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /**
- * Where Rugo's orb sits. The WebGL orb is drawn over this box; without WebGL the 2D orb is drawn inside it.
+ * Where Rugo's orb sits. The WebGL orb is drawn over this box; without WebGL the 2D orb is drawn inside it. Tapping
+ * the orb opens "how Rugo works": the orb bursts and its particles settle into that structure; tapping again (or
+ * scrolling on) gathers it back.
  */
 export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className?: string }) {
   const { on } = useContext(WebGL);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setOpen(false);
+    window.addEventListener(ORB_CLOSED, close);
+    return () => window.removeEventListener(ORB_CLOSED, close);
+  }, []);
   return (
     <div data-orb-slot={name} className={cn('relative', className)}>
       {on === false ? <HeroOrb /> : null}
       {on ? (
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent(BURST_EVENT))}
-          className="group absolute inset-[12%] cursor-pointer rounded-full"
-        >
-          <span className="sr-only">Play with Rugo&rsquo;s orb</span>
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-xs tracking-[0.18em] whitespace-nowrap text-white/45 uppercase transition-colors group-hover:text-white/80"
+        <>
+          <StructureLabels name={name} />
+          <button
+            type="button"
+            aria-pressed={open}
+            onClick={() => {
+              setOpen(!open);
+              window.dispatchEvent(new CustomEvent<OrbToggle>(ORB_TOGGLE, { detail: { name, open: !open } }));
+            }}
+            className="group absolute inset-[12%] cursor-pointer rounded-full"
           >
-            Tap the orb
-          </span>
-        </button>
+            <span className="sr-only">Show how Rugo works</span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute left-1/2 -translate-x-1/2 text-xs tracking-[0.18em] whitespace-nowrap text-white/45 uppercase transition-colors group-hover:text-white/80',
+                open ? '-bottom-[4.5rem]' : '-bottom-6',
+              )}
+            >
+              {open ? 'Tap to gather' : 'Tap the orb'}
+            </span>
+          </button>
+        </>
       ) : null}
     </div>
   );
 }
 
-/** Sent by an orb's button; the scene bursts the orb apart and lets it spring back. */
-const BURST_EVENT = 'rugo:orb-burst';
+interface OrbToggle {
+  name: string;
+  open: boolean;
+}
+/** Sent by an orb's button: open or close the structure. */
+const ORB_TOGGLE = 'rugo:orb-toggle';
+/** Sent by the scroll choreography when it gathers the orb back, so the buttons reset. */
+const ORB_CLOSED = 'rugo:orb-closed';
 
 const DESKTOP = '(min-width: 64rem)';
 /** Scroll morph at which the network has fully replaced a scattered orb (the scene fades the scatter out by then). */
@@ -71,6 +144,7 @@ export function Experience() {
     morph: 0,
     fade: 1,
     burst: 0,
+    form: 0,
     anchor: null,
     px: 0,
     py: 0,
@@ -78,25 +152,42 @@ export function Experience() {
     reduced: true,
   });
 
-  // Tap the orb: it bursts into a cloud of light and stays scattered; a second tap gathers it back. Scrolling on
-  // carries the scattered points into the network, and the orb is whole again when you come back (see sync below).
-  // Reduced motion: a small pulse that settles at once.
+  // Tap the orb: it bursts, the particles settle into "how Rugo works" and the labels appear; tap again to gather it.
+  // Scrolling on carries the particles into the network, and the orb is whole again when you come back (see sync).
+  // Reduced motion: the structure simply appears and disappears.
   useEffect(() => {
     const state = sceneState.current;
-    const onBurst = () => {
+    const onToggle = (e: Event) => {
+      const { name, open } = (e as CustomEvent<OrbToggle>).detail;
+      const labels = document.querySelectorAll(`[data-orb-label="${name}"]`);
+      gsap.killTweensOf([state, ...labels]);
       if (state.reduced) {
+        state.burst = 0;
+        state.form = open ? 1 : 0;
+        gsap.set(labels, { autoAlpha: open ? 1 : 0 });
+        return;
+      }
+      if (open) {
         gsap
           .timeline()
-          .to(state, { burst: 0.15, duration: 0.2, ease: 'expo.out', overwrite: true })
-          .to(state, { burst: 0, duration: 0.4, ease: 'power2.out' });
-      } else if (state.burst > 0.5) {
-        gsap.to(state, { burst: 0, duration: 2.2, ease: 'elastic.out(1, 0.45)', overwrite: true });
+          .to(state, { burst: 1, duration: 0.5, ease: 'expo.out' })
+          .to(state, { form: 1, duration: 1.4, ease: 'power3.inOut' }, 0.25)
+          .fromTo(
+            labels,
+            { autoAlpha: 0, y: 12, scale: 0.92 },
+            { autoAlpha: 1, y: 0, scale: 1, duration: 0.6, ease: 'back.out(2)', stagger: 0.07 },
+            1.2,
+          );
       } else {
-        gsap.to(state, { burst: 1, duration: 0.6, ease: 'expo.out', overwrite: true });
+        gsap
+          .timeline()
+          .to(labels, { autoAlpha: 0, duration: 0.25 })
+          .to(state, { form: 0, duration: 0.9, ease: 'power3.inOut' }, 0)
+          .to(state, { burst: 0, duration: 2, ease: 'elastic.out(1, 0.45)' }, 0.35);
       }
     };
-    window.addEventListener(BURST_EVENT, onBurst);
-    return () => window.removeEventListener(BURST_EVENT, onBurst);
+    window.addEventListener(ORB_TOGGLE, onToggle);
+    return () => window.removeEventListener(ORB_TOGGLE, onToggle);
   }, []);
 
   // WebGL backdrop.
@@ -169,10 +260,20 @@ export function Experience() {
       let dim = 0;
       const sync = () => {
         state.morph = Math.max(0, into - out);
-        // Once the network has formed, the scattered orb is spent: coming back shows the whole orb again.
-        if (state.morph >= MORPH_TAKES_OVER && state.burst > 0) {
-          gsap.killTweensOf(state, 'burst');
+        // Scrolling on hides the structure's labels; once the network has formed, the burst is spent, so coming
+        // back shows the whole orb again.
+        if (state.morph > 0.02 && state.form > 0) {
+          gsap.to('[data-orb-label]', { autoAlpha: 0, duration: 0.25, overwrite: true });
+        } else if (state.morph <= 0.02 && state.form > 0.95 && state.anchor) {
+          // Came back before the network formed: the structure is still there, so show its labels again.
+          const name = state.anchor.getAttribute('data-orb-slot');
+          gsap.to(`[data-orb-label="${name}"]`, { autoAlpha: 1, duration: 0.4, overwrite: true });
+        }
+        if (state.morph >= MORPH_TAKES_OVER && (state.burst > 0 || state.form > 0)) {
+          gsap.killTweensOf(state);
           state.burst = 0;
+          state.form = 0;
+          window.dispatchEvent(new Event(ORB_CLOSED));
         }
         state.anchor = out > 0 ? pilotSlot : heroSlot;
         state.fade = 1 - 0.55 * dim * (1 - out);
