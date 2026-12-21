@@ -12,16 +12,20 @@
     "staff:create": "tsx --env-file-if-exists=../../.env scripts/create-staff.ts"
   },
   "dependencies": {
+    "@gsap/react": "2.1.2",
     "@rugo/adapters": "workspace:*",
     "@rugo/config": "workspace:*",
     "@rugo/core": "workspace:*",
     "@rugo/db": "workspace:*",
     "better-auth": "1.7.28",
     "drizzle-orm": "0.45.4",
+    "gsap": "3.15.1",
+    "lenis": "1.3.32",
     "next": "16.4.6",
     "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "0.188.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -30,6 +34,7 @@
     "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15"
   }
