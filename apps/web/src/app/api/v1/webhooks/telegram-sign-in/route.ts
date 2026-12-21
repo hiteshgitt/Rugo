@@ -15,6 +15,8 @@ const SAY = {
     'This sign-in link has expired or was already used. Start again in the Rugo app.\nयह साइन-इन लिंक पुराना हो गया है। Rugo ऐप में फिर से शुरू करें।\nही साइन-इन लिंक जुनी झाली आहे. Rugo ॲपमध्ये पुन्हा सुरू करा.',
   otherNumber:
     'This Telegram account has a different number from the one typed in the Rugo app. Type your Telegram number in the app, or sign in with WhatsApp.\nइस Telegram खाते का नंबर Rugo ऐप में लिखे नंबर से अलग है।\nया Telegram खात्याचा नंबर Rugo ॲपमध्ये लिहिलेल्या नंबरपेक्षा वेगळा आहे.',
+  useButton:
+    'Typing the number does not work. Please tap the "Share my phone number" button below (if you do not see it, tap the keyboard icon next to the message box).\nनंबर टाइप करने से काम नहीं होगा। कृपया नीचे "Share my phone number" बटन दबाएँ (न दिखे तो मैसेज बॉक्स के पास कीबोर्ड आइकन दबाएँ)।\nनंबर टाइप करून चालणार नाही. कृपया खालील "Share my phone number" बटण दाबा (दिसत नसल्यास मेसेज बॉक्सजवळील कीबोर्ड आयकॉन दाबा).',
   notOwn:
     'Please use the button to share your own number.\nकृपया बटन से अपना नंबर शेयर करें।\nकृपया बटण वापरून तुमचा नंबर शेअर करा.',
   hello:
@@ -44,6 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       const outcome = await appAuth.openTelegram(update.userId, update.text);
       log.info({ outcome }, 'telegram sign-in opened');
       if (outcome === 'ask-contact') await bot.askContact(update.chatId, SAY.share, SAY.button);
+      else if (outcome === 'use-button') await bot.askContact(update.chatId, SAY.useButton, SAY.button);
       else if (outcome === 'done') await bot.say(update.chatId, SAY.proven);
       else if (outcome === 'invalid') await bot.say(update.chatId, SAY.invalid);
       else await bot.say(update.chatId, SAY.hello);

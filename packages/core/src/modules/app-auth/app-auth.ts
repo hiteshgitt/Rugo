@@ -401,15 +401,20 @@ export function createAppAuth(uow: UnitOfWork, o: AppAuthOptions) {
     /**
      * Someone opened Rugo's sign-in bot from the app's link ("/start <challenge>_<code>"). Ties the sign-in to
      * their Telegram account, so only that account's shared number can prove it.
-     * 'ask-contact': ask them to share their number. 'done': already proved. 'invalid': expired, used, or not a
-     * Rugo link.
+     * 'ask-contact': ask them to share their number. 'use-button': they typed something while their sign-in waits.
+     * 'done': already proved. 'invalid': expired, used, or not a Rugo link.
      */
     async openTelegram(
       telegramUserId: string,
       text: string,
-    ): Promise<'ask-contact' | 'done' | 'invalid' | 'not-start'> {
+    ): Promise<'ask-contact' | 'use-button' | 'done' | 'invalid' | 'not-start'> {
       const found = /^\/start(?:@\w+)?\s+([0-9a-f]{32})_([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})$/.exec(text.trim());
-      if (!found?.[1] || !found[2]) return text.trim().startsWith('/start') ? 'invalid' : 'not-start';
+      if (!found?.[1] || !found[2]) {
+        if (text.trim().startsWith('/start')) return 'invalid';
+        // Typed text (often the number itself) while their sign-in waits: typing proves nothing, so point at the button.
+        const open = await uow.run((repos) => repos.appAuth.openTelegramChallenge(telegramUserId, now()));
+        return open && !open.provenAt ? 'use-button' : 'not-start';
+      }
       const hex = found[1];
       const challengeId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
       const code = found[2];
