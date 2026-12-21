@@ -1,122 +1,200 @@
 /**
- * "How Rugo works" as a structure the orb's particles form when it is tapped. Conceptual only: what the public site
- * already says (no API routes, webhooks or vendor internals, which would help an attacker more than a visitor).
+ * Rugo's real project structure, drawn by the orb's particles when it is tapped: a tree from rugo/ to apps/,
+ * packages/ and tests/. Each part is a cluster sized by its real number of files; hovering one opens it into a wheel
+ * whose spokes are its sub-folders, with a card of details.
  *
- * Positions are in orb units: 1 = 40% of the orb slot's width from its centre (the scene draws the orb at 0.8 of the
- * slot's half-width). Label classes are written out so Tailwind sees them; they must match x/y:
- * left = 50 + x·40 %, top = 50 − y·40 %.
+ * The repository is public, so this shows nothing new; it still stays at folder level (no route names, deployment
+ * scripts or security notes). Counted 2026-12-21 with git ls-files (.ts, .tsx, .js, .mjs, .sql, .css).
+ *
+ * Positions are in orb units: 1 = 40% of the orb slot's width from its centre. The `at` classes are written out so
+ * Tailwind sees them, and must match x/y: left = 50 + x·40 %, top = 50 − y·40 %.
  */
 
-export type Tint = 'in' | 'look' | 'act';
+export type Group = 'app' | 'package' | 'tests';
 
-export interface StructureNode {
+export interface ProjectPart {
   key: string;
-  title: string;
-  note: string;
+  path: string;
+  name: string;
+  group: Group;
   x: number;
   y: number;
-  tint: Tint;
-  /** Where the label sits on desktop, relative to the node. */
-  side: 'left' | 'right' | 'top';
-  /** Position classes for the label (see the formula above). */
+  files: number;
+  lines: number;
+  about: string;
+  /** Sub-folders or main pieces; each is one spoke of the wheel. */
+  inside: string[];
   at: string;
 }
 
-export const HUB = { title: 'Rugo', note: 'understands what you need' };
+export interface Branch {
+  key: string;
+  label: string;
+  x: number;
+  y: number;
+  at: string;
+}
 
-export const NODES: StructureNode[] = [
+export const PARTS: ProjectPart[] = [
+  {
+    key: 'web',
+    path: 'apps/web',
+    name: 'web',
+    group: 'app',
+    x: -1.18,
+    y: -0.05,
+    files: 176,
+    lines: 9100,
+    about: 'This website, the staff screens and Rugo’s API (Next.js).',
+    inside: ['app/ · pages and API', 'components/', 'server/'],
+    at: 'left-[2.8%] top-[52.0%]',
+  },
   {
     key: 'voice',
-    title: 'Your voice',
-    note: 'मराठी · हिंदी · English',
-    x: -0.94,
-    y: 0.34,
-    tint: 'in',
-    side: 'left',
-    at: 'left-[12.4%] top-[36.4%]',
+    path: 'apps/voice-gateway',
+    name: 'voice-gateway',
+    group: 'app',
+    x: -0.72,
+    y: -0.3,
+    files: 9,
+    lines: 1547,
+    about: 'Live voice: carries a call to the AI and back, in real time.',
+    inside: ['call', 'audio', 'server'],
+    at: 'left-[21.2%] top-[62.0%]',
   },
   {
-    key: 'app',
-    title: 'Rugo app',
-    note: 'Talk, requests, updates',
-    x: -0.94,
-    y: -0.34,
-    tint: 'in',
-    side: 'left',
-    at: 'left-[12.4%] top-[63.6%]',
+    key: 'mobile',
+    path: 'apps/mobile',
+    name: 'mobile',
+    group: 'app',
+    x: -1.05,
+    y: -0.72,
+    files: 27,
+    lines: 3882,
+    about: 'The Android app (Expo, React Native).',
+    inside: ['app/ · screens', 'src/ · sign-in, API, strings'],
+    at: 'left-[8.0%] top-[78.8%]',
   },
   {
-    key: 'places',
-    title: 'Businesses near you',
-    note: 'from Google',
-    x: -0.09,
-    y: 1,
-    tint: 'look',
-    side: 'right',
-    at: 'left-[46.4%] top-[10%]',
+    key: 'worker',
+    path: 'apps/worker',
+    name: 'worker',
+    group: 'app',
+    x: -0.55,
+    y: -0.92,
+    files: 1,
+    lines: 170,
+    about: 'Background jobs: sends queued messages and tidies up.',
+    inside: ['src/'],
+    at: 'left-[28.0%] top-[86.8%]',
   },
   {
-    key: 'prices',
-    title: 'Online prices',
-    note: 'only prices it can see',
-    x: 0.71,
-    y: 0.71,
-    tint: 'look',
-    side: 'right',
-    at: 'left-[78.4%] top-[21.6%]',
+    key: 'core',
+    path: 'packages/core',
+    name: 'core',
+    group: 'package',
+    x: 1.18,
+    y: -0.05,
+    files: 47,
+    lines: 7296,
+    about: 'Rugo’s rules, kept free of any framework or vendor.',
+    inside: ['requests · prices · conversations', 'consent · privacy · payments', '15 modules in all'],
+    at: 'left-[97.2%] top-[52.0%]',
   },
   {
-    key: 'quotes',
-    title: 'Shop quotes',
-    note: 'from shops near you',
-    x: 1,
-    y: 0,
-    tint: 'look',
-    side: 'right',
-    at: 'left-[90%] top-[50%]',
+    key: 'adapters',
+    path: 'packages/adapters',
+    name: 'adapters',
+    group: 'package',
+    x: 0.72,
+    y: -0.3,
+    files: 23,
+    lines: 2579,
+    about: 'Connections to outside services, each behind a port.',
+    inside: ['maps and places', 'speech and live voice', 'messaging and sign-in'],
+    at: 'left-[78.8%] top-[62.0%]',
   },
   {
-    key: 'ask',
-    title: 'Ask the shop',
-    note: 'a person at Rugo calls',
-    x: 0.71,
-    y: -0.71,
-    tint: 'act',
-    side: 'right',
-    at: 'left-[78.4%] top-[78.4%]',
+    key: 'db',
+    path: 'packages/db',
+    name: 'db',
+    group: 'package',
+    x: 1.05,
+    y: -0.72,
+    files: 38,
+    lines: 3603,
+    about: 'Database schema, repositories and the job queue.',
+    inside: ['src/ · repositories', 'migrations/ · 24 so far'],
+    at: 'left-[92.0%] top-[78.8%]',
   },
   {
-    key: 'updates',
-    title: 'Your updates',
-    note: 'answers in your app',
-    x: -0.34,
-    y: -0.94,
-    tint: 'act',
-    side: 'left',
-    at: 'left-[36.4%] top-[87.6%]',
+    key: 'config',
+    path: 'packages/config',
+    name: 'config',
+    group: 'package',
+    x: 0.55,
+    y: -0.92,
+    files: 8,
+    lines: 541,
+    about: 'Settings, logging, and redaction of personal data in logs.',
+    inside: ['env', 'logger', 'redact'],
+    at: 'left-[72.0%] top-[86.8%]',
+  },
+  {
+    key: 'tests',
+    path: 'tests',
+    name: 'tests',
+    group: 'tests',
+    x: 0.0,
+    y: -0.42,
+    files: 31,
+    lines: 6374,
+    about: 'Unit, integration and end-to-end tests run on every change.',
+    inside: ['integration/', 'unit/ · eval/', 'e2e/'],
+    at: 'left-[50.0%] top-[66.8%]',
   },
 ];
 
-/** Connections, from → to ('hub' is Rugo). Particles flow along each, in that direction. */
+export const BRANCHES: Branch[] = [
+  { key: 'root', label: 'rugo/', x: 0.0, y: 1.02, at: 'left-[50.0%] top-[9.2%]' },
+  { key: 'apps', label: 'apps/', x: -0.62, y: 0.45, at: 'left-[25.2%] top-[32.0%]' },
+  { key: 'packages', label: 'packages/', x: 0.62, y: 0.45, at: 'left-[74.8%] top-[32.0%]' },
+];
+
+/** Parent → child. Particles flow down each branch. */
 export const EDGES: [string, string][] = [
-  ['voice', 'hub'],
-  ['app', 'hub'],
-  ['hub', 'places'],
-  ['hub', 'prices'],
-  ['hub', 'quotes'],
-  ['hub', 'ask'],
-  ['ask', 'updates'],
-  ['hub', 'updates'],
+  ['root', 'apps'],
+  ['root', 'packages'],
+  ['root', 'tests'],
+  ['apps', 'web'],
+  ['apps', 'voice'],
+  ['apps', 'mobile'],
+  ['apps', 'worker'],
+  ['packages', 'core'],
+  ['packages', 'adapters'],
+  ['packages', 'db'],
+  ['packages', 'config'],
 ];
 
-/** The privacy ring that orbits the structure. */
-export const RING = { radius: 1.3, note: 'No OTPs asked · what you say is deleted after 30 days' };
+const GROUP_TINT: Record<Group, number> = { app: 0, package: 1, tests: 2 };
 
-const TINT: Record<Tint, number> = { in: 0, look: 1, act: 2 };
+function where(key: string): [number, number] {
+  const part = PARTS.find((p) => p.key === key);
+  if (part) return [part.x, part.y];
+  const branch = BRANCHES.find((b) => b.key === key);
+  return branch ? [branch.x, branch.y] : [0, 0];
+}
+
+function tintOf(key: string): number {
+  const part = PARTS.find((p) => p.key === key);
+  return part ? GROUP_TINT[part.group] : key === 'packages' ? 1 : 0;
+}
 
 /**
- * Per-point targets for the structure. Kinds (aKind): 0 = still point at A; 1 = flowing from A to B with phase T;
- * 2 = ring point (A.x = angle, A.y = radius). aTint: 0 periwinkle, 1 white, 2 ember.
+ * Per-point targets. aSKind: 0 = cluster point at A (B = its cluster's centre); 1 = flowing from A to B with phase T;
+ * 2 = drifting dust (A.x = angle, A.y = radius). aNode: index into PARTS for that part's points, else −1.
+ * aSW: the point's place in its part's hover wheel (angle, radius): a rim, plus one spoke per sub-folder.
+ * aSTint: 0 periwinkle (apps), 1 white (packages), 2 ember (tests).
  */
 export function structureTargets(count: number) {
   const a = new Float32Array(count * 3);
@@ -124,52 +202,66 @@ export function structureTargets(count: number) {
   const t = new Float32Array(count);
   const kind = new Float32Array(count);
   const tint = new Float32Array(count);
-  const pos = (key: string) => {
-    if (key === 'hub') return [0, 0];
-    const n = NODES.find((node) => node.key === key);
-    return n ? [n.x, n.y] : [0, 0];
-  };
-  const tintOf = (key: string) => {
-    const n = NODES.find((node) => node.key === key);
-    return n ? TINT[n.tint] : 0;
-  };
-  const shell = (r: number) => {
+  const node = new Float32Array(count).fill(-1);
+  const wheel = new Float32Array(count * 2);
+  const ball = (r: number): [number, number, number] => {
     const u = Math.random() * 2 - 1;
     const th = Math.random() * Math.PI * 2;
     const s = Math.sqrt(1 - u * u);
-    const k = Math.random() < 0.25 ? Math.random() : 1;
+    const k = Math.cbrt(Math.random());
     return [Math.cos(th) * s * r * k, u * r * k, Math.sin(th) * s * r * k * 0.6];
   };
 
-  const hubShare = 0.16;
-  const nodeShare = 0.34;
-  const edgeShare = 0.36;
-  for (let i = 0; i < count; i += 1) {
-    const f = i / count;
-    if (f < hubShare) {
-      const p = shell(0.22);
-      a.set(p, i * 3);
-      tint[i] = 1;
-    } else if (f < hubShare + nodeShare) {
-      const n = NODES[i % NODES.length]!;
-      const p = shell(0.085);
-      a.set([n.x + (p[0] ?? 0), n.y + (p[1] ?? 0), p[2] ?? 0], i * 3);
-      tint[i] = TINT[n.tint];
-    } else if (f < hubShare + nodeShare + edgeShare) {
-      const [from, to] = EDGES[i % EDGES.length]!;
-      const [ax, ay] = pos(from);
-      const [bx, by] = pos(to);
-      const jitter = () => (Math.random() - 0.5) * 0.025;
-      a.set([(ax ?? 0) + jitter(), (ay ?? 0) + jitter(), 0], i * 3);
-      b.set([(bx ?? 0) + jitter(), (by ?? 0) + jitter(), 0], i * 3);
-      t[i] = Math.random();
-      kind[i] = 1;
-      tint[i] = to === 'hub' ? tintOf(from) : tintOf(to);
-    } else {
-      a.set([Math.random() * Math.PI * 2, RING.radius + (Math.random() - 0.5) * 0.03, 0], i * 3);
-      kind[i] = 2;
-      tint[i] = Math.random() < 0.12 ? 2 : 0;
-    }
+  // Shares of the points: branch hubs, parts (by size), flowing branches, dust.
+  const hubs = Math.floor(count * 0.1);
+  const parts = Math.floor(count * 0.42);
+  const flows = Math.floor(count * 0.3);
+  const weights = PARTS.map((p) => 30 + Math.sqrt(p.files) * 12);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const sizes = weights.map((w) => Math.floor((w / total) * parts));
+  let i = 0;
+
+  for (; i < hubs; i += 1) {
+    const br = BRANCHES[i % BRANCHES.length]!;
+    const [dx, dy, dz] = ball(br.key === 'root' ? 0.13 : 0.09);
+    a.set([br.x + dx, br.y + dy, dz], i * 3);
+    b.set([br.x, br.y, 0], i * 3);
+    tint[i] = tintOf(br.key);
   }
-  return { a, b, t, kind, tint };
+  PARTS.forEach((p, index) => {
+    const radius = 0.05 + Math.sqrt(p.files) * 0.009;
+    const n = sizes[index] ?? 0;
+    for (let k = 0; k < n && i < count; k += 1, i += 1) {
+      const [dx, dy, dz] = ball(radius);
+      a.set([p.x + dx, p.y + dy, dz], i * 3);
+      b.set([p.x, p.y, 0], i * 3);
+      tint[i] = GROUP_TINT[p.group];
+      node[i] = index;
+      // Wheel: 65% on the rim, the rest along the spokes (one per sub-folder).
+      if (Math.random() < 0.65) {
+        wheel.set([Math.random() * Math.PI * 2, 0.27 + Math.random() * 0.05], i * 2);
+      } else {
+        const spoke = Math.floor(Math.random() * p.inside.length);
+        wheel.set([(spoke / p.inside.length) * Math.PI * 2, 0.04 + Math.random() * 0.23], i * 2);
+      }
+    }
+  });
+  const flowEnd = i + flows;
+  for (; i < flowEnd && i < count; i += 1) {
+    const [from, to] = EDGES[i % EDGES.length]!;
+    const [ax, ay] = where(from);
+    const [bx, by] = where(to);
+    const jitter = () => (Math.random() - 0.5) * 0.02;
+    a.set([ax + jitter(), ay + jitter(), 0], i * 3);
+    b.set([bx + jitter(), by + jitter(), 0], i * 3);
+    t[i] = Math.random();
+    kind[i] = 1;
+    tint[i] = tintOf(to);
+  }
+  for (; i < count; i += 1) {
+    a.set([Math.random() * Math.PI * 2, 0.4 + Math.sqrt(Math.random()) * 0.95, 0], i * 3);
+    kind[i] = 2;
+    tint[i] = 0;
+  }
+  return { a, b, t, kind, tint, node, wheel };
 }

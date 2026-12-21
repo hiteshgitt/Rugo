@@ -14,8 +14,11 @@ export interface SceneState {
   fade: number;
   /** 0..1: the orb bursting apart after a tap. */
   burst: number;
-  /** 0..1: the burst particles settling into the "how Rugo works" structure. */
+  /** 0..1: the burst particles settling into the project structure. */
   form: number;
+  /** Index (in PARTS) of the part being hovered, and how far its wheel is open (0..1). */
+  hover: number;
+  hoverAmt: number;
   /** The element the orb sits on. */
   anchor: Element | null;
   /** Pointer position, -1..1. */
@@ -33,6 +36,8 @@ uniform float uTime;
 uniform float uMorph;
 uniform float uBurst;
 uniform float uForm;
+uniform float uHover;
+uniform float uHoverAmt;
 uniform float uScale;
 uniform float uPx;
 uniform vec3 uOrb;
@@ -44,6 +49,8 @@ attribute vec3 aSB;
 attribute float aST;
 attribute float aSKind;
 attribute float aSTint;
+attribute float aNode;
+attribute vec2 aSW;
 varying float vRnd;
 varying float vAlpha;
 varying float vTint;
@@ -63,20 +70,27 @@ void main() {
   p = rotX(uTilt.y * 0.45 + 0.3) * rotY(uTime * 0.12 + uTilt.x * 0.6) * p;
   vec3 orb = uOrb + p * uScale;
 
-  // Structure: still nodes, particles flowing along each connection, and the privacy ring turning slowly.
+  // Project structure: clusters (one per part), particles flowing down each branch, faint dust drifting round.
+  // The hovered part opens into a turning wheel (rim + one spoke per sub-folder); the rest dims.
   vec3 s;
   float flow = 1.0;
+  float isHovered = aNode >= 0.0 && abs(aNode - uHover) < 0.5 ? 1.0 : 0.0;
   if (aSKind < 0.5) {
     s = aSA + vec3(0.0, 0.0, sin(uTime * 0.8 + aRnd * 30.0) * 0.02);
+    float ang = aSW.x + uTime * 0.6;
+    vec3 wheel = aSB + vec3(cos(ang), sin(ang), 0.0) * aSW.y;
+    s = mix(s, wheel, isHovered * uHoverAmt);
   } else if (aSKind < 1.5) {
     float ph = fract(aST + uTime * 0.22);
     s = mix(aSA, aSB, ph);
     flow = 0.35 + 0.65 * sin(ph * 3.14159);
   } else {
-    float ang = aSA.x + uTime * 0.07;
-    s = vec3(cos(ang), sin(ang), 0.0) * aSA.y;
-    flow = 0.55;
+    float ang = aSA.x + uTime * 0.03;
+    s = vec3(cos(ang), sin(ang) * 0.85, 0.0) * aSA.y;
+    flow = 0.3;
   }
+  flow *= 1.0 - (1.0 - isHovered) * uHoverAmt * 0.6;
+  flow *= 1.0 + isHovered * uHoverAmt * 0.6;
   s = rotX(uTilt.y * 0.18) * rotY(uTilt.x * 0.25) * s;
   float fm = smoothstep(aRnd * 0.35, aRnd * 0.35 + 0.65, uForm);
   orb = mix(orb, uOrb + s * uScale, fm);
@@ -231,6 +245,8 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
   points.setAttribute('aST', new THREE.BufferAttribute(st.t, 1));
   points.setAttribute('aSKind', new THREE.BufferAttribute(st.kind, 1));
   points.setAttribute('aSTint', new THREE.BufferAttribute(st.tint, 1));
+  points.setAttribute('aNode', new THREE.BufferAttribute(st.node, 1));
+  points.setAttribute('aSW', new THREE.BufferAttribute(st.wheel, 2));
   const tilt = new THREE.Vector2();
   const orbPos = new THREE.Vector3();
   const pointsMat = keep(
@@ -242,6 +258,8 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
         uMorph: { value: 0 },
         uBurst: { value: 0 },
         uForm: { value: 0 },
+        uHover: { value: -1 },
+        uHoverAmt: { value: 0 },
         uScale: { value: 1 },
         uPx: { value: 20 },
         uOrb: { value: orbPos },
@@ -418,6 +436,8 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     const burst = state.burst * handOver;
     u.uBurst!.value = burst;
     u.uForm!.value = state.form * handOver;
+    u.uHover!.value = state.hover;
+    u.uHoverAmt!.value = state.hoverAmt;
     u.uScale!.value = anchorScale;
     u.uFade!.value = state.fade;
     linksMat.uniforms.uAlpha!.value = Math.max(0, (m - 0.55) / 0.45) * 0.16 * state.fade;
@@ -425,7 +445,8 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     streakUniforms.uAlpha.value = (0.35 + 0.45 * (1 - m)) * state.fade * streakFloor;
     glow.position.set(orbPos.x, orbPos.y, -0.5);
     glow.scale.setScalar(anchorScale * 4.2);
-    glowMat.uniforms.uAlpha!.value = 0.55 * (1 - m) * state.fade * (1 + burst * 0.8);
+    glowMat.uniforms.uAlpha!.value =
+      0.55 * (1 - m) * state.fade * (1 + burst * 0.8) * (1 - 0.65 * state.form * handOver);
 
     renderer.render(scene, camera);
   };
