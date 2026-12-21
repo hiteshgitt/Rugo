@@ -9,7 +9,10 @@ const NAV = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-night/60 px-gutter backdrop-blur-lg">
+    <header
+      data-site-header
+      className="sticky top-0 z-40 w-full border-b border-white/10 bg-night/60 px-gutter backdrop-blur-lg"
+    >
       <div className="flex h-16 items-center justify-between gap-6 lg:h-20">
         <Link href="/" aria-label="Rugo home" className="rounded-md">
           <RugoLogo />
@@ -22,6 +25,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <Link
+          data-magnetic
           href="/#pilot"
           className="rounded-full bg-white px-4 py-2 text-sm font-medium text-night transition hover:bg-periwinkle"
         >
@@ -34,7 +38,7 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="w-full border-t border-white/10 bg-night px-gutter py-12">
+    <footer className="relative z-10 w-full border-t border-white/10 bg-night px-gutter py-12">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex flex-col gap-3">
           <RugoLogo />

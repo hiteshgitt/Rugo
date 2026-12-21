@@ -29,33 +29,17 @@
   --spacing-panel: clamp(1.25rem, 2.6042vw, 3.125rem);
   --text-hero: clamp(2.5rem, 4.1667vw, 5rem);
   --text-hero--line-height: 1.05;
+  --text-mega: clamp(3rem, 6.25vw, 7.5rem);
+  --text-mega--line-height: 1;
   --text-display: clamp(1.875rem, 2.5vw, 3rem);
   --text-display--line-height: 1.12;
   --text-lead: clamp(1.0625rem, 1.0417vw, 1.25rem);
   --text-lead--line-height: 1.6;
 
-  --animate-streak: streak 7s linear infinite;
   --animate-beam: beam 2.8s ease-in-out infinite;
   --animate-wave: wave 1.1s ease-in-out infinite;
   --animate-caret: caret 1s steps(1) infinite;
-  --animate-float: float 6s ease-in-out infinite;
 
-  @keyframes streak {
-    0% {
-      transform: translateY(-12rem);
-      opacity: 0;
-    }
-    15% {
-      opacity: 1;
-    }
-    85% {
-      opacity: 0.8;
-    }
-    100% {
-      transform: translateY(28rem);
-      opacity: 0;
-    }
-  }
   @keyframes beam {
     0%,
     100% {
@@ -77,15 +61,6 @@
   @keyframes caret {
     50% {
       opacity: 0;
-    }
-  }
-  @keyframes float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-0.5rem);
     }
   }
 }
@@ -138,4 +113,20 @@ body {
   .eyebrow {
     @apply text-xs font-medium tracking-[0.18em] text-periwinkle uppercase;
   }
+}
+
+/* Public site: while "What Rugo does" scrolls sideways (desktop, motion allowed), the cards sit in one row. */
+[data-hscroll='on'] [data-hscroll-track] {
+  display: flex;
+  width: max-content;
+  overflow: visible;
+}
+[data-hscroll='on'] [data-hscroll-track] > * {
+  width: 30rem;
+  flex: none;
+}
+
+/* Card glare that follows the pointer (set by the tilt effect). */
+.tilt-glare {
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.14), transparent 55%);
 }

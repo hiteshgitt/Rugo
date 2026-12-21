@@ -1,0 +1,388 @@
+'use client';
+
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { HeroOrb } from './hero-orb';
+import { useMotionPaused } from './motion';
+import type { SceneState } from './scene';
+
+gsap.registerPlugin(ScrollTrigger, useGSAP);
+
+/** null while starting, then whether the WebGL backdrop is running. */
+const WebGL = createContext<{ on: boolean | null; set: (on: boolean) => void }>({ on: null, set: () => undefined });
+
+export function ExperienceProvider({ children }: { children: ReactNode }) {
+  const [on, set] = useState<boolean | null>(null);
+  return <WebGL.Provider value={{ on, set }}>{children}</WebGL.Provider>;
+}
+
+/**
+ * Where Rugo's orb sits. The WebGL orb is drawn over this box; without WebGL the 2D orb is drawn inside it.
+ */
+export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className?: string }) {
+  const { on } = useContext(WebGL);
+  return (
+    <div data-orb-slot={name} aria-hidden="true" className={className}>
+      {on === false ? <HeroOrb /> : null}
+    </div>
+  );
+}
+
+const DESKTOP = '(min-width: 64rem)';
+const MOTION = '(prefers-reduced-motion: no-preference)';
+
+/**
+ * The public site's motion: the WebGL backdrop, Lenis smooth scrolling and the GSAP choreography. Reduced motion
+ * keeps the page still (no smoothing, reveals, pinning or morphing); the pause button stops every loop.
+ */
+export function Experience() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const progress = useRef<HTMLSpanElement>(null);
+  const cursor = useRef<HTMLDivElement>(null);
+  const paused = useMotionPaused();
+  const { set: setWebgl } = useContext(WebGL);
+  const loops = useRef<gsap.core.Animation[]>([]);
+  // Shared with the render loop; mutated from effects and scroll callbacks, never rendered.
+  const sceneState = useRef<SceneState>({
+    morph: 0,
+    fade: 1,
+    anchor: null,
+    px: 0,
+    py: 0,
+    paused: false,
+    reduced: true,
+  });
+
+  // WebGL backdrop.
+  useEffect(() => {
+    const el = canvas.current;
+    const state = sceneState.current;
+    if (!el) return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onQuery = () => {
+      state.reduced = query.matches;
+    };
+    onQuery();
+    query.addEventListener('change', onQuery);
+    state.anchor = document.querySelector('[data-orb-slot="hero"]');
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void startSafely(el, state).then((s) => {
+      if (cancelled) s?.();
+      else {
+        stop = s;
+        setWebgl(s !== null);
+      }
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+      query.removeEventListener('change', onQuery);
+    };
+  }, [setWebgl]);
+
+  // Pause: stop the scene's clock and every looping tween (WCAG 2.2.2).
+  useEffect(() => {
+    sceneState.current.paused = paused;
+    for (const loop of loops.current) {
+      if (paused) loop.pause();
+      else loop.resume();
+    }
+  }, [paused]);
+
+  useGSAP(() => {
+    const state = sceneState.current;
+    const heroSlot = document.querySelector('[data-orb-slot="hero"]');
+    const pilotSlot = document.querySelector('[data-orb-slot="pilot"]');
+    const mm = gsap.matchMedia();
+
+    mm.add({ motion: MOTION, desktop: DESKTOP }, (ctx) => {
+      const { motion, desktop } = ctx.conditions as { motion: boolean; desktop: boolean };
+      if (!motion) {
+        state.morph = 0;
+        state.fade = 1;
+        state.anchor = heroSlot;
+        return;
+      }
+      const cleanups: (() => void)[] = [];
+
+      // Smooth scrolling, driven by GSAP's clock so ScrollTrigger stays in step.
+      const lenis = new Lenis({ lerp: 0.09, anchors: { offset: -80 } });
+      lenis.on('scroll', ScrollTrigger.update);
+      const tick = (time: number) => lenis.raf(time * 1000);
+      gsap.ticker.add(tick);
+      gsap.ticker.lagSmoothing(0);
+      cleanups.push(() => {
+        gsap.ticker.remove(tick);
+        lenis.destroy();
+      });
+
+      // Scene: orb in the hero → network through How it works → dimmer behind content → orb again at the pilot.
+      let into = 0;
+      let out = 0;
+      let dim = 0;
+      const sync = () => {
+        state.morph = Math.max(0, into - out);
+        state.anchor = out > 0 ? pilotSlot : heroSlot;
+        state.fade = 1 - 0.55 * dim * (1 - out);
+      };
+      ScrollTrigger.create({
+        trigger: '#how',
+        start: 'top bottom',
+        end: 'top 15%',
+        scrub: true,
+        onUpdate: (s) => {
+          into = s.progress;
+          sync();
+        },
+      });
+      ScrollTrigger.create({
+        trigger: '#features',
+        start: 'top bottom',
+        end: 'top top',
+        scrub: true,
+        onUpdate: (s) => {
+          dim = s.progress;
+          sync();
+        },
+      });
+      ScrollTrigger.create({
+        trigger: '#pilot',
+        start: 'top bottom',
+        end: 'center center',
+        scrub: true,
+        onUpdate: (s) => {
+          out = s.progress;
+          sync();
+        },
+      });
+
+      // Hero entrance.
+      const intro = gsap.timeline({ defaults: { ease: 'expo.out' } });
+      intro
+        .from('[data-hero-word]', { yPercent: 115, rotate: 4, duration: 1.4, stagger: 0.09 }, 0.15)
+        .from('[data-hero-fade]', { y: 28, autoAlpha: 0, duration: 1.2, stagger: 0.1 }, 0.55);
+
+      // Reveals as sections come in.
+      gsap.set('[data-reveal]', { y: 56, autoAlpha: 0 });
+      ScrollTrigger.batch('[data-reveal]', {
+        start: 'top 88%',
+        once: true,
+        onEnter: (els) =>
+          gsap.to(els, { y: 0, autoAlpha: 1, duration: 1.2, ease: 'expo.out', stagger: 0.09, overwrite: true }),
+      });
+
+      // How it works: the line fills as you read; each step lights up; pictures tip into place.
+      gsap.fromTo(
+        '[data-steps-line]',
+        { scaleY: 0 },
+        {
+          scaleY: 1,
+          ease: 'none',
+          scrollTrigger: { trigger: '[data-steps]', start: 'top 60%', end: 'bottom 60%', scrub: true },
+        },
+      );
+      for (const step of gsap.utils.toArray<HTMLElement>('[data-step]')) {
+        const dot = step.querySelector('[data-step-dot]');
+        const visual = step.querySelector('[data-step-visual]');
+        if (dot)
+          gsap.fromTo(
+            dot,
+            { scale: 0.4, autoAlpha: 0.35 },
+            {
+              scale: 1,
+              autoAlpha: 1,
+              duration: 0.6,
+              ease: 'back.out(3)',
+              scrollTrigger: { trigger: step, start: 'top 60%', toggleActions: 'play none none reverse' },
+            },
+          );
+        if (visual)
+          gsap.fromTo(
+            visual,
+            { rotationX: 22, y: 90, autoAlpha: 0, transformPerspective: 1200 },
+            {
+              rotationX: 0,
+              y: 0,
+              autoAlpha: 1,
+              ease: 'power2.out',
+              scrollTrigger: { trigger: step, start: 'top 85%', end: 'top 35%', scrub: 0.6 },
+            },
+          );
+      }
+
+      // Example requests run past; faster while you scroll.
+      const marquee = gsap.to('[data-marquee-track]', { xPercent: -50, repeat: -1, duration: 45, ease: 'none' });
+      loops.current.push(marquee);
+      ScrollTrigger.create({
+        onUpdate: (s) => {
+          if (marquee.paused()) return;
+          const boost = 1 + Math.min(Math.abs(s.getVelocity()) / 350, 5);
+          gsap.to(marquee, { timeScale: boost * (s.direction === -1 ? -1 : 1), duration: 0.2, overwrite: true });
+          gsap.to(marquee, { timeScale: 1, duration: 1.2, delay: 0.25, ease: 'power2.out' });
+        },
+      });
+
+      // Scroll cue.
+      const cue = gsap.fromTo(
+        '[data-scroll-cue]',
+        { scaleY: 0, transformOrigin: 'top' },
+        { scaleY: 1, duration: 1.4, ease: 'power2.inOut', repeat: -1, yoyo: true },
+      );
+      loops.current.push(cue);
+      if (state.paused) for (const loop of loops.current) loop.pause();
+
+      // Reading progress, and a header that steps aside while you read down.
+      if (progress.current)
+        gsap.fromTo(
+          progress.current,
+          { scaleX: 0 },
+          { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } },
+        );
+      const header = document.querySelector('[data-site-header]');
+      if (header) {
+        const show = gsap.quickTo(header, 'yPercent', { duration: 0.45, ease: 'power3.out' });
+        ScrollTrigger.create({
+          start: 'top -120',
+          end: 'max',
+          onUpdate: (s) => {
+            // Never hide it while it holds keyboard focus.
+            show(s.direction === 1 && !header.matches(':focus-within') ? -100 : 0);
+          },
+          onLeaveBack: () => {
+            show(0);
+          },
+        });
+        const onFocus = () => {
+          show(0);
+        };
+        header.addEventListener('focusin', onFocus);
+        cleanups.push(() => header.removeEventListener('focusin', onFocus));
+      }
+
+      if (desktop) {
+        // What Rugo does: the cards slide sideways while the section holds still.
+        const section = document.querySelector<HTMLElement>('[data-hscroll]');
+        const track = section?.querySelector<HTMLElement>('[data-hscroll-track]');
+        if (section && track) {
+          section.dataset.hscroll = 'on';
+          const distance = () => Math.max(0, track.scrollWidth - (track.parentElement?.clientWidth ?? 0));
+          gsap.to(track, {
+            x: () => -distance(),
+            ease: 'none',
+            scrollTrigger: {
+              trigger: section,
+              pin: true,
+              start: 'top top',
+              end: () => `+=${distance()}`,
+              scrub: 0.8,
+              invalidateOnRefresh: true,
+            },
+          });
+          cleanups.push(() => {
+            section.dataset.hscroll = '';
+          });
+        }
+
+        const fine = window.matchMedia('(pointer: fine)').matches;
+        if (fine) {
+          // Pointer: tilts the orb, follows with a soft glow, pulls buttons, tips cards.
+          const glowX = cursor.current ? gsap.quickTo(cursor.current, 'x', { duration: 0.8, ease: 'power3' }) : null;
+          const glowY = cursor.current ? gsap.quickTo(cursor.current, 'y', { duration: 0.8, ease: 'power3' }) : null;
+          if (cursor.current) gsap.to(cursor.current, { autoAlpha: 1, duration: 1 });
+          const onMove = (e: PointerEvent) => {
+            state.px = (e.clientX / window.innerWidth) * 2 - 1;
+            state.py = -((e.clientY / window.innerHeight) * 2 - 1);
+            glowX?.(e.clientX);
+            glowY?.(e.clientY);
+          };
+          window.addEventListener('pointermove', onMove);
+          cleanups.push(() => window.removeEventListener('pointermove', onMove));
+
+          for (const el of gsap.utils.toArray<HTMLElement>('[data-magnetic]')) {
+            const x = gsap.quickTo(el, 'x', { duration: 0.5, ease: 'power3' });
+            const y = gsap.quickTo(el, 'y', { duration: 0.5, ease: 'power3' });
+            const move = (e: PointerEvent) => {
+              const r = el.getBoundingClientRect();
+              x((e.clientX - r.left - r.width / 2) * 0.3);
+              y((e.clientY - r.top - r.height / 2) * 0.4);
+            };
+            const leave = () => {
+              x(0);
+              y(0);
+            };
+            el.addEventListener('pointermove', move);
+            el.addEventListener('pointerleave', leave);
+            cleanups.push(() => {
+              el.removeEventListener('pointermove', move);
+              el.removeEventListener('pointerleave', leave);
+            });
+          }
+
+          for (const el of gsap.utils.toArray<HTMLElement>('[data-tilt]')) {
+            gsap.set(el, { transformPerspective: 900 });
+            const rx = gsap.quickTo(el, 'rotationX', { duration: 0.6, ease: 'power3' });
+            const ry = gsap.quickTo(el, 'rotationY', { duration: 0.6, ease: 'power3' });
+            const move = (e: PointerEvent) => {
+              const r = el.getBoundingClientRect();
+              const fx = (e.clientX - r.left) / r.width;
+              const fy = (e.clientY - r.top) / r.height;
+              rx((0.5 - fy) * 10);
+              ry((fx - 0.5) * 12);
+              el.style.setProperty('--mx', `${fx * 100}%`);
+              el.style.setProperty('--my', `${fy * 100}%`);
+            };
+            const leave = () => {
+              rx(0);
+              ry(0);
+            };
+            el.addEventListener('pointermove', move);
+            el.addEventListener('pointerleave', leave);
+            cleanups.push(() => {
+              el.removeEventListener('pointermove', move);
+              el.removeEventListener('pointerleave', leave);
+            });
+          }
+        }
+      }
+
+      return () => {
+        for (const c of cleanups) c();
+        loops.current = [];
+        state.morph = 0;
+        state.fade = 1;
+        state.anchor = heroSlot;
+      };
+    });
+    return () => mm.revert();
+  });
+
+  return (
+    <>
+      <canvas ref={canvas} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[5] h-dvh w-full" />
+      <div
+        ref={cursor}
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 z-[6] size-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(138,150,255,0.16),transparent_65%)] opacity-0 mix-blend-screen"
+      />
+      <span
+        ref={progress}
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 z-50 h-0.5 w-full origin-left scale-x-0 bg-gradient-to-r from-periwinkle via-white to-ember"
+      />
+    </>
+  );
+}
+
+/** Loads the scene; any failure (no WebGL, old browser) leaves the page with its 2D orb. */
+async function startSafely(canvas: HTMLCanvasElement, state: SceneState) {
+  try {
+    const { startScene } = await import('./scene');
+    return await startScene(canvas, state);
+  } catch {
+    return null;
+  }
+}
