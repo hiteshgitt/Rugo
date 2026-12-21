@@ -24,7 +24,7 @@ async function submitPassword(page: Page, value: string) {
 
 test('home page is honest about availability and sets security headers', async ({ page }) => {
   const response = await page.goto('/');
-  await expect(page.getByText('not taking requests yet')).toBeVisible();
+  await expect(page.getByText(/not taking requests from the public yet/)).toBeVisible();
   expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(response?.headers()['content-security-policy']).not.toMatch(/script-src[^;]*unsafe-inline/);
   expect(response?.headers()['x-powered-by']).toBeUndefined();

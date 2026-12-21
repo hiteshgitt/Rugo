@@ -6,7 +6,16 @@ import { useEffect, useRef } from 'react';
  * Rugo's orb for the web: soft blurred gradient blobs that morph slowly and swell with the voice level.
  * `level()` is read every frame, so the orb follows speech without re-rendering React.
  */
-export function OrbCanvas({ size = 260, level }: { size?: number; level: () => number }) {
+export function OrbCanvas({
+  size = 260,
+  level,
+  paused = false,
+}: {
+  size?: number;
+  level: () => number;
+  /** Draws one still frame (the public site's pause control). */
+  paused?: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -111,10 +120,10 @@ export function OrbCanvas({ size = 260, level }: { size?: number; level: () => n
       ctx.ellipse(c - size * 0.1, c - size * 0.13, size * 0.08, size * 0.05, -0.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.filter = 'none';
-      frame = requestAnimationFrame(draw);
+      if (!paused) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [size, level]);
+  }, [size, level, paused]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
