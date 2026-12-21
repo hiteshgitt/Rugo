@@ -23,11 +23,14 @@ function Section({ id, className, children }: { id?: string; className?: string;
   );
 }
 
-/** Words that rise into place, each masked by its own box. */
+/**
+ * Words that rise into place, each masked by its own box. The word carries the room for descenders (g, y) in its own
+ * padding, so neither the mask nor a gradient fill (bg-clip-text paints only inside the box) cuts them off.
+ */
 function RisingWords({ text, className }: { text: string; className?: string }) {
   return text.split(' ').map((word, i) => (
-    <span key={i} className="inline-block overflow-hidden pb-[0.12em] align-bottom">
-      <span data-hero-word className={cn('inline-block origin-bottom-left', className)}>
+    <span key={i} className="inline-block overflow-hidden align-bottom">
+      <span data-hero-word className={cn('inline-block origin-bottom-left pb-[0.24em]', className)}>
         {word}
         {'\u00a0'}
       </span>
@@ -141,7 +144,7 @@ export default function HomePage() {
             <p data-hero-fade className="eyebrow">
               Voice-first help for everyday life in India
             </p>
-            <h1 className="text-mega font-semibold tracking-[-0.02em]">
+            <h1 className="text-mega leading-[0.86] font-semibold tracking-[-0.02em]">
               <RisingWords text="Just ask" />
               <br />
               <RisingWords
@@ -203,7 +206,13 @@ export default function HomePage() {
           <span
             data-steps-line
             aria-hidden="true"
-            className="absolute inset-y-0 left-0 w-px origin-top bg-gradient-to-b from-white via-periwinkle to-ember"
+            className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 origin-top bg-gradient-to-b from-white via-periwinkle to-ember shadow-[0_0_0.75rem_rgba(138,150,255,0.8)]"
+          />
+          {/* The line's glowing tip: it follows your reading position (motion only). */}
+          <span
+            data-steps-head
+            aria-hidden="true"
+            className="absolute top-0 left-0 hidden size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_1rem_0.375rem_rgba(255,255,255,0.85)]"
           />
           <Step
             index="01"

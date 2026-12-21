@@ -10,6 +10,8 @@ export interface SceneState {
   morph: number;
   /** Overall brightness, lowered behind dense content. */
   fade: number;
+  /** 0..1: the orb bursting apart after a tap. */
+  burst: number;
   /** The element the orb sits on. */
   anchor: Element | null;
   /** Pointer position, -1..1. */
@@ -25,6 +27,7 @@ const DISTANCE = 10;
 const POINTS_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uMorph;
+uniform float uBurst;
 uniform float uScale;
 uniform float uPx;
 uniform vec3 uOrb;
@@ -41,6 +44,10 @@ void main() {
   vec3 p = position;
   float w = sin(p.x * 3.1 + uTime * 0.9) * cos(p.y * 2.7 - uTime * 0.7) * sin(p.z * 2.3 + uTime * 0.5);
   p *= 1.0 + 0.16 * w;
+  // Burst: each point flies out along its own direction, with a twist, then springs back.
+  float b = uBurst * (0.8 + aRnd * 2.6);
+  p += normalize(p + 0.0001) * b;
+  p = rotY(uBurst * (aRnd - 0.5) * 2.4) * p;
   p = rotX(uTilt.y * 0.45 + 0.3) * rotY(uTime * 0.12 + uTilt.x * 0.6) * p;
   vec3 orb = uOrb + p * uScale;
 
@@ -53,7 +60,8 @@ void main() {
   gl_Position = projectionMatrix * mv;
   gl_PointSize = mix(1.5, 2.6, fract(aRnd * 13.7)) * uPx / -mv.z;
   vRnd = aRnd;
-  vAlpha = mix(1.0, 0.5 + 0.5 * sin(uTime * 1.4 + aRnd * 40.0), m);
+  vAlpha = mix(1.0, 0.5 + 0.5 * sin(uTime * 1.4 + aRnd * 40.0), m) * (1.0 + uBurst * 0.8);
+  gl_PointSize *= 1.0 + uBurst * 0.9;
 }`;
 
 const POINTS_FRAGMENT = /* glsl */ `
@@ -189,6 +197,7 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
       uniforms: {
         uTime: { value: 0 },
         uMorph: { value: 0 },
+        uBurst: { value: 0 },
         uScale: { value: 1 },
         uPx: { value: 20 },
         uOrb: { value: orbPos },
@@ -360,6 +369,7 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     const u = pointsMat.uniforms;
     u.uTime!.value = time;
     u.uMorph!.value = m;
+    u.uBurst!.value = state.burst;
     u.uScale!.value = anchorScale;
     u.uFade!.value = state.fade;
     linksMat.uniforms.uAlpha!.value = Math.max(0, (m - 0.55) / 0.45) * 0.16 * state.fade;
@@ -367,7 +377,7 @@ export async function startScene(canvas: HTMLCanvasElement, state: SceneState): 
     streakUniforms.uAlpha.value = (0.35 + 0.45 * (1 - m)) * state.fade * streakFloor;
     glow.position.set(orbPos.x, orbPos.y, -0.5);
     glow.scale.setScalar(anchorScale * 4.2);
-    glowMat.uniforms.uAlpha!.value = 0.55 * (1 - m) * state.fade;
+    glowMat.uniforms.uAlpha!.value = 0.55 * (1 - m) * state.fade * (1 + state.burst * 0.8);
 
     renderer.render(scene, camera);
   };
