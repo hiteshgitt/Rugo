@@ -51,6 +51,8 @@ export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className
 const BURST_EVENT = 'rugo:orb-burst';
 
 const DESKTOP = '(min-width: 64rem)';
+/** Scroll morph at which the network has fully replaced a scattered orb (the scene fades the scatter out by then). */
+const MORPH_TAKES_OVER = 0.85;
 const MOTION = '(prefers-reduced-motion: no-preference)';
 
 /**
@@ -76,15 +78,22 @@ export function Experience() {
     reduced: true,
   });
 
-  // Tap the orb: it bursts into a cloud of light and springs back (a small pulse with reduced motion).
+  // Tap the orb: it bursts into a cloud of light and stays scattered; a second tap gathers it back. Scrolling on
+  // carries the scattered points into the network, and the orb is whole again when you come back (see sync below).
+  // Reduced motion: a small pulse that settles at once.
   useEffect(() => {
     const state = sceneState.current;
     const onBurst = () => {
-      const big = !state.reduced;
-      gsap
-        .timeline()
-        .to(state, { burst: big ? 1 : 0.15, duration: big ? 0.45 : 0.2, ease: 'expo.out', overwrite: true })
-        .to(state, { burst: 0, duration: big ? 2.2 : 0.4, ease: big ? 'elastic.out(1, 0.45)' : 'power2.out' });
+      if (state.reduced) {
+        gsap
+          .timeline()
+          .to(state, { burst: 0.15, duration: 0.2, ease: 'expo.out', overwrite: true })
+          .to(state, { burst: 0, duration: 0.4, ease: 'power2.out' });
+      } else if (state.burst > 0.5) {
+        gsap.to(state, { burst: 0, duration: 2.2, ease: 'elastic.out(1, 0.45)', overwrite: true });
+      } else {
+        gsap.to(state, { burst: 1, duration: 0.6, ease: 'expo.out', overwrite: true });
+      }
     };
     window.addEventListener(BURST_EVENT, onBurst);
     return () => window.removeEventListener(BURST_EVENT, onBurst);
@@ -160,6 +169,11 @@ export function Experience() {
       let dim = 0;
       const sync = () => {
         state.morph = Math.max(0, into - out);
+        // Once the network has formed, the scattered orb is spent: coming back shows the whole orb again.
+        if (state.morph >= MORPH_TAKES_OVER && state.burst > 0) {
+          gsap.killTweensOf(state, 'burst');
+          state.burst = 0;
+        }
         state.anchor = out > 0 ? pilotSlot : heroSlot;
         state.fade = 1 - 0.55 * dim * (1 - out);
       };
