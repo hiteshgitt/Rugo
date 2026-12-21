@@ -1,0 +1,16 @@
+/*
+ * Public site: proportional desktop scaling (frontend rule file). The design is drawn at 1920px wide.
+ * 1024–1199px holds the 1200px scale; from 1200px up the page is an exact scaled copy of 1920, so rem sizes
+ * (all public markup uses rem) stay in proportion at 1280, 2560 and 3840. Staff and app pages are untouched:
+ * only pages with data-site="marketing" match.
+ */
+@media screen and (min-width: 64rem) and (max-width: 74.9988rem) {
+  html:has([data-site='marketing']) {
+    font-size: 10px;
+  }
+}
+@media screen and (min-width: 75rem) {
+  html:has([data-site='marketing']) {
+    font-size: calc(16 / 1920 * 100vw);
+  }
+}
