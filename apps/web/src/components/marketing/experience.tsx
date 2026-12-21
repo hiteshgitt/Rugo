@@ -7,7 +7,7 @@ import Lenis from 'lenis';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { HeroOrb } from './hero-orb';
-import { HUB, NODES, RING } from './structure';
+import { BRANCHES, PARTS } from './structure';
 import { useMotionPaused } from './motion';
 import type { SceneState } from './scene';
 
@@ -21,48 +21,95 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   return <WebGL.Provider value={{ on, set }}>{children}</WebGL.Provider>;
 }
 
-/** Label placement around a node: centred above it on phones; beside or above it on desktop. */
-const LABEL_SIDE = {
-  left: 'lg:-translate-x-[calc(100%_+_1rem)] lg:-translate-y-1/2 lg:text-right',
-  right: 'lg:translate-x-4 lg:-translate-y-1/2',
-  top: 'lg:-translate-x-1/2 lg:-translate-y-[calc(100%_+_1rem)]',
-} as const;
+const nf = new Intl.NumberFormat('en-IN');
 
-/** The structure's labels, laid over the particles (hidden until the structure forms). */
-function StructureLabels({ name }: { name: string }) {
-  // Each label is two boxes: the outer one is placed (CSS translate), the inner one is animated by GSAP, which would
-  // otherwise replace the CSS translate with its own transform.
+/**
+ * The project structure's labels and controls, laid over the particles (hidden until the structure forms).
+ * Branch names are plain labels; each part is a button: hover, focus or tap opens its wheel in the scene and its card.
+ * Each label is two boxes: the outer one is placed (CSS translate), the inner one is animated by GSAP, which would
+ * otherwise replace the CSS translate with its own transform.
+ */
+function ProjectLabels({ name, open }: { name: string; open: boolean }) {
+  const [active, setActive] = useState<string | null>(null);
+  const show = (key: string | null) => {
+    setActive(key);
+    const index = key ? PARTS.findIndex((p) => p.key === key) : -1;
+    window.dispatchEvent(new CustomEvent<OrbHover>(ORB_HOVER, { detail: { index } }));
+  };
+  const current = open ? PARTS.find((p) => p.key === active) : undefined;
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+    <div className="pointer-events-none absolute inset-0 z-10">
+      {BRANCHES.map((b) => (
         <span
-          data-orb-label={name}
-          className="pill-light invisible block rounded-full px-3 py-1 text-center opacity-0 lg:px-4 lg:py-1.5"
-        >
-          <span className="block text-sm font-bold tracking-[0.12em] lg:text-base">{HUB.title.toUpperCase()}</span>
-          <span className="hidden text-xs whitespace-nowrap text-deep/80 lg:block">{HUB.note}</span>
-        </span>
-      </span>
-      {NODES.map((n) => (
-        <span
-          key={n.key}
-          className={cn('absolute -translate-x-1/2 -translate-y-[calc(100%_+_0.625rem)]', n.at, LABEL_SIDE[n.side])}
+          key={b.key}
+          aria-hidden="true"
+          className={cn('absolute translate-x-[1.1rem] -translate-y-1/2 lg:translate-x-[1.6rem]', b.at)}
         >
           <span
             data-orb-label={name}
-            className="glass invisible block rounded-xl px-2.5 py-1.5 text-center opacity-0 lg:text-left"
+            className="invisible block font-mono text-xs whitespace-nowrap text-white/80 opacity-0 lg:text-sm"
           >
-            <span className="block text-xs font-semibold whitespace-nowrap lg:text-sm">{n.title}</span>
-            <span className="hidden text-xs whitespace-nowrap text-white/70 lg:block">{n.note}</span>
+            {b.label}
           </span>
         </span>
       ))}
-      <span className="absolute top-[-2%] left-1/2 hidden -translate-x-1/2 lg:block">
-        <span
-          data-orb-label={name}
-          className="invisible block text-xs tracking-[0.14em] whitespace-nowrap text-white/60 uppercase opacity-0"
+      {PARTS.map((p) => (
+        <span key={p.key} className={cn('absolute aspect-square w-[13%] -translate-x-1/2 -translate-y-1/2', p.at)}>
+          <span data-orb-label={name} className="invisible block size-full opacity-0">
+            <button
+              type="button"
+              aria-expanded={active === p.key}
+              aria-controls={`${name}-part-${p.key}`}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') show(p.key);
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') show(null);
+              }}
+              onFocus={(e) => {
+                // Keyboard focus opens it; a tap focuses too, but its click does the toggling.
+                if (e.currentTarget.matches(':focus-visible')) show(p.key);
+              }}
+              onBlur={() => show(null)}
+              onClick={() => show(active === p.key ? null : p.key)}
+              className="pointer-events-auto block size-full cursor-pointer rounded-full"
+            >
+              <span className="sr-only">
+                {p.path}: {p.files} files
+              </span>
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute top-full left-1/2 hidden -translate-x-1/2 font-mono text-xs whitespace-nowrap text-white/75 lg:block"
+            >
+              {p.name}
+            </span>
+          </span>
+        </span>
+      ))}
+      {current ? (
+        <div
+          id={`${name}-part-${current.key}`}
+          className="absolute top-[calc(100%_+_0.5rem)] left-1/2 z-20 w-[16rem] -translate-x-1/2 rounded-2xl border border-white/20 bg-night/90 p-4 text-left shadow-[0_1.25rem_3.75rem_-1rem_rgba(0,0,0,0.6)] backdrop-blur-xl lg:w-[20rem]"
         >
-          {RING.note}
+          <p className="font-mono text-sm text-periwinkle">{current.path}/</p>
+          <p className="mt-1.5 text-sm text-white/85">{current.about}</p>
+          <p className="mt-3 text-xs text-white/60">
+            {nf.format(current.files)} files · {nf.format(current.lines)} lines
+          </p>
+          <ul className="mt-2 flex flex-col gap-1 text-xs text-white/80">
+            {current.inside.map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-periwinkle" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <span aria-hidden="true" className="absolute top-[-3%] left-1/2 -translate-x-1/2 lg:hidden">
+        <span data-orb-label={name} className="invisible block text-xs whitespace-nowrap text-white/60 opacity-0">
+          Tap a cluster for details
         </span>
       </span>
     </div>
@@ -87,7 +134,6 @@ export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className
       {on === false ? <HeroOrb /> : null}
       {on ? (
         <>
-          <StructureLabels name={name} />
           <button
             type="button"
             aria-pressed={open}
@@ -97,7 +143,7 @@ export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className
             }}
             className="group absolute inset-[12%] cursor-pointer rounded-full"
           >
-            <span className="sr-only">Show how Rugo works</span>
+            <span className="sr-only">Show how Rugo is built</span>
             <span
               aria-hidden="true"
               className={cn(
@@ -108,6 +154,7 @@ export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className
               {open ? 'Tap to gather' : 'Tap the orb'}
             </span>
           </button>
+          <ProjectLabels name={name} open={open} />
         </>
       ) : null}
     </div>
@@ -120,6 +167,12 @@ interface OrbToggle {
 }
 /** Sent by an orb's button: open or close the structure. */
 const ORB_TOGGLE = 'rugo:orb-toggle';
+interface OrbHover {
+  /** Index into PARTS, or −1 for none. */
+  index: number;
+}
+/** Sent by a part's button: open (or close) that part's wheel. */
+const ORB_HOVER = 'rugo:orb-hover';
 /** Sent by the scroll choreography when it gathers the orb back, so the buttons reset. */
 const ORB_CLOSED = 'rugo:orb-closed';
 
@@ -145,6 +198,8 @@ export function Experience() {
     fade: 1,
     burst: 0,
     form: 0,
+    hover: -1,
+    hoverAmt: 0,
     anchor: null,
     px: 0,
     py: 0,
@@ -164,6 +219,7 @@ export function Experience() {
       if (state.reduced) {
         state.burst = 0;
         state.form = open ? 1 : 0;
+        if (!open) state.hoverAmt = 0;
         gsap.set(labels, { autoAlpha: open ? 1 : 0 });
         return;
       }
@@ -179,6 +235,7 @@ export function Experience() {
             1.2,
           );
       } else {
+        gsap.to(state, { hoverAmt: 0, duration: 0.3 });
         gsap
           .timeline()
           .to(labels, { autoAlpha: 0, duration: 0.25 })
@@ -188,6 +245,24 @@ export function Experience() {
     };
     window.addEventListener(ORB_TOGGLE, onToggle);
     return () => window.removeEventListener(ORB_TOGGLE, onToggle);
+  }, []);
+
+  // A part hovered (or tapped): its cluster opens into a wheel of its sub-folders and the rest dims.
+  useEffect(() => {
+    const state = sceneState.current;
+    const onHover = (e: Event) => {
+      const { index } = (e as CustomEvent<OrbHover>).detail;
+      gsap.killTweensOf(state, 'hoverAmt');
+      if (index >= 0) {
+        if (state.hover !== index) state.hoverAmt = 0;
+        state.hover = index;
+      }
+      const to = index >= 0 ? 1 : 0;
+      if (state.reduced) state.hoverAmt = to;
+      else gsap.to(state, { hoverAmt: to, duration: index >= 0 ? 0.7 : 0.4, ease: 'power3.out' });
+    };
+    window.addEventListener(ORB_HOVER, onHover);
+    return () => window.removeEventListener(ORB_HOVER, onHover);
   }, []);
 
   // WebGL backdrop.
@@ -273,6 +348,7 @@ export function Experience() {
           gsap.killTweensOf(state);
           state.burst = 0;
           state.form = 0;
+          state.hoverAmt = 0;
           window.dispatchEvent(new Event(ORB_CLOSED));
         }
         state.anchor = out > 0 ? pilotSlot : heroSlot;
