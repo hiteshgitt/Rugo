@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from '../../lib/cn';
 import { HeroOrb } from './hero-orb';
 import { useMotionPaused } from './motion';
 import type { SceneState } from './scene';
@@ -25,11 +26,29 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
 export function OrbSlot({ name, className }: { name: 'hero' | 'pilot'; className?: string }) {
   const { on } = useContext(WebGL);
   return (
-    <div data-orb-slot={name} aria-hidden="true" className={className}>
+    <div data-orb-slot={name} className={cn('relative', className)}>
       {on === false ? <HeroOrb /> : null}
+      {on ? (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent(BURST_EVENT))}
+          className="group absolute inset-[12%] cursor-pointer rounded-full"
+        >
+          <span className="sr-only">Play with Rugo&rsquo;s orb</span>
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-xs tracking-[0.18em] whitespace-nowrap text-white/45 uppercase transition-colors group-hover:text-white/80"
+          >
+            Tap the orb
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }
+
+/** Sent by an orb's button; the scene bursts the orb apart and lets it spring back. */
+const BURST_EVENT = 'rugo:orb-burst';
 
 const DESKTOP = '(min-width: 64rem)';
 const MOTION = '(prefers-reduced-motion: no-preference)';
@@ -49,12 +68,27 @@ export function Experience() {
   const sceneState = useRef<SceneState>({
     morph: 0,
     fade: 1,
+    burst: 0,
     anchor: null,
     px: 0,
     py: 0,
     paused: false,
     reduced: true,
   });
+
+  // Tap the orb: it bursts into a cloud of light and springs back (a small pulse with reduced motion).
+  useEffect(() => {
+    const state = sceneState.current;
+    const onBurst = () => {
+      const big = !state.reduced;
+      gsap
+        .timeline()
+        .to(state, { burst: big ? 1 : 0.15, duration: big ? 0.45 : 0.2, ease: 'expo.out', overwrite: true })
+        .to(state, { burst: 0, duration: big ? 2.2 : 0.4, ease: big ? 'elastic.out(1, 0.45)' : 'power2.out' });
+    };
+    window.addEventListener(BURST_EVENT, onBurst);
+    return () => window.removeEventListener(BURST_EVENT, onBurst);
+  }, []);
 
   // WebGL backdrop.
   useEffect(() => {
@@ -176,15 +210,23 @@ export function Experience() {
       });
 
       // How it works: the line fills as you read; each step lights up; pictures tip into place.
-      gsap.fromTo(
-        '[data-steps-line]',
-        { scaleY: 0 },
-        {
-          scaleY: 1,
-          ease: 'none',
-          scrollTrigger: { trigger: '[data-steps]', start: 'top 60%', end: 'bottom 60%', scrub: true },
-        },
-      );
+      // The line's tip sits exactly on the reading line (60% down the screen), and each dot lights up when the tip
+      // reaches it, so the line always shows where you are.
+      const steps = document.querySelector<HTMLElement>('[data-steps]');
+      const readLine = { trigger: steps, start: 'top 60%', end: 'bottom 60%', scrub: true };
+      gsap.fromTo('[data-steps-line]', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: readLine });
+      const head = document.querySelector('[data-steps-head]');
+      if (head && steps) {
+        gsap.set(head, { display: 'block' });
+        gsap.fromTo(
+          head,
+          { y: 0 },
+          { y: () => steps.offsetHeight, ease: 'none', scrollTrigger: { ...readLine, invalidateOnRefresh: true } },
+        );
+        cleanups.push(() => {
+          gsap.set(head, { clearProps: 'display' });
+        });
+      }
       for (const step of gsap.utils.toArray<HTMLElement>('[data-step]')) {
         const dot = step.querySelector('[data-step-dot]');
         const visual = step.querySelector('[data-step-visual]');
@@ -197,7 +239,7 @@ export function Experience() {
               autoAlpha: 1,
               duration: 0.6,
               ease: 'back.out(3)',
-              scrollTrigger: { trigger: step, start: 'top 60%', toggleActions: 'play none none reverse' },
+              scrollTrigger: { trigger: dot, start: 'center 60%', toggleActions: 'play none none reverse' },
             },
           );
         if (visual)
