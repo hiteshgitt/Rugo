@@ -162,6 +162,13 @@
       "when": 1797787793702,
       "tag": "0022_whatsapp_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797833423409,
+      "tag": "0023_telegram_sign_in",
+      "breakpoints": true
     }
   ]
 }

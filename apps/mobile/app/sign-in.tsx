@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { Orb } from '../src/orb';
-import { api, ApiError } from '../src/api';
+import { api, ApiError, type Channel } from '../src/api';
 import { useAuth } from '../src/auth';
 import { useI18n, type Language } from '../src/i18n';
 import {
@@ -15,15 +15,16 @@ import {
 import { Backdrop, Button, ErrorText, Field, Muted, styles } from '../src/ui';
 
 /**
- * A Rugo code (test numbers), a WhatsApp message to Rugo (every other number, free), or a Firebase code (when
- * Rugo has no WhatsApp number set up).
+ * A Rugo code (test numbers); for every other number, free: a WhatsApp message to Rugo or sharing the number
+ * with Rugo's Telegram bot (the person chooses when both are on); or a Firebase code when neither is set up.
  */
-type WhatsAppSignIn = { challengeId: string; code: string; link: string };
+type MessageSignIn = { channel: Channel; challengeId: string; code: string; link: string };
 type Step =
   | { name: 'phone' }
   | { name: 'code'; challengeId: string; hint?: string }
-  | ({ name: 'whatsapp'; opened: boolean } & WhatsAppSignIn)
-  | ({ name: 'whatsapp-notice' } & WhatsAppSignIn)
+  | { name: 'choose'; options: Channel[] }
+  | ({ name: 'message'; opened: boolean } & MessageSignIn)
+  | ({ name: 'message-notice' } & MessageSignIn)
   | { name: 'firebase-code'; confirmation: Confirmation; e164: string }
   | { name: 'notice'; challengeId: string; code: string }
   | { name: 'firebase-notice'; idToken: string };
@@ -60,16 +61,17 @@ export default function SignIn() {
   /** Firebase's errors as the caller's own words, shown like the server's. */
   const firebaseError = (e: unknown) => new ApiError('FIREBASE', t(firebaseProblem(e)), 0);
 
-  const sendCode = () =>
+  const sendCode = (channel?: Channel) =>
     run(async () => {
-      const r = await api.startSignIn(phone);
+      const r = await api.startSignIn(phone, channel);
       setCode('');
-      if ('method' in r && r.method === 'whatsapp') {
-        const wa = { challengeId: r.challengeId, code: r.code, link: r.link };
-        setStep({ name: 'whatsapp', opened: false, ...wa });
-        return openWhatsApp(wa);
+      if ('method' in r && r.method === 'choose') return setStep({ name: 'choose', options: r.options });
+      if ('link' in r) {
+        const m = { channel: r.method, challengeId: r.challengeId, code: r.code, link: r.link };
+        setStep({ name: 'message', opened: false, ...m });
+        return openChannel(m);
       }
-      if ('method' in r) {
+      if ('method' in r && r.method === 'firebase') {
         if (!firebaseReady) throw new ApiError('OUTDATED', t('Update the Rugo app to sign in with this number.'), 0);
         const confirmation = await sendFirebaseCode(r.phone).catch((e: unknown) => {
           throw firebaseError(e);
@@ -91,25 +93,29 @@ export default function SignIn() {
     router.replace(r.created ? '/profile' : '/home');
   }
 
-  async function openWhatsApp(wa: WhatsAppSignIn) {
+  async function openChannel(m: MessageSignIn) {
     try {
-      await Linking.openURL(wa.link);
-      setStep((s) => (s.name === 'whatsapp' && s.challengeId === wa.challengeId ? { ...s, opened: true } : s));
+      await Linking.openURL(m.link);
+      setStep((s) => (s.name === 'message' && s.challengeId === m.challengeId ? { ...s, opened: true } : s));
     } catch {
-      setError(t('Could not open WhatsApp. Is it installed on this phone?'));
+      setError(
+        m.channel === 'telegram'
+          ? t('Could not open Telegram. Is it installed on this phone?')
+          : t('Could not open WhatsApp. Is it installed on this phone?'),
+      );
     }
   }
 
-  /** Asks Rugo whether the WhatsApp message has arrived; signs in, or asks a new number to accept the notice. */
+  /** Asks Rugo whether WhatsApp or Telegram has proved the number; signs in, or asks a new number to accept the notice. */
   const checking = useRef(false);
-  async function checkWhatsApp(wa: WhatsAppSignIn, acceptNotice: boolean): Promise<void> {
+  async function checkProof(m: MessageSignIn, acceptNotice: boolean): Promise<void> {
     if (checking.current) return;
     checking.current = true;
     try {
-      const r = await api.whatsappCheck(wa.challengeId, wa.code, acceptNotice);
+      const r = await api.proofCheck(m.challengeId, m.code, acceptNotice);
       if (r.status === 'signed-in') await signedIn(r);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') setStep({ name: 'whatsapp-notice', ...wa });
+      if (e instanceof ApiError && e.code === 'CONSENT_REQUIRED') setStep({ name: 'message-notice', ...m });
       else if (e instanceof ApiError && e.code === 'UNAUTHENTICATED') {
         setStep({ name: 'phone' });
         setError(t('The sign-in has expired. Start again.'));
@@ -120,16 +126,21 @@ export default function SignIn() {
     }
   }
 
-  // While waiting for the WhatsApp message: check every 3 seconds, and at once on coming back to the app.
+  // While waiting for WhatsApp or Telegram: check every 3 seconds, and at once on coming back to the app.
   // Restarts only for a new sign-in (waitingId).
-  const waitingFor = step.name === 'whatsapp' ? step : null;
+  const waitingFor = step.name === 'message' ? step : null;
   const waitingId = waitingFor?.challengeId;
   useEffect(() => {
     if (!waitingFor) return;
-    const wa = { challengeId: waitingFor.challengeId, code: waitingFor.code, link: waitingFor.link };
-    const timer = setInterval(() => void checkWhatsApp(wa, false), 3000);
+    const m: MessageSignIn = {
+      channel: waitingFor.channel,
+      challengeId: waitingFor.challengeId,
+      code: waitingFor.code,
+      link: waitingFor.link,
+    };
+    const timer = setInterval(() => void checkProof(m, false), 3000);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void checkWhatsApp(wa, false);
+      if (state === 'active') void checkProof(m, false);
     });
     return () => {
       clearInterval(timer);
@@ -215,7 +226,7 @@ export default function SignIn() {
               <ErrorText>{error}</ErrorText>
               <Button
                 title={t('Send code')}
-                onPress={sendCode}
+                onPress={() => sendCode()}
                 busy={busy}
                 disabled={phone.replace(/\D/g, '').length < 10}
               />
@@ -254,7 +265,23 @@ export default function SignIn() {
               <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
             </View>
           )}
-          {step.name === 'whatsapp' && (
+          {step.name === 'choose' && (
+            <View style={{ gap: 12 }}>
+              <Text style={styles.heading}>{t('How should we confirm your number?')}</Text>
+              <Muted>{t('Both are free. Use the app that has the number {phone}.', { phone })}</Muted>
+              <ErrorText>{error}</ErrorText>
+              {step.options.map((option) => (
+                <Button
+                  key={option}
+                  title={option === 'telegram' ? t('Continue with Telegram') : t('Continue with WhatsApp')}
+                  onPress={() => sendCode(option)}
+                  busy={busy}
+                />
+              ))}
+              <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
+            </View>
+          )}
+          {step.name === 'message' && step.channel === 'whatsapp' && (
             <View style={{ gap: 12 }}>
               <Text style={styles.heading}>{t('Confirm your number on WhatsApp')}</Text>
               <Muted>
@@ -265,11 +292,25 @@ export default function SignIn() {
               <Text style={styles.body}>{t('Your code: {code}', { code: step.code })}</Text>
               {step.opened ? <Muted>{t('Waiting for your WhatsApp message…')}</Muted> : null}
               <ErrorText>{error}</ErrorText>
-              <Button title={t('Open WhatsApp')} onPress={() => openWhatsApp(step)} />
+              <Button title={t('Open WhatsApp')} onPress={() => openChannel(step)} />
               <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
             </View>
           )}
-          {(step.name === 'notice' || step.name === 'firebase-notice' || step.name === 'whatsapp-notice') && (
+          {step.name === 'message' && step.channel === 'telegram' && (
+            <View style={{ gap: 12 }}>
+              <Text style={styles.heading}>{t('Confirm your number on Telegram')}</Text>
+              <Muted>
+                {t(
+                  "Telegram opens Rugo's sign-in bot. Tap Start, then Share my phone number, then come back here. It is free.",
+                )}
+              </Muted>
+              {step.opened ? <Muted>{t('Waiting for Telegram…')}</Muted> : null}
+              <ErrorText>{error}</ErrorText>
+              <Button title={t('Open Telegram')} onPress={() => openChannel(step)} />
+              <Button title={t('Use another number')} kind="quiet" onPress={() => setStep({ name: 'phone' })} />
+            </View>
+          )}
+          {(step.name === 'notice' || step.name === 'firebase-notice' || step.name === 'message-notice') && (
             <View style={{ gap: 12 }}>
               <Text style={styles.heading}>{t('Before we create your account')}</Text>
               <Text style={styles.body}>
@@ -286,8 +327,8 @@ export default function SignIn() {
                 onPress={() =>
                   step.name === 'notice'
                     ? verify(step.challengeId, step.code, true)
-                    : step.name === 'whatsapp-notice'
-                      ? run(() => checkWhatsApp(step, true))
+                    : step.name === 'message-notice'
+                      ? run(() => checkProof(step, true))
                       : finishFirebase(step.idToken, true)
                 }
                 busy={busy}

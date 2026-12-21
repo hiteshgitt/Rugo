@@ -3,6 +3,7 @@ import {
   createGeminiIntakeAgent,
   createGeminiSpeech,
   createFirebasePhoneVerifier,
+  createSignInBot,
   createWhatsAppReplies,
   createPlaceDetails,
   createPlacesSearch,
@@ -85,10 +86,19 @@ function build() {
               : null,
         }
       : null;
+  const telegramSignIn =
+    env.SIGNIN_TELEGRAM_BOT_TOKEN && env.SIGNIN_TELEGRAM_BOT_NAME && env.SIGNIN_TELEGRAM_WEBHOOK_SECRET
+      ? {
+          botName: env.SIGNIN_TELEGRAM_BOT_NAME,
+          secret: env.SIGNIN_TELEGRAM_WEBHOOK_SECRET,
+          bot: createSignInBot({ botToken: env.SIGNIN_TELEGRAM_BOT_TOKEN }),
+        }
+      : null;
   const appAuth = createAppAuth(uow, {
     pepper: `app-sign-in:${env.AUTH_SECRET}`,
     sender: null,
     whatsapp: whatsapp ? { number: whatsapp.number } : null,
+    telegram: telegramSignIn ? { botName: telegramSignIn.botName } : null,
     firebase: env.FIREBASE_PROJECT_ID ? createFirebasePhoneVerifier({ projectId: env.FIREBASE_PROJECT_ID }) : null,
     revealCodes: env.SIMULATION_ENABLED,
     ...(env.APP_TEST_PHONES && env.APP_TEST_CODE
@@ -118,6 +128,7 @@ function build() {
     voiceTest,
     appAuth,
     whatsapp,
+    telegramSignIn,
     customerApp: createCustomerAppService(uow),
     readiness: createReadiness(uow, {
       testPhones: Boolean(env.APP_TEST_PHONES),
